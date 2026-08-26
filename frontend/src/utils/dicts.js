@@ -105,3 +105,17 @@ export const BL_STATUS = {
   surrendered: { text: '已电放', type: 'warning' },
   voided: { text: '已作废', type: 'danger' },
 };
+// F1 邮件自动建单：收件意图与任务状态
+export const EMAIL_INTENT = {
+  booking_confirmation: { text: '订舱确认', type: 'primary' },
+  arrival_notice: { text: '到货通知', type: 'warning' },
+  shipping_instruction: { text: '补料/委托', type: 'success' },
+  quotation_request: { text: '询价', type: 'warning' },
+  other: { text: '其他', type: 'info' },
+};
+export const EMAIL_TASK_STATUS = {
+  pending: { text: '待确认', type: 'warning' },
+  auto_created: { text: '已自动建单', type: 'primary' },
+  converted: { text: '已建单', type: 'success' },
+  ignored: { text: '已忽略', type: 'info' },
+};

@@ -275,8 +275,77 @@ const issueInvoice = asyncHandler(async (req, res) => {
 });
 
 // 批量开票：POST /finance/invoices/batch-issue { ids: [] }
+const batchIssueInvoice = asyncHandler(async (req, res) => {
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : String(req.body?.ids || '').split(','))
+    .map(Number).filter((n) => n > 0);
+  if (!ids.length) return fail(res, '请选择要开具的发票', 1, 400);
+  const succeeded = [];
+  const failed = [];
+  for (const id of ids) {
+    const inv = await scopedFindOne(req, Invoice, { id });
+    if (!inv) { failed.push({ id, reason: '发票不存在' }); continue; }
+    try {
+      await assertOrderEditable(inv.orderId);
+      if (inv.status !== 'draft') { failed.push({ id, reason: `非草稿状态(${inv.status})` }); continue; }
+      await inv.update({ status: 'issued', issuedAt: new Date() });
+      succeeded.push(id);
+    } catch (e) {
+      failed.push({ id, reason: e.message || '开票失败' });
+    }
+  }
+  ok(res, { succeeded, failed, total: succeeded.length + failed.length }, `批量开票完成：成功 ${succeeded.length} 张，失败 ${failed.length} 张`);
+});
 
 // N2 从费用勾选生成发票：POST /finance/invoices/from-fees { orderId, feeIds?, invoiceType, taxRate }
+// 按币种分组生成多张发票（同币种一张）；开票明细行 items 记录；回写费用 invoiceNo（勾稽）
+// feeIds 为空 = 该订单全部未开票费用
+const createInvoiceFromFees = asyncHandler(async (req, res) => {
+  const { orderId, feeIds = [], invoiceType = 'receivable', taxRate = 0 } = req.body || {};
+  if (!orderId) return fail(res, '缺少订单号', 1, 400);
+  await assertOrderEditable(orderId);
+  const order = await scopedFindOne(req, Order, { id: orderId });
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+
+  const whereFees = { orderId };
+  if (Array.isArray(feeIds) && feeIds.length) whereFees.id = { [Op.in]: feeIds };
+  const fees = await FinanceRecord.findAll({ where: whereFees });
+  const wantDir = invoiceType === 'payable' ? 'payable' : 'receivable';
+  const candidates = fees.filter((f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0);
+  if (!candidates.length) return fail(res, `该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`, 1, 400);
+
+  // 按币种分组（同币种一张票）
+  const byCurrency = {};
+  for (const f of candidates) {
+    const cur = f.currency || 'USD';
+    (byCurrency[cur] = byCurrency[cur] || []).push(f);
+  }
+  const me = await User.findByPk(req.user.id);
+  const created = [];
+  const t = await sequelize.transaction();
+  try {
+    for (const [currency, list] of Object.entries(byCurrency)) {
+      const amt = Number(list.reduce((s, f) => s + Number(f.amount), 0).toFixed(2));
+      const tax = Number(taxRate) ? Number((amt * Number(taxRate) / 100).toFixed(2)) : 0;
+      const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
+      const inv = await Invoice.create({
+        invoiceNo, invoiceType, orderId,
+        customerId: invoiceType === 'receivable' ? order.customerId : null,
+        supplierId: null,
+        amount: amt, currency, taxRate: Number(taxRate) || 0, taxAmount: tax, totalAmount: Number((amt + tax).toFixed(2)),
+        items: JSON.stringify(list.map((f) => ({ financeId: f.id, description: f.description, amount: Number(f.amount), currency: f.currency }))),
+        status: 'draft', createdBy: req.user?.id,
+        groupId: me?.groupId || null, ownerId: req.user.id,
+      }, { transaction: t });
+      for (const f of list) await f.update({ invoiceNo: inv.invoiceNo }, { transaction: t });
+      created.push(inv);
+    }
+    await t.commit();
+  } catch (e) {
+    await t.rollback();
+    throw e;
+  }
+  ok(res, { count: created.length, invoices: created.map((i) => i.toJSON()) }, `已生成 ${created.length} 张发票`);
+});
 
 // 作废发票
 const cancelInvoice = asyncHandler(async (req, res) => {

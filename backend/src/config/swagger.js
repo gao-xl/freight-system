@@ -81,6 +81,7 @@ const swaggerSpec = swaggerJsdoc({
   // 从这些文件里抓取 @openapi 注释块
   apis: [
     globPath('../routes/*.js'),
+    globPath('../modules/*/index.js'),
     globPath('../controllers/*.js'),
   ],
 });

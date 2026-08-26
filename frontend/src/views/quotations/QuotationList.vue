@@ -10,7 +10,10 @@
         </el-select>
         <el-button type="primary" @click="load(1)"><el-icon><Search /></el-icon>查询</el-button>
       </div>
-      <el-button type="primary" @click="$router.push('/quotations/edit')"><el-icon><Plus /></el-icon>新建报价</el-button>
+      <div>
+        <el-button type="success" plain @click="aiVisible = true"><el-icon><MagicStick /></el-icon>AI 智能报价</el-button>
+        <el-button type="primary" @click="$router.push('/quotations/edit')"><el-icon><Plus /></el-icon>新建报价</el-button>
+      </div>
     </div>
 
     <el-row :gutter="12" class="stat-bar">
@@ -65,6 +68,30 @@
         v-model:current-page="query.page" v-model:page-size="query.pageSize" :page-sizes="[10, 20, 50]"
         @current-change="load()" @size-change="load(1)" />
     </div>
+
+    <!-- AI 智能报价弹窗 -->
+    <el-dialog v-model="aiVisible" title="AI 智能报价生成" width="700px" @closed="aiText=''">
+      <div style="margin-bottom: 12px; color: var(--el-text-color-secondary); font-size: 13px;">
+        请粘贴客户的询价消息（如：下周去汉堡，2个40HQ，FOB上海，报个价）：
+      </div>
+      <el-input type="textarea" :rows="4" v-model="aiText" placeholder="粘贴客户原话..." />
+      
+      <div v-if="aiDraft" style="margin-top: 20px;">
+        <div style="margin-bottom: 8px; font-weight: bold; color: var(--el-color-success);">✨ AI 生成的邮件草稿：</div>
+        <el-input type="textarea" :rows="10" v-model="aiDraft" readonly />
+      </div>
+
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="aiVisible = false">取消</el-button>
+          <el-button type="success" :loading="aiGenerating" @click="doAiGenerate" :disabled="!aiText">
+            <el-icon><MagicStick /></el-icon> 智能生成
+          </el-button>
+          <el-button v-if="aiDraft" type="primary" @click="copyDraft">复制草稿</el-button>
+        </span>
+      </template>
+    </el-dialog>
+
   </div>
 </template>
 
@@ -75,9 +102,48 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useQuotationStore } from '@/stores/quotation';
 import { QUOTATION_STATUS, MODE, SERVICE_TYPE, statusOf, money } from '@/utils/dicts';
 import EmptyGuide from '@/components/EmptyGuide.vue';
+import request from '@/utils/request';
 
 const router = useRouter();
 const store = useQuotationStore();
+
+const aiVisible = ref(false);
+const aiText = ref('');
+const aiDraft = ref('');
+const aiGenerating = ref(false);
+
+const doAiGenerate = async () => {
+  if (!aiText.value.trim()) return;
+  aiGenerating.value = true;
+  aiDraft.value = '';
+  try {
+    // 调用 parse 接口
+    const res = await request.post('/api/quotations/ai-parse', { text: aiText.value });
+    const parsedData = res.data;
+    
+    // 模拟构造 rateData（实际应从 freightRates 表查询匹配）
+    const rateData = {
+      oceanFreight: 'USD 1200 / 40HQ',
+      thc: 'CNY 1000 / 40HQ',
+      doc: 'CNY 500 / BL',
+      validUntil: '2026-10-01'
+    };
+    
+    const generateRes = await request.post('/api/quotations/ai-generate', { parsedData, rateData });
+    aiDraft.value = generateRes.data.emailDraft;
+    ElMessage.success('生成成功');
+  } catch (error) {
+    ElMessage.error(error.message || '生成失败');
+  } finally {
+    aiGenerating.value = false;
+  }
+};
+
+const copyDraft = () => {
+  navigator.clipboard.writeText(aiDraft.value);
+  ElMessage.success('已复制到剪贴板');
+};
+
 const loading = ref(false);
 const list = ref([]);
 const total = ref(0);

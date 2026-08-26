@@ -1,6 +1,4 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
 const { User } = require('../services/dataAccess');
 const config = require('../config');
 const { ok, fail, asyncHandler } = require('../utils/response');
@@ -9,15 +7,17 @@ const sessionService = require('../services/sessionService');
 const twoFactorService = require('../services/twoFactorService');
 const apiKeyService = require('../services/apiKeyService');
 const auditService = require('../core/auditService');
-
-// P0-2 token 安全：refresh token（30 天长期凭证）经 httpOnly Cookie 承载，
-// 前端 JS 无法读取，阻断 XSS 窃取长期会话。access token 保持短效 header。
-const REFRESH_COOKIE = 'ft_refresh';
-
-// P1 加固：与 middleware/auth.js 校验对齐的 issuer/audience，固定 HS256 防算法混淆
-const JWT_ISSUER = 'freight-system';
-const JWT_AUDIENCE = 'freight-web';
-const COOKIE_MAX_AGE = sessionService.exprToMs(config.jwtRefreshExpiresIn);
+// A4 可插拔认证框架：登录入口委托给当前配置的 AuthProvider；
+// 会话签发（access/refresh token 抓发 + httpOnly cookie）统一走 sessionIssuer，与实际来源解耦。
+const { resolveAuthProvider } = require('../auth/authProvider');
+const {
+  REFRESH_COOKIE,
+  setRefreshCookie,
+  clearRefreshCookie,
+  signAccessToken,
+  deviceInfo,
+  issueSession,
+} = require('../auth/sessionIssuer');
 
 // 解析请求 Cookie 头（不引入 cookie-parser 依赖，仅需读取一个名值对）
 function parseCookies(header) {
@@ -37,81 +37,20 @@ function parseCookies(header) {
   return out;
 }
 
-// 设置 httpOnly refresh cookie（SameSite=Lax：同源受保护，跨站无法携带；生产可加 Secure）
-function setRefreshCookie(res, refreshToken) {
-  res.cookie(REFRESH_COOKIE, refreshToken, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: config.isProd,
-    path: '/',
-    maxAge: COOKIE_MAX_AGE,
-  });
-}
-
-// 清除 refresh cookie
-function clearRefreshCookie(res) {
-  res.clearCookie(REFRESH_COOKIE, { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/' });
-}
-
-// 占位密码哈希：用户不存在时也执行一次 bcrypt 比较，保持耗时一致，防时序侧信道枚举用户名
-const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
-
-// 签发 access token；携带 sid（会话 id），供 end端下线时精确定位撤销
-function signAccessToken(user, sessionId) {
-  return jwt.sign(
-    {
-      id: user.id,
-      username: user.username,
-      name: user.name,
-      role: user.role,
-      ver: user.tokenVersion || 0,
-      sid: sessionId,
-      // 会话内单端下线（logout）不改 tokenVersion，仅凭 sid 撤销；改密/禁用才递增 tokenVersion 全局失效
-      jti: crypto.randomUUID(),
-    },
-    config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn, algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE }
-  );
-}
-
-// 从请求提取设备信息（浏览器 UA / IP）
-function deviceInfo(req) {
-  const ua = req.headers['user-agent'] || '';
-  const label = ua ? ua.slice(0, 60) : '未知设备';
-  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || '';
-  return { deviceLabel: label, ip, userAgent: ua };
-}
-
 const login = asyncHandler(async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) return fail(res, '用户名和密码不能为空');
-  const user = await User.findOne({ where: { username } });
-  const { maxFails, lockoutMinutes } = config.loginLock;
-  const now = Date.now();
 
-  // S3 登录锁定：账号锁定中直接拒绝并返回剩余分钟数（423，避免走前端 401 刷新流程）
-  if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > now) {
-    const remainMin = Math.ceil((new Date(user.lockedUntil).getTime() - now) / 60000);
-    return fail(res, `登录失败次数过多，账号已锁定，请 ${remainMin} 分钟后再试`, 1, 423);
+  // A4：凭证校验委托给当前认证 provider（local/ldap）。provider 失败时携带
+  // statusCode（如 423 锁定）与已识别账号引用，给到统一的失败口径。
+  const provider = resolveAuthProvider(config);
+  const result = await provider.authenticate(username, password);
+  if (!result.ok) {
+    if (result.statusCode) return fail(res, result.reason, 1, result.statusCode);
+    return fail(res, result.reason, 1, 401);
   }
+  const user = result.user;
 
-  const validUser = !!user && user.status === 'active';
-  // 恒定时间比较：无论用户是否存在/禁用都执行 bcrypt，避免通过响应时间枚举用户名
-  const passwordValid = validUser ? await bcrypt.compare(password, user.password) : await bcrypt.compare(password, DUMMY_HASH);
-  if (!validUser || !passwordValid) {
-    // S3 锁定：仅对真实存在的活动账号累计失败（不存在的账号不产生可枚举副作用，保持恒定时间比较）
-    if (validUser) {
-      const fails = (user.loginFails || 0) + 1;
-      if (fails >= maxFails) {
-        await user.update({ loginFails: 0, lockedUntil: new Date(now + lockoutMinutes * 60000) });
-      } else {
-        await user.update({ loginFails: fails });
-      }
-    }
-    return fail(res, '用户名或密码错误', 1, 401);
-  }
-  // S3 登录成功：清除失败计数与锁定
-  await user.update({ lastLoginAt: new Date(), loginFails: 0, lockedUntil: null });
   // S4 2FA：若有需二次验证的用户，先签发 pending 暂态（5 分钟），验证通过才进正式会话
   if (await twoFactorService.needs2fa(user)) {
     const settings = await twoFactorService.getSecuritySettings();
@@ -123,18 +62,9 @@ const login = asyncHandler(async (req, res) => {
       mustChangePassword: !!user.mustChangePassword,
     }, '登录成功，请完成二次验证');
   }
-  // D8：签发带 ver（tokenVersion）与 jti 的 token；M3：同步签发 refresh token 并登记会话
-  const session = await sessionService.createSession(user, deviceInfo(req));
-  const token = signAccessToken(user, session.sessionId);
-  const permissions = await getPermissions(user.id);
-  // P0-2 / P1 加固：refresh token 仅经 httpOnly cookie 下发，不在响应体暴露，
-  // 防止被 JS（XSS）读取长期会话；前端刷新走 cookie。
-  setRefreshCookie(res, session.refreshToken);
-  ok(res, {
-    token,
-    expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
-    user: { id: user.id, username: user.username, name: user.name, role: user.role, email: user.email, permissions, mustChangePassword: !!user.mustChangePassword },
-  }, '登录成功');
+  // 统一签发会话（refresh httpOnly cookie + access token）
+  const data = await issueSession(user, req, res);
+  ok(res, data, '登录成功');
 });
 
 // 刷新：校验 refresh token → 轮换（撤销旧会话、签发全新 access+refresh）→ 返回新对
@@ -334,7 +264,27 @@ const unlockAccount = asyncHandler(async (req, res) => {
   ok(res, null, '账号已解锁，可重新登录');
 });
 
+// A4 OIDC：发起授权跳转（仅 provider 已配置且支持交互重定向时可用）
+const oidcAuthorize = asyncHandler(async (req, res) => {
+  const provider = resolveAuthProvider(config);
+  if (!provider || !provider.isInteractiveOidc || typeof provider.buildAuthorizeUrl !== 'function') {
+    return fail(res, 'OIDC 登录未启用，请使用账号密码登录', 1, 400);
+  }
+  const url = await provider.buildAuthorizeUrl(req);
+  res.redirect(url);
+});
+
+// A4 OIDC：处理 IdP 授权回调（provider 内部完成 code 换 token、身份映射与会话签发后重定向回前端）
+const oidcCallback = asyncHandler(async (req, res) => {
+  const provider = resolveAuthProvider(config);
+  if (!provider || typeof provider.handleCallback !== 'function') {
+    return fail(res, 'OIDC 登录未启用', 1, 400);
+  }
+  await provider.handleCallback(req, res);
+});
+
 module.exports = {
   login, refresh, logout, logoutAll, sessions, me, changePassword,
   post2faSend, post2faVerify, setupTotp, disable2fa, reauthSend, reauthVerify, unlockAccount,
+  oidcAuthorize, oidcCallback,
 };

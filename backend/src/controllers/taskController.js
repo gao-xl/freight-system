@@ -1,4 +1,4 @@
-const { Order, Booking, CustomsDeclaration, FinanceRecord, Customer, AlertRecord, QingdaoNode } = require('../services/dataAccess');
+const { Order, Booking, CustomsDeclaration, FinanceRecord, Customer, AlertRecord, QingdaoNode, EmailTask } = require('../services/dataAccess');
 const { ok, asyncHandler } = require('../utils/response');
 const { Op } = require('sequelize');
 const { scopedWhere, getScope } = require('../middleware/dataScope');
@@ -128,6 +128,23 @@ const todo = asyncHandler(async (req, res) => {
   });
   for (const n of blockedNodes) {
     items.push({ type: 'qingdao_blocked', priority: 'high', title: '青岛港节点卡点', message: `订单 ${n.order?.orderNo || n.orderId} ${n.node} 卡点`, orderId: n.orderId, bizId: n.id, link: n.orderId ? `#/orders/${n.orderId}` : '#/qingdao' });
+  }
+
+  // 邮件待确认（F1 邮件自动建单）：AI 解析后等待人工确认的委托邮件
+  const emailPending = await safe(async () => {
+    return EmailTask.findAll({
+      where: await scopedWhere(req, { status: 'pending' }),
+      attributes: ['id', 'fromEmail', 'subject', 'receivedAt'],
+      order: [['receivedAt', 'DESC']],
+      limit: 10,
+    });
+  });
+  for (const e of emailPending) {
+    items.push({
+      type: 'email_pending', priority: 'medium', title: '邮件待确认',
+      message: `${e.fromEmail}：${e.subject || '(无主题)'}`.slice(0, 120), orderId: null, bizId: e.id,
+      link: '#/emails', dueAt: e.receivedAt,
+    });
   }
 
   // 排序：high > medium > low，再按到期时间

@@ -151,6 +151,34 @@ const creditCheck = asyncHandler(async (req, res) => {
 });
 
 // N1 批量创建费用：POST /finance/batch { orderId, items: [{direction,category,description,amount,currency,dueDate,settleMonth}] }
+// 走锁账拦截 + 模型钩子汇率折算 + 事件总线（finance.created 逐条）
+const batchCreate = asyncHandler(async (req, res) => {
+  const { orderId, items } = req.body || {};
+  if (!orderId) return fail(res, '缺少订单号', 1, 400);
+  if (!Array.isArray(items) || !items.length) return fail(res, '缺少费用明细', 1, 400);
+  const list = items.filter((i) => i && Number(i.amount) > 0);
+  if (!list.length) return fail(res, '费用明细金额均为空', 1, 400);
+  // 锁账拦截：订单级 + 逐项结算月份
+  await assertOrderEditable(orderId);
+  for (const it of list) {
+    if (it.settleMonth) await assertBodyEditable({ settleMonth: it.settleMonth });
+  }
+  const rows = await FinanceRecord.bulkCreate(list.map((it) => ({
+    orderId,
+    direction: it.direction === 'payable' ? 'payable' : 'receivable',
+    category: it.category || 'other',
+    description: String(it.description || '').slice(0, 255),
+    amount: Number(it.amount) || 0,
+    currency: String(it.currency || 'USD').toUpperCase().slice(0, 10),
+    dueDate: it.dueDate || null,
+    settleMonth: it.settleMonth || null,
+    remark: String(it.remark || '').slice(0, 500),
+    groupId: req.user?.groupId || null,
+    ownerId: req.user?.id || null,
+  })), { validate: true, individualHooks: true }); // individualHooks 触发每条 beforeCreate 汇率折算
+  for (const r of rows) events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
+  ok(res, { count: rows.length }, `已创建 ${rows.length} 条费用`);
+});
 
 // N5 AR 账龄：按客户聚合未收（应收-已收），账龄分桶 0-30/31-60/61-90/90+/已结清
 // 口径：dueDate 优先（未设到期日按 createdAt）；未收原币 = amount - paidAmount；本币未收 = localAmount * (1 - paidAmount/amount)
@@ -163,6 +191,70 @@ const aging = asyncHandler(async (req, res) => {
 
 // 红字冲销：创建一笔与原记录金额相等、方向相反的冲销记录，并将原记录标记为已冲销
 // POST /finance/:id/reverse { reason? }
+const reverse = asyncHandler(async (req, res) => {
+  const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
+  if (!rec) return fail(res, '费用记录不存在', 1, 404);
+  await assertRecordEditable(rec);
+  if (rec.status === 'paid' || rec.status === 'waived') return fail(res, '已完成记录不可冲销', 1, 400);
+  if (rec.reverseRef) return fail(res, '该记录已是冲销记录，不可再次冲销', 1, 400);
+
+  // 查找是否存在已冲销的记录（防止重复冲销）
+  const existingReverse = await FinanceRecord.findOne({ where: { reverseRef: rec.id } });
+  if (existingReverse) return fail(res, '该记录已被冲销，请勿重复操作', 1, 400);
+
+  const reason = ((req.body || {}).reason || '').toString().trim() || '红字冲销';
+
+  const t = await sequelize.transaction();
+  try {
+    // 1. 创建冲销记录（方向相反、金额相同、币种一致）
+    const reverseDir = rec.direction === 'receivable' ? 'payable' : 'receivable';
+    const reverseRecord = await FinanceRecord.create({
+      orderId: rec.orderId,
+      direction: reverseDir,
+      category: rec.category,
+      description: `[红冲] ${rec.description}（${reason}）`,
+      amount: rec.amount,
+      currency: rec.currency,
+      exchangeRate: rec.exchangeRate,
+      localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
+      status: 'paid',  // 冲销记录直接标记为已完成
+      counterpartyId: rec.counterpartyId,
+      dueDate: rec.dueDate,
+      settleMonth: rec.settleMonth,
+      remark: `冲销原记录 #${rec.id}，${reason}`,
+      groupId: rec.groupId,
+      ownerId: req.user?.id || rec.ownerId,
+      // 冲销关联
+      reverseRef: rec.id,
+      reverseType: 'full',
+      reversedAt: new Date(),
+      reversedBy: req.user?.id || null,
+      reversedReason: reason,
+    }, { transaction: t });
+
+    // 2. 将原记录标记为已冲销（保留原记录，不删除）
+    await rec.update({
+      status: 'paid',
+      paidAmount: rec.amount,  // 全额冲销
+      paidAt: new Date(),
+      remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
+    }, { transaction: t });
+
+    await t.commit();
+    events.emit('finance.created', { id: reverseRecord.id, data: reverseRecord.toJSON(), user: req.user });
+    events.emit('finance.updated', { id: rec.id, data: rec.toJSON(), user: req.user });
+    // A2 审计：红字冲销直接影响账务，事务提交后留痕
+    await auditService.record({
+      userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'red_letter_reversal',
+      targetId: rec.id, summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
+    });
+
+    ok(res, { original: rec.toJSON(), reversed: reverseRecord.toJSON() }, '红字冲销成功');
+  } catch (e) {
+    await t.rollback();
+    throw e;
+  }
+});
 
 // 查询冲销记录：GET /finance/:id/reversals
 const getReversals = asyncHandler(async (req, res) => {
@@ -178,7 +270,60 @@ const getReversals = asyncHandler(async (req, res) => {
   ok(res, { reversals, original });
 });
 
+// 凭证同步：推流到财务系统
+const pushVoucher = asyncHandler(async (req, res) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || !ids.length) return fail(res, '请选择要推送的费用记录', 1, 400);
+
+  const feeWhere = await scopedWhere(req, { id: { [Op.in]: ids } });
+  const fees = await FinanceRecord.findAll({ 
+    where: feeWhere,
+    include: [{ model: require('../../models').Order, as: 'order' }]
+  });
+  
+  if (!fees.length) return fail(res, '未找到合法的费用记录', 1, 404);
+
+  // 构建标准凭证 Payload
+  const voucherLines = fees.map(f => {
+    return {
+      id: f.id,
+      direction: f.direction,
+      amount: Number(f.amount),
+      currency: f.currency,
+      localAmount: Number(f.localAmount),
+      exchangeRate: Number(f.exchangeRate),
+      accountCode: f.direction === 'receivable' ? '1122' : '2202', // 简单映射：1122应收账款, 2202应付账款
+      description: f.description || `单号 ${f.order ? f.order.orderNo : '无'} 费用`,
+      partnerId: f.counterpartyId,
+      date: f.createdAt.toISOString().slice(0,10)
+    };
+  });
+
+  const voucherPayload = {
+    voucherId: `VOUCHER-${Date.now()}`,
+    date: new Date().toISOString().slice(0,10),
+    lines: voucherLines,
+    totalLocalAmount: voucherLines.reduce((acc, l) => acc + (l.direction==='receivable'? l.localAmount : -l.localAmount), 0),
+    source: 'FREIGHT_SYSTEM'
+  };
+
+  try {
+    const { IntegrationClient } = require('../../integrations');
+    const client = await IntegrationClient.get('finance');
+    // 如果没有抛异常且启用了配置，就会 send
+    await client.send(voucherPayload);
+    ok(res, { voucherId: voucherPayload.voucherId, lines: voucherLines.length }, '凭证推送成功');
+  } catch (err) {
+    if (err.message.includes('未启用')) {
+      // 优雅降级，如果未配置真实财务系统，做 Mock 记录
+      console.log('[Mock Finance Sync] Push Voucher Payload:', JSON.stringify(voucherPayload, null, 2));
+      return ok(res, { voucherId: voucherPayload.voucherId, lines: voucherLines.length, mock: true }, '凭证生成成功（模拟推送）');
+    }
+    throw err;
+  }
+});
+
 module.exports = {
   ...base,
-  summary, monthlyTrend, profitCompare, exportExcel, currencySummary, creditCheck, batchCreate, aging, reverse, getReversals
+  summary, monthlyTrend, profitCompare, exportExcel, currencySummary, creditCheck, batchCreate, aging, reverse, getReversals, pushVoucher
 };

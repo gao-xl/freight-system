@@ -481,8 +481,51 @@ const clientError = asyncHandler(async (req, res) => {
   ok(res, null);
 });
 
+// 邮件监听器设置
+const getEmailListenerSettings = asyncHandler(async (req, res) => {
+  const { IntegrationConfig } = require('../models');
+  const cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
+  if (!cfg) return ok(res, { enabled: false, host: '', port: 993, user: '', passSet: false });
+  const configJson = cfg.config ? JSON.parse(cfg.config) : {};
+  ok(res, {
+    enabled: !!cfg.enabled,
+    host: configJson.host || '',
+    port: configJson.port || 993,
+    user: configJson.user || '',
+    passSet: !!cfg.apiKey,
+    passTail: cfg.apiKey ? '****' : ''
+  });
+});
+
+const saveEmailListenerSettings = asyncHandler(async (req, res) => {
+  const { IntegrationConfig } = require('../models');
+  const { enabled = false, host = '', port = 993, user = '', pass = '' } = req.body || {};
+  let cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
+  if (!cfg) {
+    cfg = await IntegrationConfig.create({
+      code: 'email_listener',
+      name: '邮件自动解析建单',
+      enabled,
+      config: JSON.stringify({ host, port, user }),
+      apiKey: pass || ''
+    });
+  } else {
+    cfg.enabled = enabled;
+    cfg.config = JSON.stringify({ host, port, user });
+    if (pass) cfg.apiKey = pass;
+    await cfg.save();
+  }
+  
+  // 热重载
+  const emailListenerService = require('../services/emailListenerService');
+  emailListenerService.reload().catch(e => console.error('[Email] 热重载失败', e));
+  
+  ok(res, null, '邮件监听器设置已保存');
+});
+
 module.exports = {
   permissionList, userList, createUser, updateUser, removeUser, assignRoles, auditLogs,
   health, securityCheck, getDefaults, putDefaults, capabilities,
   getSecuritySettings, putSecuritySettings, smtpTest, clientError,
+  getEmailListenerSettings, saveEmailListenerSettings
 };

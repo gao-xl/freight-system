@@ -27,6 +27,7 @@ const routes = [
       { path: 'hs-codes', name: 'hsCodes', component: () => import('@/views/customs/HsCodeSearch.vue'), meta: { title: 'HS编码库', icon: 'Collection', permission: 'customs:read' } },
       { path: 'documents', name: 'documents', component: () => import('@/views/documents/DocumentList.vue'), meta: { title: '单证管理', icon: 'Files', permission: 'document:read' } },
       { path: 'tracking', name: 'tracking', component: () => import('@/views/tracking/TrackingList.vue'), meta: { title: '运输跟踪', icon: 'MapLocation', permission: 'track:read' } },
+      { path: 'emails', name: 'emailTasks', component: () => import('@/views/emails/EmailTaskList.vue'), meta: { title: '邮件建单', icon: 'Message', permission: 'order:read' } }, // F1 邮件自动建单：确认队列
       { path: 'qingdao', name: 'qingdao', component: () => import('@/views/qingdao/QingdaoPortal.vue'), meta: { title: '青岛港看板', icon: 'Ship', permission: 'qingdao:read' } },
       { path: 'yards', name: 'yards', component: () => import('@/views/yards/YardQuery.vue'), meta: { title: '场站查询', icon: 'Van', permission: 'yard:read' } },
       { path: 'external', name: 'external', component: () => import('@/views/external/ExternalQuery.vue'), meta: { title: '外部数据', icon: 'DataAnalysis', permission: 'track:read' } },

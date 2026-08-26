@@ -131,6 +131,37 @@ module.exports = {
     // 0 或缺失表示关闭缓存（数据极其敏感、每次都要最新时设为 0）。
     cacheTtl: parseInt(process.env.PDF_CACHE_TTL) || 60,
   },
+  // A4 可插拔认证框架：provider 决定登录入口的认证源（local/ldap/oidc），配置驱动、运行期选择
+  auth: {
+    provider: process.env.AUTH_PROVIDER || 'local',
+    // 在哪些端点开放 OIDC 重定向登录入口（逗号分隔的前端路径），未命中则不启用
+    oidcEnabled: process.env.AUTH_OIDC_ENABLED === 'true',
+    ldap: {
+      url: process.env.LDAP_URL || '',
+      bindDn: process.env.LDAP_BIND_DN || '',
+      bindPassword: process.env.LDAP_BIND_PASSWORD || '',
+      searchBase: process.env.LDAP_SEARCH_BASE || 'ou=users,dc=example,dc=com',
+      searchFilter: process.env.LDAP_SEARCH_FILTER || '',
+      usernameField: process.env.LDAP_USERNAME_FIELD || 'uid',
+      emailField: process.env.LDAP_EMAIL_FIELD || 'mail',
+      displayNameField: process.env.LDAP_DISPLAY_NAME_FIELD || 'cn',
+      autoProvision: process.env.LDAP_AUTO_PROVISION === 'true',
+      defaultRole: process.env.LDAP_DEFAULT_ROLE || 'operator',
+    },
+    oidc: {
+      issuer: process.env.OIDC_ISSUER || '',
+      clientId: process.env.OIDC_CLIENT_ID || '',
+      clientSecret: process.env.OIDC_CLIENT_SECRET || '',
+      redirectUri: process.env.OIDC_REDIRECT_URI || '',
+      scope: process.env.OIDC_SCOPE || 'openid email profile',
+      usernameField: process.env.OIDC_USERNAME_FIELD || 'preferred_username',
+      emailField: process.env.OIDC_EMAIL_FIELD || 'email',
+      displayNameField: process.env.OIDC_DISPLAY_NAME_FIELD || 'name',
+      frontendRedirect: process.env.OIDC_FRONTEND_REDIRECT || '/',
+      autoProvision: process.env.OIDC_AUTO_PROVISION === 'true',
+      defaultRole: process.env.OIDC_DEFAULT_ROLE || 'operator',
+    },
+  },
   // 备份调度（强制月度备份 + 超期提醒/补备）
   // 默认强制开启（fail-closed）：BACKUP_AUTO=off 才整体关闭（仅特殊场景，如外部 cron 已接管）
   backup: {

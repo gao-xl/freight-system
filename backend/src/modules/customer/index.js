@@ -3,12 +3,17 @@
 // customer 模块 —— 路由收敛（架构 P1-1）：
 // 从 routes/index.js 迁出完整客户域路由（CRUD / 联系人 / 跟进 / 附件 / 回收站 / 导入），
 // 守卫与校验与迁移前完全等价。
-const { guard } = require('../../middleware/auth');
+const { guard, authRequired, requireRole } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { uploadMemory } = require('../../middleware/upload');
 const S = require('../../validation/schemas');
+const { Customer } = require('../../models');
 const customerController = require('../../controllers/customerController');
 const customerAttachment = require('../../controllers/customerAttachmentController');
+const portalSubscription = require('../../controllers/portalSubscriptionController'); // P2-4 客户通知订阅偏好
+const customField = require('../../controllers/customFieldController');
+
+const cfCustomer = customField.customFieldValues('customer', Customer);
 
 module.exports = {
   name: 'customer',
@@ -17,6 +22,10 @@ module.exports = {
   models: [],
   routes(router) {
     const g = (...args) => guard('customer', ...args);
+    // 自定义字段值读写（按客户实体，L2 修复守卫）。迁移前位于独立路由文件先于模块主体注册，
+    // 须保持在该位置以维持与 /customers/contacts/:contactId 的精确定序。
+    router.get('/customers/:id/custom-fields', g('read'), cfCustomer.getValues);
+    router.put('/customers/:id/custom-fields', g('update'), cfCustomer.updateValues);
     // 静态路径须先于 /customers/:id 注册，避免被 :id 捕获
     router.get('/customers', g('read'), customerController.list);
     router.get('/customers/stats', g('read'), customerController.stats);
@@ -46,6 +55,11 @@ module.exports = {
     router.post('/customers', g('create'), validate(S.customerCreate), customerController.create);
     router.put('/customers/:id', g('update'), validate(S.customerUpdate), customerController.update);
     router.delete('/customers/:id', g('delete'), customerController.remove);
+
+    // P2-4 客户通知订阅偏好（仅本客户，customerId 隔离）
+    const portalRole = requireRole('customer', 'admin', 'manager', 'operator', 'finance', 'viewer');
+    router.get('/portal/subscriptions', authRequired, portalRole, portalSubscription.getSubscriptions);
+    router.put('/portal/subscriptions', authRequired, portalRole, portalSubscription.upsertSubscriptions);
   },
   services: {},
   menu: { path: '/customers', icon: 'User', permission: 'customer:read' },

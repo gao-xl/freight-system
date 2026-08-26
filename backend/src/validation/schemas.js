@@ -375,6 +375,30 @@ const blBase = Joi.object({
 const blCreate = blBase.keys({ blNo: Joi.string().trim().max(50).required(), blType: Joi.string().valid('master', 'house').required() });
 const blUpdate = blBase;
 
+// F1 邮件自动建单：人工确认建单（customerId 必填，订单字段可选）
+const emailTaskConfirm = Joi.object({
+  customerId: id.required(),
+  type: enumVal(['import', 'export', 'transit']),
+  mode: enumVal(['sea', 'air', 'land', 'rail']),
+  serviceType: enumVal(['fcl', 'lcl', 'charter', 'express']),
+  originPort: str(50),
+  destPort: str(50),
+  originPlace: str(100),
+  destPlace: str(100),
+  shipperName: str(200),
+  consigneeName: str(200),
+  notifyParty: str(500),
+  cargoDesc: str(255),
+  cargoWeight: Joi.number().min(0).allow(null),
+  cargoVolume: Joi.number().min(0).allow(null),
+  packageCount: Joi.number().integer().min(0).allow(null),
+  containerNo: str(50),
+  etd: dateOnly,
+  eta: dateOnly,
+  terminal: str(20),
+  remark: text,
+}).unknown(true);
+
 module.exports = {
   login, changePassword, refresh, twoFactorSend, twoFactorVerify,
   customerCreate, customerUpdate,
@@ -394,4 +418,5 @@ module.exports = {
   debitNoteCreate, debitNoteUpdate,
   blCreate, blUpdate,
   batchWriteoff, batchReleaseApprove,
+  emailTaskConfirm,
 };

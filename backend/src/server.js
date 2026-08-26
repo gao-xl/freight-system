@@ -31,6 +31,8 @@ const cacheService = require('./services/cacheService');
 // Onboarding 地基：启动自动迁移 + 启动自检（bootstrap）
 const { runMigrations } = require('./services/migrateRunner');
 const { ensureBootstrap } = require('./services/bootstrapService');
+// F1 邮件自动建单：IMAP 收件监听
+const emailListenerService = require('./services/emailListenerService');
 
 const app = express();
 
@@ -211,6 +213,8 @@ function shutdown(signal) {
   metricsService.stopSampler();
   // P3-3 运维监控：停止指标评估与告警结算
   monitoringService.stopMonitoring();
+  // F1 邮件自动建单：断开 IMAP 连接并停止轮询定时器
+  emailListenerService.stop();
   if (!server) {
     process.exit(0);
     return;
@@ -291,6 +295,10 @@ async function start() {
   metricsService.startSampler(sequelize, cacheService);
   // P3-3 运维监控：启动指标评估 + 告警结算 + 流程节点升级
   monitoringService.startMonitoring();
+  
+  // F1 邮件自动建单：启动 IMAP 收件监听
+  emailListenerService.init();
+  
   logger.info('[EVENT] 事件驱动监听已启动（预警 + 自动化 + 通知推送 + 实时推送）');
   server = app.listen(config.port, () => {
     logger.info(`[SERVER] 货运代理管理系统后端已启动: http://localhost:${config.port}`);

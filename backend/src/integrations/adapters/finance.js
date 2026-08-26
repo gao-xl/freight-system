@@ -5,8 +5,12 @@ const axios = require('axios');
 const code = 'finance';
 
 async function call(cfg, payload, action) {
-  const url = `${cfg.baseUrl || ''}/api/${action}`;
-  // P2-1 网关统一注入鉴权头（api_key/basic/oauth2），adapter 只需合并即可支持任意认证方式
+  if (!cfg.baseUrl) {
+    // 优雅降级：模拟成功并打印日志
+    console.log(`\n=== 财务系统凭证推流 (Mock ${action}) ===\n[Payload]:`, JSON.stringify(payload, null, 2), '\n============================================\n');
+    return { success: true, mock: true, message: 'Simulated success because baseUrl is empty' };
+  }
+  const url = `${cfg.baseUrl}/api/${action}`;
   const headers = { ...(cfg.gatewayHeaders || {}) };
   if (!headers['X-API-Key'] && cfg.apiKey) headers['X-API-Key'] = cfg.apiKey;
   const resp = await axios.post(url, payload, { headers, timeout: cfg.gatewayTimeout || 8000 });

@@ -2,6 +2,8 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 const { v4: uuidv4 } = require('uuid');
+const pdf = require('pdf-parse');
+const aiService = require('../services/aiService');
 const { Document, Order, Customer, Booking } = require('../services/dataAccess');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
@@ -217,4 +219,37 @@ const preview = asyncHandler(async (req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
-module.exports = { ...base, upload, uploadFile, download, preview, generate, changeStatus, DOC_FLOW, searchContent };
+const aiCrossCheck = asyncHandler(async (req, res) => {
+  const { docIds } = req.body;
+  if (!docIds || docIds.length < 2) return fail(res, '请至少选择 2 份单据进行稽核');
+  
+  const docs = await Document.findAll({ where: { id: docIds } });
+  if (docs.length !== docIds.length) return fail(res, '部分单据不存在');
+  
+  const docsContent = [];
+  for (const doc of docs) {
+    const filePath = resolveUploadPath(doc);
+    if (!filePath || !fs.existsSync(filePath)) continue;
+    
+    try {
+      let content = '';
+      if (doc.mimeType === 'application/pdf' || filePath.endsWith('.pdf')) {
+        const dataBuffer = fs.readFileSync(filePath);
+        const pdfData = await pdf(dataBuffer);
+        content = pdfData.text;
+      } else {
+        content = fs.readFileSync(filePath, 'utf8');
+      }
+      docsContent.push({ title: doc.title || doc.originalName, content: content.substring(0, 10000) });
+    } catch (e) {
+      console.error('Error reading doc', e);
+    }
+  }
+  
+  if (docsContent.length < 2) return fail(res, '无法提取足够的单据文本内容进行稽核，仅支持 PDF 或纯文本');
+  
+  const report = await aiService.crossCheckDocuments(docsContent);
+  ok(res, report, '稽核完成');
+});
+
+module.exports = { ...base, upload, uploadFile, download, preview, generate, changeStatus, DOC_FLOW, searchContent, aiCrossCheck };

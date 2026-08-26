@@ -26,6 +26,7 @@ module.exports = {
     router.post('/documents/:id/upload', g('update'), documentController.upload.single('file'), documentController.uploadFile);
     router.get('/documents/:id/download', g('read'), documentController.download);
     router.get('/documents/:id/file', g('read'), documentController.preview);
+    router.post('/documents/ai-crosscheck', g('read'), documentController.aiCrossCheck);
   },
   services: {},
   menu: { path: '/documents', icon: 'DocumentCopy', permission: 'document:read' },

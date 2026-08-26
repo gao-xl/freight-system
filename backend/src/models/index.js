@@ -63,6 +63,7 @@ const Budget = require('./Budget'); // P3-2 预算表头
 const BudgetLine = require('./BudgetLine'); // P3-2 预算明细行
 const BudgetAdjustment = require('./BudgetAdjustment'); // P3-2 预算调整
 const PortMaster = require('./PortMaster'); // 港口主数据
+const EmailTask = require('./EmailTask'); // F1 邮件自动建单：收件解析任务
 
 // 关联关系
 Order.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
@@ -195,6 +196,12 @@ BillOfLading.belongsTo(BillOfLading, { as: 'masterBl', foreignKey: 'masterBlId' 
 BillOfLading.hasMany(BillOfLading, { as: 'houseBls', foreignKey: 'masterBlId' });
 BillOfLading.hasMany(DebitNote, { as: 'debitNotes', foreignKey: 'blId' });
 
+// F1 邮件自动建单关联
+EmailTask.belongsTo(Order, { as: 'order', foreignKey: 'orderId' });
+Order.hasMany(EmailTask, { foreignKey: 'orderId' });
+EmailTask.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+Customer.hasMany(EmailTask, { foreignKey: 'customerId' });
+
 module.exports = {
   sequelize,
   User,
@@ -261,4 +268,5 @@ module.exports = {
   BudgetLine,
   BudgetAdjustment,
   PortMaster,
+  EmailTask,
 };

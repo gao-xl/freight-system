@@ -31,3 +31,4 @@ export * from './debitNote';
 export * from './billOfLading';
 export * from './reconciliation';
 export * from './portMaster';
+export * from './email';

@@ -108,8 +108,15 @@
 
       <el-tab-pane :label="`单证(${detail.documents.length})`" name="doc">
         <div class="page-card">
-          <div class="table-topbar"><el-button type="primary" size="small" @click="docDialog=true; docForm={orderId:detail.order.id}"><el-icon><Plus /></el-icon>新增单证</el-button></div>
-          <el-table :data="detail.documents" size="small" stripe>
+          <div class="table-topbar">
+            <div>
+              <el-button type="primary" size="small" @click="docDialog=true; docForm={orderId:detail.order.id}"><el-icon><Plus /></el-icon>新增单证</el-button>
+              <el-button type="warning" plain size="small" :disabled="selectedDocs.length < 2" :loading="crossChecking" @click="doCrossCheck"><el-icon><Cpu /></el-icon>AI 单据稽核</el-button>
+            </div>
+            <span style="font-size: 12px; color: var(--el-text-color-secondary)">（勾选需比对的单据）</span>
+          </div>
+          <el-table :data="detail.documents" size="small" stripe @selection-change="onDocSelect">
+            <el-table-column type="selection" width="45" />
             <el-table-column label="类型" width="110">
               <template #default="{ row }">{{ dictText(DOC_TYPE, row.docType) }}</template>
             </el-table-column>
@@ -486,6 +493,25 @@
         <el-button type="primary" :loading="releaseSaving" @click="submitRelease">提交</el-button>
       </template>
     </el-dialog>
+
+    <!-- AI 单证稽核结果弹窗 -->
+    <el-dialog v-model="crossCheckVisible" title="🤖 AI 单单比对稽核报告" width="650px">
+      <div v-if="crossCheckReport">
+        <el-alert :title="crossCheckReport.summary" type="warning" :closable="false" show-icon style="margin-bottom: 16px;" />
+        <el-table :data="crossCheckReport.issues" stripe border size="small">
+          <el-table-column prop="field" label="涉及字段" width="120" />
+          <el-table-column prop="description" label="风险说明">
+            <template #default="{ row }">
+              <span :style="{ color: row.severity === 'danger' ? 'red' : '#e6a23c' }">{{ row.description }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="crossCheckVisible=false">关闭</el-button>
+      </template>
+    </el-dialog>
+
   </div>
 </template>
 
@@ -508,6 +534,30 @@ const route = useRoute();
 const detail = ref(null);
 const suppliers = ref([]);
 const tab = ref('info');
+
+const selectedDocs = ref([]);
+const crossChecking = ref(false);
+const crossCheckVisible = ref(false);
+const crossCheckReport = ref(null);
+
+const onDocSelect = (val) => {
+  selectedDocs.value = val;
+};
+
+const doCrossCheck = async () => {
+  if (selectedDocs.value.length < 2) return;
+  crossChecking.value = true;
+  try {
+    const docIds = selectedDocs.value.map(d => d.id);
+    const res = await request.post('/api/documents/ai-crosscheck', { docIds });
+    crossCheckReport.value = res.data;
+    crossCheckVisible.value = true;
+  } catch (e) {
+    ElMessage.error(e.message || '稽核失败');
+  } finally {
+    crossChecking.value = false;
+  }
+};
 const timeline = ref([]);
 
 // D2 提单信息编辑

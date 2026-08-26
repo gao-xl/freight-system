@@ -17,6 +17,7 @@ export const financeAPI = {
 };
 export const financeBatchAPI = (data) => request.post('/finance/batch', data); // N1 批量建费
 export const financePaymentAPI = (data) => request.post('/finance/payments', data); // N3 收款核销
+export const financePushVoucherAPI = (ids) => request.post('/finance/push-voucher', { ids }); // 凭证推流
 export const feeTemplateAPI = crud('fee-templates'); // N1 费用模板
 export const financeSummaryAPI = () => request.get('/finance/summary');
 export const financeAgingAPI = () => request.get('/finance/aging'); // N5 AR 账龄

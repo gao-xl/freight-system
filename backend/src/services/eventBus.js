@@ -58,6 +58,7 @@ const EVENT_TYPES = {
   'alert.resolved': '预警解除',
   'automation.executed': '自动化执行',
   'user.login': '用户登录',
+  'email.task_created': '邮件建单任务产生',
 };
 
 function emit(eventName, payload) {

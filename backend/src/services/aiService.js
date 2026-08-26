@@ -150,4 +150,90 @@ async function recommend({ kind, data, scope, temperature }) {
   return { content: result.content, model: result.model };
 }
 
-module.exports = { callAI, chat, extract, generate, recommend, buildBusinessBrief, testSettings };
+// --- 新增 P3 AI 特性 ---
+
+// 5) 智能报价 - 意图解析
+async function parseQuotationRequest(text) {
+  const system = `你是一个专业的货代业务解析助手。请从用户的询价文本中提取以下信息并以纯 JSON 格式返回，不带任何 Markdown 标记。
+字段包括：
+- originPort: 起运港 (英文)
+- destPort: 目的港 (英文)
+- containerType: 箱型 (如 20GP, 40HQ)
+- containerQty: 箱量 (数字)
+- terms: 条款 (如 FOB, CIF, EXW)
+- remarks: 其他特殊要求
+如果某项未提及，则设为 null。`;
+  const result = await callAI({ system, user: text, temperature: 0.1, json: true });
+  return JSON.parse(result.content);
+}
+
+// 6) 智能报价 - 邮件生成
+async function generateQuotationEmail(parsedData, rateData) {
+  const system = `你是一个高级货代销售。请基于以下询价需求和内部运价数据，生成一封专业、得体的正式英文报价邮件。
+直接输出邮件正文，无需解释。`;
+  const user = `【客户需求】\n${JSON.stringify(parsedData, null, 2)}\n\n【内部运价与附加费】\n${JSON.stringify(rateData, null, 2)}`;
+  const result = await callAI({ system, user, temperature: 0.5 });
+  return result.content;
+}
+
+// 7) 单证智能稽核
+async function crossCheckDocuments(docsContent) {
+  const system = `你是一个资深货代审单员。请对以下几份业务单证进行交叉稽核（单单比对）。
+找出品名、件数、毛重、体积、收发货人名称及地址、唛头等关键字段的【不一致之处】。
+请以 JSON 格式返回结果，不带任何 Markdown 标记，格式如下：
+{
+  "issues": [
+    {
+      "field": "毛重",
+      "description": "提单草稿上为 15000kg，而装箱单上为 1500kg",
+      "severity": "danger" // warning 或 danger
+    }
+  ],
+  "summary": "发现 1 处严重不一致"
+}`;
+  const result = await callAI({ system, user: JSON.stringify(docsContent), temperature: 0.1, json: true });
+  return JSON.parse(result.content);
+}
+
+// 8) 邮件解析驱动（F1 邮件自动建单）
+// 返回 intent/orderNo/confidence + 订单字段组 order{}，供确认队列与自动建单使用
+async function parseIncomingEmail(subject, textBody) {
+  const system = `分析该货代业务邮件，以 JSON 返回（不带 Markdown 标记）：
+{
+  "intent": "booking_confirmation" | "arrival_notice" | "shipping_instruction" | "quotation_request" | "other",
+  "orderNo": "提取到的系统订单号(如 SO-XXX)或提单号，没有则为 null",
+  "confidence": 0.0-1.0 的小数，表示对本次识别意图与字段的置信度,
+  "order": {
+    "type": "import" | "export" | "transit",
+    "mode": "sea" | "air" | "land" | "rail",
+    "serviceType": "fcl" | "lcl" | "charter" | "express",
+    "originPort": "起运港（如 QINGDAO）",
+    "destPort": "目的港（如 LOS ANGELES）",
+    "shipperName": "发货人名称",
+    "consigneeName": "收货人名称",
+    "cargoDesc": "品名描述",
+    "cargoWeight": 毛重数值(kg) 或 null,
+    "cargoVolume": 体积数值(cbm) 或 null,
+    "packageCount": 件数整数 或 null,
+    "containerNo": "箱号（多个用逗号分隔）",
+    "etd": "YYYY-MM-DD 或 null",
+    "eta": "YYYY-MM-DD 或 null"
+  }
+}
+规则：所有字段提取不到一律填 null（不要编造）；非业务邮件 intent 填 other 且 order 各字段填 null。`;
+  try {
+    const result = await callAI({ system, user: `Subject: ${subject}\n\n${textBody}`, temperature: 0.1, json: true, maxTokens: 2048 });
+    const parsed = JSON.parse((result.content || '').replace(/```json|```/g, '').trim());
+    return {
+      intent: parsed.intent || 'other',
+      orderNo: parsed.orderNo || null,
+      confidence: Math.min(Math.max(Number(parsed.confidence) || 0, 0), 1),
+      order: parsed.order || {},
+    };
+  } catch (error) {
+    logger.error('[AI] 邮件解析失败', error);
+    return { intent: 'other', orderNo: null, confidence: 0, order: {} };
+  }
+}
+
+module.exports = { callAI, chat, extract, generate, recommend, buildBusinessBrief, testSettings, parseQuotationRequest, generateQuotationEmail, crossCheckDocuments, parseIncomingEmail };

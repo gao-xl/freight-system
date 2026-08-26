@@ -23,6 +23,9 @@ const User = sequelize.define('User', {
   totpSecretEnc: { type: DataTypes.STRING(255), allowNull: true }, // S4 TOTP secret（AES 加密，见 utils/crypto）
   totpVerifiedAt: { type: DataTypes.DATE, allowNull: true }, // S4 TOTP 首次校验时间
   backupCodesEnc: { type: DataTypes.TEXT, allowNull: true }, // S4 备份码（SHA-256 哈希 JSON，一次性）
+  provider: { type: DataTypes.STRING(20), allowNull: true }, // A4 认证源（local/ldap/oidc）
+  providerId: { type: DataTypes.STRING(100), allowNull: true }, // A4 外部身份唯一标识（LDAP DN / OIDC sub）
+  source: { type: DataTypes.STRING(20), allowNull: true }, // A4 账号创建来源（seed/register/ldap/oidc）
 }, { timestamps: true });
 
 module.exports = User;

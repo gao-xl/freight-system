@@ -293,7 +293,21 @@
               <el-option v-for="c in CURRENCIES" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
           </el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="状态"><el-select v-model="form.status" style="width:100%"><el-option v-for="(v,k) in FIN_STATUS" :key="k" :label="v.text" :value="k" /></el-select></el-form-item></el-col>
+          <el-col :span="12" v-if="form.currency && form.currency !== 'CNY'">
+              <el-form-item label="汇率模式">
+                <el-select v-model="form.exchangeRateMode" style="width:100%">
+                  <el-option label="按开航日" value="departure" />
+                  <el-option label="按开票日" value="invoice" />
+                  <el-option label="人工锁定" value="locked" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12" v-if="form.currency && form.currency !== 'CNY'">
+              <el-form-item label="记账汇率">
+                <el-input-number v-model="form.exchangeRate" :min="0.0001" :precision="4" style="width:100%" :disabled="form.exchangeRateMode !== 'locked'" placeholder="自动获取" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12"><el-form-item label="状态"><el-select v-model="form.status" style="width:100%"><el-option v-for="(v,k) in FIN_STATUS" :key="k" :label="v.text" :value="k" /></el-select></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="发票号"><el-input v-model="form.invoiceNo" /></el-form-item></el-col>
         </el-row>
       </el-form>
@@ -476,7 +490,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 import { financeAPI, financeSummaryAPI, financeTrendAPI, orderAPI, financeExportAPI, financeBatchWriteoffAPI,
   financePeriodsAPI, financeEnsurePeriodsAPI, financeClosePeriodAPI, financeLockPeriodAPI, financeUnlockPeriodAPI, financePeriodStatementAPI, feeTemplateAPI, financeAgingAPI, financePaymentAPI, customerAPI,
-  financeReverseAPI, exchangeRateAPI, systemDefaultsAPI } from '@/api';
+  financeReverseAPI, exchangeRateAPI, systemDefaultsAPI, financePushVoucherAPI } from '@/api';
 import { FIN_DIRECTION, FIN_CATEGORY, FIN_STATUS, CURRENCIES, dictText, statusOf, money } from '@/utils/dicts';
 
 const PERIOD_STATUS = {
