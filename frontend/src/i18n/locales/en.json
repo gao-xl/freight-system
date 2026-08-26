@@ -1,0 +1,22 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "orders": "Orders",
+    "customers": "Customers",
+    "finance": "Finance",
+    "quotations": "Quotations",
+    "tracking": "Tracking",
+    "customs": "Customs",
+    "system": "System",
+    "integrations": "Integrations"
+  },
+  "order": {
+    "status": {
+      "draft": "Draft",
+      "confirmed": "Confirmed",
+      "in_progress": "In Progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    }
+  }
+}

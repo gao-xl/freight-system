@@ -64,8 +64,11 @@ app.directive('permission', {
   },
 });
 
+import { i18n } from './i18n';
+
 app.use(createPinia());
 app.use(router);
+app.use(i18n);
 
 // 全局组件错误捕获（替代 try/catch 散落各处）
 app.config.errorHandler = (err, instance, info) => {

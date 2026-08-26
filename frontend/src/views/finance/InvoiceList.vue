@@ -22,40 +22,66 @@
     </div>
 
     <div class="page-card">
-      <el-table :data="list" v-loading="loading" stripe @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="40" />
-        <el-table-column prop="invoiceNo" label="发票号" min-width="170" />
-        <el-table-column label="类型" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.invoiceType === 'receivable' ? 'danger' : 'success'" size="small">{{ row.invoiceType === 'receivable' ? '应收' : '应付' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="客户/供应商" min-width="160">
-          <template #default="{ row }">{{ row.customer?.name || row.supplier?.name || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="订单" width="150">
-          <template #default="{ row }">{{ row.order?.orderNo || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="金额" width="120" align="right">
-          <template #default="{ row }">{{ row.currency }} {{ money(row.amount) }}</template>
-        </el-table-column>
-        <el-table-column label="税额" width="100" align="right"><template #default="{ row }">{{ money(row.taxAmount) }}</template></el-table-column>
-        <el-table-column label="含税" width="110" align="right"><template #default="{ row }"><b>{{ money(row.totalAmount) }}</b></template></el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }"><el-tag :type="INV_STATUS[row.status]?.type || 'info'" size="small">{{ INV_STATUS[row.status]?.text || row.status }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="开票日期" width="110">
-          <template #default="{ row }">{{ row.issuedAt ? String(row.issuedAt).slice(0, 10) : '-' }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
-          <template #default="{ row }">
-            <el-button v-if="row.status === 'draft'" v-permission="'finance:update'" link type="primary" @click="doIssue(row)">开具</el-button>
-            <el-button v-if="row.status !== 'cancelled' && row.status !== 'paid'" v-permission="'finance:update'" link type="danger" @click="doCancel(row)">作废</el-button>
-            <el-button v-permission="'print:read'" link type="primary" @click="printInv(row)">打印</el-button>
-            <el-button link type="info" @click="openDetail(row)">明细</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <!-- PC 端表格 -->
+      <div v-if="!isMobile">
+        <el-table :data="list" v-loading="loading" stripe @selection-change="onSelectionChange">
+          <el-table-column type="selection" width="40" />
+          <el-table-column prop="invoiceNo" label="发票号" min-width="170" />
+          <el-table-column label="类型" width="100">
+            <template #default="{ row }">
+              <el-tag :type="row.invoiceType === 'receivable' ? 'danger' : 'success'" size="small">{{ row.invoiceType === 'receivable' ? '应收' : '应付' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="客户/供应商" min-width="160">
+            <template #default="{ row }">{{ row.customer?.name || row.supplier?.name || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="订单" width="150">
+            <template #default="{ row }">{{ row.order?.orderNo || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="金额" width="120" align="right">
+            <template #default="{ row }">{{ row.currency }} {{ money(row.amount) }}</template>
+          </el-table-column>
+          <el-table-column label="税额" width="100" align="right"><template #default="{ row }">{{ money(row.taxAmount) }}</template></el-table-column>
+          <el-table-column label="含税" width="110" align="right"><template #default="{ row }"><b>{{ money(row.totalAmount) }}</b></template></el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }"><el-tag :type="INV_STATUS[row.status]?.type || 'info'" size="small">{{ INV_STATUS[row.status]?.text || row.status }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="开票日期" width="110">
+            <template #default="{ row }">{{ row.issuedAt ? String(row.issuedAt).slice(0, 10) : '-' }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="230" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="row.status === 'draft'" v-permission="'finance:update'" link type="primary" @click="doIssue(row)">开具</el-button>
+              <el-button v-if="row.status !== 'cancelled' && row.status !== 'paid'" v-permission="'finance:update'" link type="danger" @click="doCancel(row)">作废</el-button>
+              <el-button v-permission="'print:read'" link type="primary" @click="printInv(row)">打印</el-button>
+              <el-button link type="info" @click="openDetail(row)">明细</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <!-- 移动端卡片列表 -->
+      <div v-else class="mobile-list" v-loading="loading">
+        <div v-for="row in list" :key="row.id" class="mobile-card">
+          <div class="mc-header">
+            <span class="mc-no">{{ row.invoiceNo || '草稿' }}</span>
+            <el-tag :type="INV_STATUS[row.status]?.type || 'info'" size="small">{{ INV_STATUS[row.status]?.text || row.status }}</el-tag>
+          </div>
+          <div class="mc-body">
+            <div class="mc-row"><span class="mc-label">类型</span><el-tag :type="row.invoiceType === 'receivable' ? 'danger' : 'success'" size="small" effect="plain">{{ row.invoiceType === 'receivable' ? '应收' : '应付' }}</el-tag></div>
+            <div class="mc-row"><span class="mc-label">收付方</span><span>{{ row.customer?.name || row.supplier?.name || '-' }}</span></div>
+            <div class="mc-row"><span class="mc-label">订单</span><span>{{ row.order?.orderNo || '-' }}</span></div>
+            <div class="mc-row"><span class="mc-label">含税金额</span><b style="color:var(--el-color-danger)">{{ row.currency }} {{ money(row.totalAmount) }}</b></div>
+          </div>
+          <div class="mc-actions">
+            <el-button v-if="row.status === 'draft'" v-permission="'finance:update'" type="primary" plain size="small" @click="doIssue(row)">开具</el-button>
+            <el-button v-permission="'print:read'" type="primary" plain size="small" @click="printInv(row)">打印</el-button>
+            <el-button size="small" @click="openDetail(row)">明细</el-button>
+          </div>
+        </div>
+        <el-empty v-if="!list.length" description="暂无发票数据" />
+      </div>
+
       <div class="pager">
         <el-pagination background layout="total, prev, pager, next" :total="total" :page-size="query.pageSize" :current-page="query.page" @current-change="(p) => load(p)" />
       </div>
@@ -270,7 +296,15 @@ async function doFromFees() {
   finally { ffSaving.value = false; }
 }
 
-onMounted(() => load(1));
+const isMobile = ref(false);
+let mql = null;
+
+onMounted(() => {
+  mql = window.matchMedia('(max-width: 768px)');
+  isMobile.value = mql.matches;
+  mql.addEventListener('change', (e) => isMobile.value = e.matches);
+  load(1);
+});
 </script>
 
 <style scoped>
@@ -281,4 +315,19 @@ onMounted(() => load(1));
 .ff-filters { display: flex; gap: 10px; align-items: center; }
 .ff-hint { font-size: 12px; color: var(--text-muted); }
 .ff-sum { font-size: 13px; color: var(--text-strong, #333); margin-top: 8px; }
+
+/* 移动端卡片样式 */
+.mobile-list { display: flex; flex-direction: column; gap: 12px; }
+.mobile-card {
+  padding: 12px; border: 1px solid var(--el-border-color-light); border-radius: 6px; background: #fff;
+}
+.mc-header {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+  border-bottom: 1px solid var(--el-border-color-lighter); padding-bottom: 8px;
+}
+.mc-no { font-weight: bold; font-size: 14px; color: var(--el-text-color-primary); }
+.mc-body { font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-bottom: 10px; }
+.mc-row { display: flex; justify-content: space-between; }
+.mc-label { color: var(--el-text-color-secondary); }
+.mc-actions { display: flex; gap: 10px; justify-content: flex-end; }
 </style>

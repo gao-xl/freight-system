@@ -1,0 +1,22 @@
+{
+  "nav": {
+    "dashboard": "工作台",
+    "orders": "订单管理",
+    "customers": "客户管理",
+    "finance": "财务管理",
+    "quotations": "报价管理",
+    "tracking": "运输跟踪",
+    "customs": "报关管理",
+    "system": "系统管理",
+    "integrations": "接口与集成"
+  },
+  "order": {
+    "status": {
+      "draft": "草稿",
+      "confirmed": "已确认",
+      "in_progress": "进行中",
+      "completed": "已完成",
+      "cancelled": "已取消"
+    }
+  }
+}
