@@ -410,7 +410,7 @@
         <el-row :gutter="12">
           <el-col :span="12"><el-form-item label="船名/航班"><el-input v-model="bookingForm.vesselName" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="航次"><el-input v-model="bookingForm.voyageNo" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="箱型"><el-select v-model="bookingForm.containerType" style="width:100%"><el-option v-for="t in ['20GP','40GP','40HQ','LCL','AIR']" :key="t" :label="t" :value="t" /></el-select></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="箱型"><ContainerTypeSelect v-model="bookingForm.containerType" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="箱量"><el-input-number v-model="bookingForm.containerQty" :min="0" style="width:100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="运费"><el-input-number v-model="bookingForm.freightCharge" :min="0" :precision="2" style="width:100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="订舱日期"><el-date-picker v-model="bookingForm.bookingDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
@@ -495,6 +495,9 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Printer, Document, ArrowDown } from '@element-plus/icons-vue';
 import { orderDetailAPI, orderTimelineAPI, orderFlowAPI, orderAdvanceAPI, orderNodesAPI, updateOrderNodeAPI, bookingAPI, customsAPI, documentAPI, trackAPI, financeAPI, financeBatchAPI, feeTemplateAPI, supplierAPI, orderAPI, orderContainersAPI, saveOrderContainersAPI, releaseAPI, systemDefaultsAPI } from '@/api';
+import ContainerTypeSelect from '@/components/ContainerTypeSelect.vue';
+import { printAPI } from '@/api';
+import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
 import {
   ORDER_STATUS, ORDER_TYPE, MODE, SERVICE_TYPE, BOOKING_STATUS, CUSTOMS_STATUS,
   DOC_TYPE, DOC_STATUS, TRACK_STAGE, FIN_DIRECTION, FIN_CATEGORY, FIN_STATUS, CURRENCIES,
@@ -770,11 +773,15 @@ async function doBatchApprove(approve) {
   } catch { /* 取消 */ }
 }
 
-// 打印入口：打开新窗口渲染 PDF（D5 新增入货通知单/订舱确认单）
-function handlePrint(docType) {
+// 打印入口：通过 Axios 带 Bearer token 取得 PDF，避免新窗口导航丢失鉴权头。
+async function handlePrint(docType) {
   const id = detail.value?.order?.id;
   if (!id) return;
-  window.open(`/api/print/${docType}/${id}`, '_blank');
+  try {
+    await openPrintDocument(() => printAPI(docType, id));
+  } catch (error) {
+    if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);
+  }
 }
 
 onMounted(async () => {

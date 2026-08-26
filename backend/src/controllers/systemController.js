@@ -473,8 +473,16 @@ const smtpTest = asyncHandler(async (req, res) => {
   }
 });
 
+// POST /api/system/client-error（仅收集前端异常，不验证登录）
+const { logger } = require('../utils/logger');
+const clientError = asyncHandler(async (req, res) => {
+  const { message, stack, info, url } = req.body;
+  logger.warn('[CLIENT-ERROR]', { message, url, info: String(info).slice(0, 200) });
+  ok(res, null);
+});
+
 module.exports = {
   permissionList, userList, createUser, updateUser, removeUser, assignRoles, auditLogs,
   health, securityCheck, getDefaults, putDefaults, capabilities,
-  getSecuritySettings, putSecuritySettings, smtpTest,
+  getSecuritySettings, putSecuritySettings, smtpTest, clientError,
 };

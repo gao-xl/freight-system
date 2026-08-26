@@ -62,6 +62,7 @@ const PortalSubscription = require('./PortalSubscription'); // P2-4 客户通知
 const Budget = require('./Budget'); // P3-2 预算表头
 const BudgetLine = require('./BudgetLine'); // P3-2 预算明细行
 const BudgetAdjustment = require('./BudgetAdjustment'); // P3-2 预算调整
+const PortMaster = require('./PortMaster'); // 港口主数据
 
 // 关联关系
 Order.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
@@ -259,4 +260,5 @@ module.exports = {
   Budget,
   BudgetLine,
   BudgetAdjustment,
+  PortMaster,
 };

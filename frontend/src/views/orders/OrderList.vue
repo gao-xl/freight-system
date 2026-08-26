@@ -113,8 +113,8 @@
           <el-col :span="12"><el-form-item label="订单类型" prop="type"><el-select v-model="form.type" style="width:100%"><el-option label="出口" value="export" /><el-option label="进口" value="import" /><el-option label="中转" value="transit" /></el-select></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="运输方式" prop="mode"><el-select v-model="form.mode" style="width:100%"><el-option v-for="(t,k) in MODE" :key="k" :label="t" :value="k" /></el-select></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="服务类型"><el-select v-model="form.serviceType" style="width:100%"><el-option v-for="(t,k) in SERVICE_TYPE" :key="k" :label="t" :value="k" /></el-select></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="起运港" prop="originPort"><el-input v-model="form.originPort" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="目的港" prop="destPort"><el-input v-model="form.destPort" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="起运港" prop="originPort"><PortSelect v-model="form.originPort" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="目的港" prop="destPort"><PortSelect v-model="form.destPort" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="起运地"><el-input v-model="form.originPlace" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="目的地"><el-input v-model="form.destPlace" /></el-form-item></el-col>
           <el-col :span="24"><el-form-item label="货物描述"><el-input v-model="form.cargoDesc" /></el-form-item></el-col>
@@ -210,6 +210,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { orderAPI, customerAPI, orderExportAPI, customFieldAPI, orderBatchAdvanceAPI, orderBatchStatusAPI, systemDefaultsAPI } from '@/api';
 import { ORDER_STATUS, MODE, SERVICE_TYPE, CURRENCIES, dictText, statusOf, money } from '@/utils/dicts';
 import EmptyGuide from '@/components/EmptyGuide.vue';
+import PortSelect from '@/components/PortSelect.vue';
 import { useOnboardingHint } from '@/composables/useOnboardingHint';
 import { getOnboardingStatus } from '@/api/onboarding';
 
@@ -273,8 +274,8 @@ const formRules = {
   customerId: [{ required: true, message: '请选择客户', trigger: 'change' }],
   type: [{ required: true, message: '请选择订单类型', trigger: 'change' }],
   mode: [{ required: true, message: '请选择运输方式', trigger: 'change' }],
-  originPort: [{ required: true, message: '请输入起运港', trigger: 'blur' }],
-  destPort: [{ required: true, message: '请输入目的港', trigger: 'blur' }],
+  originPort: [{ required: true, message: '请选择起运港', trigger: 'change' }],
+  destPort: [{ required: true, message: '请选择目的港', trigger: 'change' }],
 };
 
 // 回收站视图（U5：包含已删除）

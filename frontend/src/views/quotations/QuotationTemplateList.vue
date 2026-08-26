@@ -68,8 +68,8 @@
           <el-col :span="8"><el-form-item label="服务类型">
             <el-select v-model="form.serviceType" style="width:100%"><el-option v-for="(v,k) in SERVICE_TYPE" :key="k" :label="v" :value="k" /></el-select>
           </el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="起运港"><el-input v-model="form.originPort" placeholder="留空表示不限" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="目的港"><el-input v-model="form.destPort" placeholder="留空表示不限" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="起运港"><PortSelect v-model="form.originPort" placeholder="留空表示不限" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="目的港"><PortSelect v-model="form.destPort" placeholder="留空表示不限" /></el-form-item></el-col>
         </el-row>
         <el-divider>费用项</el-divider>
         <el-table :data="form.items" border size="small">
@@ -105,6 +105,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useQuotationTemplateStore } from '@/stores/quotationTemplate';
 import { MODE, SERVICE_TYPE, ORDER_TYPE, CURRENCIES } from '@/utils/dicts';
 import EmptyGuide from '@/components/EmptyGuide.vue';
+import PortSelect from '@/components/PortSelect.vue';
 
 const store = useQuotationTemplateStore();
 const loading = ref(false);

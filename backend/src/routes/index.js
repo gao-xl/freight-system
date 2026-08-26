@@ -33,6 +33,7 @@ const customField = require('../controllers/customFieldController');
 const container = require('../controllers/containerController');
 const portal = require('../controllers/portalController');
 const port = require('../controllers/portController');
+const portMaster = require('../controllers/portMasterController');
 const edi = require('../controllers/ediController');
 const payment = require('../controllers/paymentController');
 const company = require('../controllers/companyController');
@@ -544,6 +545,13 @@ router.get('/ports/query', guard('track', 'read'), port.query);
 router.post('/ports/query', guard('track', 'read'), port.query);
 router.post('/ports/report', guard('track', 'update'), port.report);
 
+// 港口主数据：所有登录用户可读取用于业务表单选择；仅公司设置权限可维护。
+router.get('/port-master', portMaster.list);
+router.get('/port-master/:id', portMaster.get);
+router.post('/port-master', requirePermission('system', 'company'), validate(S.portMasterCreate), portMaster.create);
+router.put('/port-master/:id', requirePermission('system', 'company'), validate(S.portMasterUpdate), portMaster.update);
+router.delete('/port-master/:id', requirePermission('system', 'company'), portMaster.remove);
+
 // C2 EDI 报文
 router.get('/edi/messages', guard('order', 'read'), edi.list);
 router.post('/edi/send-booking', guard('order', 'update'), edi.sendBooking);
@@ -688,5 +696,8 @@ router.put('/portal/subscriptions', authRequired, requireRole('customer', 'admin
 // P1-2 批量操作
 router.post('/batch/bookings', authRequired, requirePermission('booking', 'create'), batch.batchBooking);
 router.post('/batch/print', authRequired, requirePermission('print', 'read'), batch.batchPrint);
+
+// 客户端错误收集
+router.post('/system/client-error', system.clientError);
 
 module.exports = router;

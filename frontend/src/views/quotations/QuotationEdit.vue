@@ -19,8 +19,8 @@
             <el-option v-for="c in CURRENCIES" :key="c.value" :label="c.label" :value="c.value" />
           </el-select></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="有效期"><el-date-picker v-model="form.validUntil" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="8"><el-form-item label="起运港"><el-input v-model="form.originPort" placeholder="如 上海港" /></el-form-item></el-col>
-          <el-col :span="8"><el-form-item label="目的港"><el-input v-model="form.destPort" placeholder="如 鹿特丹" /></el-form-item></el-col>
+          <el-col :span="8"><el-form-item label="起运港"><PortSelect v-model="form.originPort" /></el-form-item></el-col>
+          <el-col :span="8"><el-form-item label="目的港"><PortSelect v-model="form.destPort" /></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="起运地"><el-input v-model="form.originPlace" /></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="目的地"><el-input v-model="form.destPlace" /></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="货物品名"><el-input v-model="form.cargoDesc" /></el-form-item></el-col>
@@ -81,6 +81,7 @@ import { useQuotationStore } from '@/stores/quotation';
 import { customerAPI, systemDefaultsAPI } from '@/api';
 import { MODE, SERVICE_TYPE, ORDER_TYPE, QUO_ITEM_CATEGORY, QUO_ITEM_DIRECTION, CURRENCIES, money } from '@/utils/dicts';
 import { useOnboardingHint } from '@/composables/useOnboardingHint';
+import PortSelect from '@/components/PortSelect.vue';
 
 const { showHint } = useOnboardingHint();
 

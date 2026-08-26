@@ -112,6 +112,18 @@ const orderBase = Joi.object({
 const orderCreate = orderBase.keys({ customerId: id.required() });
 const orderUpdate = orderBase;
 
+// 港口主数据（名称作为业务单据保存值，编码可选）
+const portMasterBase = Joi.object({
+  name: str(100),
+  code: str(20),
+  country: str(50),
+  enabled: Joi.boolean(),
+  sort: Joi.number().integer().min(0).max(999999),
+  remark: str(255),
+}).unknown(true);
+const portMasterCreate = portMasterBase.keys({ name: Joi.string().trim().max(100).required() });
+const portMasterUpdate = portMasterBase;
+
 // 订舱
 const bookingBase = Joi.object({
   bookingNo: str(40),
@@ -368,6 +380,7 @@ module.exports = {
   customerCreate, customerUpdate,
   supplierCreate, supplierUpdate,
   orderCreate, orderUpdate,
+  portMasterCreate, portMasterUpdate,
   bookingCreate, bookingUpdate,
   freightRateCreate, freightRateUpdate,
   customsCreate, customsUpdate,

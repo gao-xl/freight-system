@@ -1,0 +1,122 @@
+# 在线演示编排（仅用于体验 / 演示，勿用于生产）
+#
+# 一键拉起完整货代系统并自动灌入演示数据，无需编辑 .env：
+#   docker compose -f docker-compose.demo.yml up -d
+#
+#   - 前端  http://localhost:8080  （账号 admin / 123456，首次登录强制改密）
+#   - 后端  http://localhost:3000  （Swagger：http://localhost:3000/api-docs）
+#   - 文档  http://localhost:8080/docs （后端镜像内置的文档站）
+#
+# 说明：
+#   - 本文件是 docker-compose.yml 的「体验版」：内置演示数据库口令与 JWT_SECRET，
+#     免去手工配置，代价是安全强度低、数据可被清空 —— 严禁用于生产环境。
+#   - 生产部署请用仓库根目录的 docker-compose.yml（fail-closed，强制高强度口令）。
+#   - 首次运行会本地构建后端/前端镜像（需数分钟）；已构建则秒级启动。
+#   - 演示数据可通过「系统管理 → 示例数据」一键清空或重新生成。
+#
+# 停止：docker compose -f docker-compose.demo.yml down
+# 重置（连同数据一起清空）：docker compose -f docker-compose.demo.yml down -v
+
+name: freight-system-demo
+
+services:
+  # PostgreSQL（演示实例，弱口令仅供本地体验）
+  pg:
+    image: postgres:16-alpine
+    container_name: freight-demo-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: freight
+      POSTGRES_USER: freight
+      POSTGRES_PASSWORD: freight-demo-pass
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - demo-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freight -d freight"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # 后端（自动幂等建库 + 迁移 + RBAC/基准汇率预置）
+  backend:
+    build:
+      context: ./backend
+    image: freight-system-demo-backend
+    container_name: freight-demo-backend
+    restart: unless-stopped
+    depends_on:
+      pg:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      JWT_SECRET: "demo-only-secret-change-me"
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: "5432"
+      DB_NAME: freight
+      DB_USER: freight
+      DB_PASSWORD: freight-demo-pass
+      TZ: Asia/Shanghai
+      PDF_RENDERER: chromium
+      PDF_BROWSER_PATH: /usr/bin/chromium
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/logs:/app/logs
+      - ./backend/backups:/app/backups
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  # 一次性任务：等后端健康后灌入演示数据（幂等，可反复执行）
+  demo-seed:
+    build:
+      context: ./backend
+    image: freight-system-demo-backend
+    container_name: freight-demo-seed
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      JWT_SECRET: "demo-only-secret-change-me"
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: "5432"
+      DB_NAME: freight
+      DB_USER: freight
+      DB_PASSWORD: freight-demo-pass
+      TZ: Asia/Shanghai
+      # 关闭入口脚本的自动 bootstrap，直接执行下方 seed 命令（init-db 本身已含建库+预置+演示数据）
+      BOOTSTRAP_ON_START: "0"
+    command: ["node", "src/init-db.js", "--demo"]
+    restart: "no"
+
+  # 前端（Nginx 托管，代理 /api 到后端）
+  frontend:
+    build:
+      context: ./frontend
+    image: freight-system-demo-frontend
+    container_name: freight-demo-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  demo-pg-data:

@@ -30,3 +30,4 @@ export * from './batch';
 export * from './debitNote';
 export * from './billOfLading';
 export * from './reconciliation';
+export * from './portMaster';

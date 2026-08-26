@@ -115,10 +115,11 @@
 <script setup>
 import { reactive, ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { invoiceAPI, financeAPI, orderAPI } from '@/api';
+import { invoiceAPI, financeAPI, orderAPI, printAPI } from '@/api';
 import { FIN_CATEGORY, FIN_STATUS, dictText, money } from '@/utils/dicts';
 import DigitalTaxExportDialog from './DigitalTaxExportDialog.vue';
 import { useAuthStore } from '@/stores/auth';
+import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
 
 const auth = useAuthStore();
 const INV_STATUS = {
@@ -181,9 +182,13 @@ async function doCancel(row) {
     load(query.page);
   } catch { /* 取消 */ }
 }
-function printInv(row) {
+async function printInv(row) {
   if (!auth.isPdfEnabled) { ElMessage.warning('PDF 功能已关闭（服务器低配可选项），请开启后再打印'); return; }
-  window.open(`/api/print/invoice/${row.id}`, '_blank');
+  try {
+    await openPrintDocument(() => printAPI('invoice', row.id));
+  } catch (error) {
+    if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);
+  }
 }
 
 function onSelectionChange(rows) { selectedRows.value = rows; }

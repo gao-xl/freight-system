@@ -41,6 +41,9 @@ jobs:
       - name: 安装依赖
         run: npm install
 
+      - name: 依赖安全审计（高危/严重漏洞阻断构建）
+        run: npm audit --audit-level=high
+
       - name: 安装 Chromium 运行依赖（PDF 渲染测试需要）
         # ubuntu-latest 预装 google-chrome-stable，但 headless 启动缺少若干共享库，
         # 不装会导致 pdf.test.js D1-2 超时回退 pdfkit 返回 null 而失败。
@@ -148,6 +151,9 @@ jobs:
 
       - name: 安装依赖
         run: npm install
+
+      - name: 前端依赖审计
+        run: npm audit --audit-level=high
 
       - name: 单元测试（vitest 纯函数/工具骨架）
         run: npm test

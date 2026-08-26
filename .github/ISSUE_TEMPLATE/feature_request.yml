@@ -1,0 +1,42 @@
+name: "✨ 功能建议"
+description: "提出一个新功能或改进建议"
+title: "[Feature] 简要描述需求"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目定位 OPC（一人公司）/ 小团队货代系统，核心竞争力是「充分的二次开发能力」。
+        提需求前请先看 [二开指南](docs/二开指南.md) 是否已覆盖（配置级 / 文件级 / 插件级扩展）。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 你现在遇到什么痛点 / 场景，需要这个功能
+      placeholder: 例如：报价单转订单后，无法批量修改箱型箱量……
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的方案
+      description: 你希望它怎么工作（交互 / 流程 / 输出）
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 考虑过哪些替代做法，为什么不够用
+  - type: dropdown
+    id: willing
+    attributes:
+      label: 是否愿意贡献实现
+      description: 本项目欢迎二开 PR，会优先响应愿意一起实现的建议
+      options:
+        - 我可以实现并提 PR
+        - 需要讨论方案后再看
+        - 暂不，仅提需求
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充说明
+      description: 相关截图、参考产品、业务规则等

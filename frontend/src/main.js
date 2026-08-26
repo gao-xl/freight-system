@@ -66,4 +66,26 @@ app.directive('permission', {
 
 app.use(createPinia());
 app.use(router);
+
+// 全局组件错误捕获（替代 try/catch 散落各处）
+app.config.errorHandler = (err, instance, info) => {
+  console.error('[Vue ErrorBoundary]', err, info);
+  // 上报到后端日志（可选）
+  fetch('/api/system/client-error', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: err.message,
+      stack: err.stack,
+      info,
+      url: window.location.href,
+    }),
+  }).catch(() => {}); // 静默失败，不影响用户体验
+};
+
+// 未捕获的 Promise rejection
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('[Unhandled Promise Rejection]', event.reason);
+});
+
 app.mount('#app');

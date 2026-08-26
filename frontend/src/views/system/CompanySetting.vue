@@ -101,6 +101,30 @@
           </el-table-column>
         </el-table>
       </el-tab-pane>
+
+      <!-- 港口主数据 -->
+      <el-tab-pane label="港口管理" name="port">
+        <div class="section-head">
+          <el-button v-permission="'system:company'" type="primary" @click="openPort()"><el-icon><Plus /></el-icon>新增港口</el-button>
+        </div>
+        <el-alert type="info" :closable="false" show-icon title="启用的港口会出现在订单、报价和报价模板的起运港/目的港下拉列表中；停用后不会再用于新建单据，历史单据保持不变。" style="margin-bottom:14px" />
+        <el-table :data="ports" v-loading="loadingPort" stripe>
+          <el-table-column prop="name" label="港口名称" min-width="180" />
+          <el-table-column prop="code" label="港口编码" width="140"><template #default="{row}">{{ row.code || '-' }}</template></el-table-column>
+          <el-table-column prop="country" label="国家/地区" min-width="130"><template #default="{row}">{{ row.country || '-' }}</template></el-table-column>
+          <el-table-column prop="sort" label="排序" width="80" />
+          <el-table-column label="状态" width="90">
+            <template #default="{row}"><el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag></template>
+          </el-table-column>
+          <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openPort(row)">编辑</el-button>
+              <el-button link type="danger" @click="removePort(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 部门表单 -->
@@ -178,13 +202,29 @@
         <el-button type="primary" :loading="saving" @click="saveTitle">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 港口表单 -->
+    <el-dialog v-model="portDlg" :title="portForm.id ? '编辑港口' : '新增港口'" width="500px">
+      <el-form :model="portForm" label-width="90px">
+        <el-form-item label="港口名称" required><el-input v-model="portForm.name" placeholder="如 上海港" /></el-form-item>
+        <el-form-item label="港口编码"><el-input v-model="portForm.code" placeholder="如 CNSHA（可选）" /></el-form-item>
+        <el-form-item label="国家/地区"><el-input v-model="portForm.country" placeholder="如 中国" /></el-form-item>
+        <el-form-item label="排序"><el-input-number v-model="portForm.sort" :min="0" :max="999999" style="width:100%" /></el-form-item>
+        <el-form-item label="状态"><el-switch v-model="portForm.enabled" active-text="启用" inactive-text="停用" /></el-form-item>
+        <el-form-item label="备注"><el-input v-model="portForm.remark" type="textarea" :rows="2" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="portDlg=false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="savePort">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { companyAPI, userAPI } from '@/api';
+import { companyAPI, userAPI, portMasterAPI } from '@/api';
 
 const tab = ref('profile');
 const saving = ref(false);
@@ -297,11 +337,48 @@ async function loadTitles() {
   try { titles.value = await companyAPI.titles(); } finally { loadingTitle.value = false; }
 }
 
+// ===== 港口主数据 =====
+const ports = ref([]);
+const loadingPort = ref(false);
+const portDlg = ref(false);
+const portForm = ref({});
+function openPort(row) {
+  portForm.value = row
+    ? { ...row }
+    : { name: '', code: '', country: '', sort: 0, enabled: true, remark: '' };
+  portDlg.value = true;
+}
+async function savePort() {
+  if (!portForm.value.name?.trim()) return ElMessage.warning('请填写港口名称');
+  saving.value = true;
+  try {
+    if (portForm.value.id) await portMasterAPI.update(portForm.value.id, portForm.value);
+    else await portMasterAPI.create(portForm.value);
+    ElMessage.success('保存成功');
+    portDlg.value = false;
+    loadPorts();
+  } finally { saving.value = false; }
+}
+async function removePort(row) {
+  await ElMessageBox.confirm(`确认删除港口「${row.name}」？历史单据不会受影响。`, '提示', { type: 'warning' });
+  await portMasterAPI.remove(row.id);
+  ElMessage.success('已删除');
+  loadPorts();
+}
+async function loadPorts() {
+  loadingPort.value = true;
+  try {
+    const data = await portMasterAPI.list({ page: 1, pageSize: 500 });
+    ports.value = data.list || [];
+  } finally { loadingPort.value = false; }
+}
+
 onMounted(async () => {
   loadProfile();
   loadDepartments();
   loadAccounts();
   loadTitles();
+  loadPorts();
   users.value = await userAPI.list();
 });
 </script>

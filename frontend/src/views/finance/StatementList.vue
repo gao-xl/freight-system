@@ -119,9 +119,10 @@
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
-import { financeStatementAPI, customerAPI } from '@/api';
+import { financeStatementAPI, customerAPI, printAPI } from '@/api';
 import { FIN_DIRECTION, money } from '@/utils/dicts';
 import { useAuthStore } from '@/stores/auth';
+import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
 
 const auth = useAuthStore();
 const loading = ref(false);
@@ -156,15 +157,18 @@ async function search() {
 }
 
 // D4 打印月结对账单（按客户+期间聚合，后端 /print/statement 支持 customerId/from/to）
-function printStatement() {
+async function printStatement() {
   if (!auth.isPdfEnabled) { ElMessage.warning('PDF 功能已关闭（服务器低配可选项），请开启后再打印'); return; }
   const m = query.month || currentMonth();
   const [y, mo] = m.split('-').map(Number);
   const lastDay = new Date(y, mo, 0).getDate();
   const from = `${m}-01`;
   const to = `${m}-${String(lastDay).padStart(2, '0')}`;
-  const url = `/api/print/statement/0?customerId=${query.customerId}&from=${from}&to=${to}`;
-  window.open(url, '_blank');
+  try {
+    await openPrintDocument(() => printAPI('statement', 0, { customerId: query.customerId, from, to }));
+  } catch (error) {
+    if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);
+  }
 }
 
 function openDetail(row) {

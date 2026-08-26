@@ -71,7 +71,7 @@
         <el-row :gutter="12">
           <el-col :span="12"><el-form-item label="船名/航班"><el-input v-model="form.vesselName" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="航次"><el-input v-model="form.voyageNo" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="箱型"><el-select v-model="form.containerType" style="width:100%"><el-option v-for="t in ['20GP','40GP','40HQ','LCL','AIR']" :key="t" :label="t" :value="t" /></el-select></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="箱型"><ContainerTypeSelect v-model="form.containerType" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="箱量"><el-input-number v-model="form.containerQty" :min="0" style="width:100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="状态"><el-select v-model="form.status" style="width:100%"><el-option v-for="(v,k) in BOOKING_STATUS" :key="k" :label="v.text" :value="k" /></el-select></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="运费"><el-input-number v-model="form.freightCharge" :min="0" :precision="2" style="width:100%" /></el-form-item></el-col>
@@ -92,6 +92,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { bookingAPI, orderAPI, supplierAPI } from '@/api';
 import { BOOKING_STATUS, statusOf } from '@/utils/dicts';
+import ContainerTypeSelect from '@/components/ContainerTypeSelect.vue';
 import EmptyGuide from '@/components/EmptyGuide.vue';
 import { useOnboardingHint } from '@/composables/useOnboardingHint';
 

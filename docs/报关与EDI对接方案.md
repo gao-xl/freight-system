@@ -88,7 +88,13 @@ async function query(cfg, payload) {
 module.exports = { code, name: '海关系统（单一窗口）', send, query };
 ```
 
-### 2.5 报文生成（`src/services/declarationService.js`）
+ ### 2.5 模拟报关对接（`src/integrations/adapters/customsMock.js`）
+ 为了便于开发环境测试和本地调试报关流程，系统提供了一个 `customs_mock` 适配器：
+ - **申报动作**：模拟延迟后返回成功，并生成虚拟海关编号（`CN`+时间戳）。
+ - **状态查询**：模拟查询，默认返回放行状态（`approved`）。
+ 开发时可在 `IntegrationConfig` 中启用该适配器，快速跑通报关全流程。
+ 
+ ### 2.6 报文生成（`src/services/declarationService.js`）
 - 把 `CustomsDeclaration` + 关联 `Order` 数据转换为单一窗口报文格式。
 - 报文含：企业信息、申报类型、商品（HS code）、金额、运输信息等。
 - 用事务保证：推送申报成功才更新 `status='submitted'`。

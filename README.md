@@ -3,6 +3,9 @@
 面向中小货代、公司内部部署使用的业务管理系统，覆盖货代核心业务：客户、报价、订单、订舱、报关、单证、运输跟踪、财务、发票。前后端分离，数据存于 PostgreSQL，支持按角色和小组做权限与数据隔离。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/gao-xl/freight-system/actions/workflows/ci.yml/badge.svg)](https://github.com/gao-xl/freight-system/actions/workflows/ci.yml)
+
+> 📖 English README: [`README.en.md`](README.en.md)
 
 ## 功能一览
 
@@ -62,6 +65,20 @@ npm run dev           # http://localhost:5173（已将 /api 代理到 3000）
 ### 首次使用
 
 首次登录后，系统会在数据为空时引导初始化：公司信息、币种、示例数据、安全设置、使用偏好等步骤；也可跳过。核心页面数据为空时会给出就近的操作提示。示例数据可在"系统管理 → 示例数据"一键生成或清空（有真实数据时拒绝生成以保护数据）。
+
+### 在线演示（一键体验）
+
+无需配置 `.env`，一条命令拉起完整系统并自动灌入演示数据：
+
+```bash
+docker compose -f docker-compose.demo.yml up -d
+```
+
+- 前端 http://localhost:8080（账号 admin / 123456，首次登录强制改密）
+- Swagger 接口文档 http://localhost:3000/api-docs
+- 文档站 http://localhost:8080/docs
+
+> 演示编排内置弱口令、数据可清空，**仅用于体验，严禁生产部署**；生产请用 `docker-compose.yml`。
 
 ## 项目结构
 
@@ -128,6 +145,14 @@ frontend/
 | `DB_POOL_MAX` | 连接池大小 | 30 |
 | `CORS_ORIGIN` | 跨域白名单（逗号分隔） | localhost:5173 |
 | `BACKUP_KEEP` / `BACKUP_DIR` | 备份保留份数 / 目录 | 7 / ./backups |
+
+## 社区
+
+- 💬 讨论 / 使用咨询：[GitHub Discussions](https://github.com/gao-xl/freight-system/discussions)
+- 🐛 缺陷报告 / 功能建议：提交 [Issue](https://github.com/gao-xl/freight-system/issues)（已内置模板）
+- 🤝 参与贡献：[`CONTRIBUTING.md`](CONTRIBUTING.md)（PR 合并到 `dev`，提交遵循 Conventional Commits）
+- 🔐 安全漏洞：请走私密渠道，见 [`SECURITY.md`](SECURITY.md)
+- 📜 行为准则：[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 
 ## License
 
