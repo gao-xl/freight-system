@@ -147,6 +147,24 @@ const todo = asyncHandler(async (req, res) => {
     });
   }
 
+  // 单据待确认入库（F7 OCR 识别）：AI 抽取完成但未应用到订单的单证
+  const docPending = await safe(async () => {
+    const { Document } = require('../services/dataAccess');
+    return Document.findAll({
+      where: await scopedWhere(req, { aiStatus: 'done', aiAppliedAt: null }),
+      attributes: ['id', 'docType', 'docNo', 'title', 'orderId', 'originalName', 'updatedAt'],
+      order: [['updatedAt', 'DESC']],
+      limit: 10,
+    });
+  });
+  for (const d of docPending) {
+    items.push({
+      type: 'doc_recognize', priority: 'medium', title: '单据待确认入库',
+      message: `${d.title || d.docNo || d.originalName || ('单证 #' + d.id)}：识别结果待确认`, orderId: d.orderId, bizId: d.id,
+      link: '#/documents', dueAt: d.updatedAt,
+    });
+  }
+
   // 排序：high > medium > low，再按到期时间
   const prio = { high: 0, medium: 1, low: 2 };
   items.sort((a, b) => (prio[a.priority] - prio[b.priority]) || ((a.dueAt ? new Date(a.dueAt) : 0) - (b.dueAt ? new Date(b.dueAt) : 0)));

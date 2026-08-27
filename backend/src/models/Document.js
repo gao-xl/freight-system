@@ -14,6 +14,9 @@ const Document = sequelize.define('Document', {
   mimeType: { type: DataTypes.STRING(100) },
   extractedText: { type: DataTypes.TEXT }, // B5 文件文本提取结果（全文检索用）
   extractionStatus: { type: DataTypes.ENUM('none', 'pending', 'done', 'failed'), defaultValue: 'none' }, // none=无/pending=待提取/done=完成/failed=失败
+  aiResult: { type: DataTypes.TEXT }, // F7 AI 字段抽取结果 JSON：{fields, confidence, notes, method}
+  aiStatus: { type: DataTypes.ENUM('none', 'pending', 'done', 'failed'), defaultValue: 'none' }, // F7：none=未识别 pending=识别中 done=完成 failed=失败
+  aiAppliedAt: { type: DataTypes.DATE }, // F7 人工确认应用到订单的时间（null=待确认）
   issuedBy: { type: DataTypes.STRING(50) },
   issueDate: { type: DataTypes.DATEONLY },
   remark: { type: DataTypes.TEXT },

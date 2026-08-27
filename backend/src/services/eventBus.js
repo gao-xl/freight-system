@@ -41,6 +41,7 @@ const EVENT_TYPES = {
   'document.updated': '单证更新',
   'document.deleted': '单证删除',
   'document.generated': '单证生成',
+  'document.ai_applied': '单证识别结果应用',
   'finance.created': '财务记录创建',
   'finance.updated': '财务记录更新',
   'finance.deleted': '财务记录删除',

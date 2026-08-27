@@ -102,7 +102,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useQuotationStore } from '@/stores/quotation';
 import { QUOTATION_STATUS, MODE, SERVICE_TYPE, statusOf, money } from '@/utils/dicts';
 import EmptyGuide from '@/components/EmptyGuide.vue';
-import request from '@/utils/request';
+import request from '@/api/request';
 
 const router = useRouter();
 const store = useQuotationStore();
@@ -117,10 +117,10 @@ const doAiGenerate = async () => {
   aiGenerating.value = true;
   aiDraft.value = '';
   try {
-    // 调用 parse 接口
-    const res = await request.post('/api/quotations/ai-parse', { text: aiText.value });
-    const parsedData = res.data;
-    
+    // 调用 parse 接口（request baseURL 已含 /api，拦截器已解包 data）
+    const res = await request.post('/quotations/ai-parse', { text: aiText.value });
+    const parsedData = res;
+
     // 模拟构造 rateData（实际应从 freightRates 表查询匹配）
     const rateData = {
       oceanFreight: 'USD 1200 / 40HQ',
@@ -128,9 +128,9 @@ const doAiGenerate = async () => {
       doc: 'CNY 500 / BL',
       validUntil: '2026-10-01'
     };
-    
-    const generateRes = await request.post('/api/quotations/ai-generate', { parsedData, rateData });
-    aiDraft.value = generateRes.data.emailDraft;
+
+    const generateRes = await request.post('/quotations/ai-generate', { parsedData, rateData });
+    aiDraft.value = generateRes.emailDraft;
     ElMessage.success('生成成功');
   } catch (error) {
     ElMessage.error(error.message || '生成失败');

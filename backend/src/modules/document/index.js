@@ -27,8 +27,10 @@ module.exports = {
     router.get('/documents/:id/download', g('read'), documentController.download);
     router.get('/documents/:id/file', g('read'), documentController.preview);
     router.post('/documents/ai-crosscheck', g('read'), documentController.aiCrossCheck);
+    router.post('/documents/:id/recognize', g('update'), documentController.recognize); // F7 手动（重新）识别
+    router.post('/documents/:id/apply', g('update'), validate(S.documentApply), documentController.applyAiFields); // F7 应用识别结果到订单
   },
   services: {},
   menu: { path: '/documents', icon: 'DocumentCopy', permission: 'document:read' },
-  events: ['document.created', 'document.updated', 'document.deleted', 'document.generated'],
+  events: ['document.created', 'document.updated', 'document.deleted', 'document.generated', 'document.ai_applied'],
 };

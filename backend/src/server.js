@@ -33,6 +33,7 @@ const { runMigrations } = require('./services/migrateRunner');
 const { ensureBootstrap } = require('./services/bootstrapService');
 // F1 邮件自动建单：IMAP 收件监听
 const emailListenerService = require('./services/emailListenerService');
+const ocrService = require('./services/ocrService');
 
 const app = express();
 
@@ -215,6 +216,8 @@ function shutdown(signal) {
   monitoringService.stopMonitoring();
   // F1 邮件自动建单：断开 IMAP 连接并停止轮询定时器
   emailListenerService.stop();
+  // F7 OCR 识别：终止 tesseract worker，释放 wasm 内存
+  ocrService.terminate().catch(() => {});
   if (!server) {
     process.exit(0);
     return;

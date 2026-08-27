@@ -131,6 +131,14 @@ module.exports = {
     // 0 或缺失表示关闭缓存（数据极其敏感、每次都要最新时设为 0）。
     cacheTtl: parseInt(process.env.PDF_CACHE_TTL) || 60,
   },
+  // F7 OCR 单据识别：上传单证后自动走 文本提取/OCR → aiService.extract 字段抽取
+  ocr: {
+    enabled: process.env.OCR_ENABLED !== 'false', // OCR_ENABLED=false 关闭（tesseract 不加载）
+    lang: process.env.OCR_LANG || 'chi_sim+eng',
+    timeoutMs: parseInt(process.env.OCR_TIMEOUT_MS) || 60000,
+    // 可选：本地 traineddata 目录，设置后不再运行时从 CDN 拉取语言包
+    langPath: process.env.TESSERACT_LANG_PATH || '',
+  },
   // A4 可插拔认证框架：provider 决定登录入口的认证源（local/ldap/oidc），配置驱动、运行期选择
   auth: {
     provider: process.env.AUTH_PROVIDER || 'local',

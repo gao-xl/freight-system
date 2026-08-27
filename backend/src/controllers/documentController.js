@@ -219,6 +219,91 @@ const preview = asyncHandler(async (req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
+// ── F7 OCR 单据识别 ──
+
+// 手动（重新）识别：POST /documents/:id/recognize
+// 重跑 提取/OCR + AI 抽取管线，异步执行，立即返回
+const recognize = asyncHandler(async (req, res) => {
+  const doc = await scopedFindOne(req, Document, { id: req.params.id });
+  if (!doc) return fail(res, '单证不存在', 1, 404);
+  if (!doc.filePath) return fail(res, '该单证未上传文件，无法识别', 1000, 400);
+  const filePath = resolveUploadPath(doc);
+  if (!filePath || !fs.existsSync(filePath)) return fail(res, '单证文件不存在', 1, 404);
+  require('../services/fileExtractService').extractAndSave(doc).catch(() => {});
+  ok(res, { id: doc.id, aiStatus: 'pending' }, '识别已开始，请稍后刷新查看结果');
+});
+
+// AI 字段 → 订单字段映射白名单（键为 aiService.extract 的 fields 键，值为 Order 列）
+const AI_FIELD_MAP = {
+  pol: 'originPort',
+  pod: 'destPort',
+  shipper: 'shipperName',
+  consignee: 'consigneeName',
+  notifyParty: 'notifyParty',
+  cargoDesc: 'cargoDesc',
+  grossWeight: 'cargoWeight',
+  volume: 'cargoVolume',
+  packageCount: 'packageCount',
+  containerNo: 'containerNo',
+  remark: 'remark',
+};
+// 数值列解析失败跳过，不写脏数据
+const NUMERIC_COLS = new Set(['cargoWeight', 'cargoVolume', 'packageCount']);
+function sanitizeOrderValue(col, raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const str = String(raw).trim();
+  if (NUMERIC_COLS.has(col)) {
+    const n = Number(str.replace(/[^\d.\-]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  return str;
+}
+
+// 应用识别结果到订单：POST /documents/:id/apply { fields, orderId? }
+// fields 为操作员修正后的键值子集（仅白名单键生效）；orderId 缺省用单证关联订单
+const applyAiFields = asyncHandler(async (req, res) => {
+  const doc = await scopedFindOne(req, Document, { id: req.params.id });
+  if (!doc) return fail(res, '单证不存在', 1, 404);
+  if (doc.aiStatus !== 'done') return fail(res, '该单证暂无已完成的识别结果，请先识别', 1003, 400);
+  const { fields = {}, orderId } = req.body || {};
+
+  const targetOrderId = orderId || doc.orderId;
+  if (!targetOrderId) return fail(res, '单证未关联订单且未指定 orderId，无法应用', 1001, 400);
+
+  const { buildOrderScopeWhere } = require('../middleware/dataScope');
+  const orderWhere = await buildOrderScopeWhere(req, { id: Number(targetOrderId) });
+  const order = await Order.findOne({ where: orderWhere });
+  if (!order) return fail(res, '订单不存在或无权限', 1, 404);
+
+  // 白名单过滤 + 数值清洗，仅写有值字段
+  const orderUpdate = {};
+  const appliedKeys = [];
+  for (const [aiKey, col] of Object.entries(AI_FIELD_MAP)) {
+    if (!(aiKey in fields)) continue;
+    const v = sanitizeOrderValue(col, fields[aiKey]);
+    if (v === null) continue;
+    orderUpdate[col] = v;
+    appliedKeys.push(aiKey);
+  }
+  const docUpdate = {};
+  const docNo = sanitizeOrderValue('docNo', fields.billOfLadingNo || fields.invoiceNo);
+  if (docNo && !doc.docNo) docUpdate.docNo = docNo; // 不覆盖人工已录的单证编号
+
+  const t = await Document.sequelize.transaction();
+  try {
+    await order.update(orderUpdate, { transaction: t });
+    await doc.update({ ...docUpdate, aiAppliedAt: new Date() }, { transaction: t });
+    await t.commit();
+  } catch (e) {
+    await t.rollback();
+    return fail(res, `应用失败：${e.message}`, 1, 500);
+  }
+  require('../services/eventBus').emit('document.ai_applied', {
+    documentId: doc.id, orderId: order.id, orderNo: order.orderNo, appliedKeys,
+  });
+  ok(res, { orderId: order.id, orderNo: order.orderNo, appliedKeys, appliedFields: Object.keys(orderUpdate).length }, '已应用到订单');
+});
+
 const aiCrossCheck = asyncHandler(async (req, res) => {
   const { docIds } = req.body;
   if (!docIds || docIds.length < 2) return fail(res, '请至少选择 2 份单据进行稽核');
@@ -252,4 +337,4 @@ const aiCrossCheck = asyncHandler(async (req, res) => {
   ok(res, report, '稽核完成');
 });
 
-module.exports = { ...base, upload, uploadFile, download, preview, generate, changeStatus, DOC_FLOW, searchContent, aiCrossCheck };
+module.exports = { ...base, upload, uploadFile, download, preview, generate, changeStatus, DOC_FLOW, searchContent, aiCrossCheck, recognize, applyAiFields };

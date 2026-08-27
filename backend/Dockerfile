@@ -51,9 +51,10 @@ ENV NODE_ENV=production \
 # chromium + nss/freetype/harfbuzz/fontconfig：无头浏览器渲染 HTML→PDF，完整保留单证版式。
 #   打印单证是内存峰值操作，靠 pdfRenderer 的 --renderer-process-limit=1 / 堆上限 + 信号量并发=1
 #   控制峰值，宿主机 swap 兜底（见 server-optimize.sh）。低配场景可退回 PDF_RENDERER=pdfkit。
+# poppler-utils：pdftoppm 栅格化扫描件 PDF，供 F7 OCR 识别（缺失时运行期自动降级）
 RUN sed -i 's|dl-cdn.alpinelinux.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apk/repositories \
     && apk add --no-cache tini su-exec tzdata postgresql-client font-noto-cjk \
-       chromium nss freetype harfbuzz fontconfig ca-certificates
+       chromium nss freetype harfbuzz fontconfig ca-certificates poppler-utils
 
 COPY --from=deps /app/node_modules ./node_modules
 

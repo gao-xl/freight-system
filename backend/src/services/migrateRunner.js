@@ -35,13 +35,16 @@ async function runMigrationsUnlocked() {
     try {
       await migration.up(q, Sequelize);
     } catch (e) {
-      // 幂等容错：部分存量迁移（如 accounting-period）直接 addIndex，会撞 sync 从模型建的索引
-      // 索引已存在且符合模型定义，跳过是安全的；其余错误照常抛出中止。
-      // 用 SQLSTATE 42P07（duplicate_object）判断而非正则匹配错误文本——后者对中文/非英文
-      // 错误信息（如「关系 ... 已经存在」）会失效，导致本应幂等跳过的迁移中止整个启动。
+      // 幂等容错：部分存量迁移（如 accounting-period）直接 addIndex，会撞 sync 从模型建的索引；
+      // addColumn 类迁移（如 forex/document-ai-fields）会撞 sync 从模型建的列。索引/列已存在且
+      // 符合模型定义，跳过是安全的；其余错误照常抛出中止。
+      // 用 SQLSTATE 判断而非仅靠错误文本——文本对中文/非英文 locale（如「关系 ... 已经存在」）
+      // 会失效，导致本应幂等跳过的迁移中止整个启动：
+      //   42P07 = duplicate_object（表/索引/类型已存在），42701 = duplicate_column（列已存在）。
+      // 文本匹配仅作 belt-and-braces 兜底（个别驱动场景 sqlstate 缺失）。
       const msg = String(e && e.message || '');
       const sqlstate = e && e.original && e.original.code;
-      const isAlreadyExists = sqlstate === '42P07' || /already exists/i.test(msg);
+      const isAlreadyExists = sqlstate === '42P07' || sqlstate === '42701' || /already exists/i.test(msg) || /已经存在/.test(msg);
       if (isAlreadyExists) {
         logger.warn(`[MIGRATE] ${file} 跳过（目标已存在，幂等容错）：${msg}`);
       } else {

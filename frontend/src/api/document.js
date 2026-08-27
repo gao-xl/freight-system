@@ -18,3 +18,6 @@ export const documentChangeStatusAPI = (id, to) => request.post(`/documents/${id
 export const documentUploadAPI = (id, formData) => request.post(`/documents/${id}/upload`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
 export const documentDownloadAPI = (id) => request.get(`/documents/${id}/download`, { responseType: 'blob' });
 export const documentPreviewAPI = (id) => request.get(`/documents/${id}/file`, { responseType: 'blob' });
+// F7 OCR 单据识别
+export const documentRecognizeAPI = (id) => request.post(`/documents/${id}/recognize`);
+export const documentApplyAI = (id, data) => request.post(`/documents/${id}/apply`, data);

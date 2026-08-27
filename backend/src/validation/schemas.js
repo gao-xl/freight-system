@@ -199,6 +199,12 @@ const documentBase = Joi.object({
 const documentCreate = documentBase;
 const documentUpdate = documentBase;
 
+// F7 应用单证识别结果到订单：fields 为操作员修正后的键值子集（控制器按白名单过滤）
+const documentApply = Joi.object({
+  orderId: id,
+  fields: Joi.object().min(1).required(),
+}).unknown(true);
+
 // 财务流水
 const financeBase = Joi.object({
   orderId: id,
@@ -419,4 +425,5 @@ module.exports = {
   blCreate, blUpdate,
   batchWriteoff, batchReleaseApprove,
   emailTaskConfirm,
+  documentApply,
 };

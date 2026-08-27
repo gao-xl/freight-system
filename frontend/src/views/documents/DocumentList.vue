@@ -46,10 +46,20 @@
           <el-tag v-else-if="row.extractionStatus === 'failed'" size="small" type="danger" effect="plain">失败</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column label="AI 抽取" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="row.aiStatus === 'done'" size="small" :type="row.aiAppliedAt ? 'info' : 'success'">{{ row.aiAppliedAt ? '已应用' : '待确认' }}</el-tag>
+          <el-tag v-else-if="row.aiStatus === 'pending'" size="small" type="warning">抽取中</el-tag>
+          <el-tag v-else-if="row.aiStatus === 'failed'" size="small" type="danger" effect="plain">抽取失败</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="320" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
           <el-button link type="primary" @click="triggerUpload(row)">上传</el-button>
+          <el-button v-if="row.filePath" link type="success" @click="recognize(row)">识别</el-button>
+          <el-button v-if="row.aiStatus === 'done'" link type="success" @click="openRecognize(row)">字段</el-button>
           <el-dropdown v-if="(DOC_FLOW[row.status]||[]).length" trigger="click" @command="(to)=>changeStatus(row,to)">
             <el-button link type="warning">流转<el-icon><ArrowDown /></el-icon></el-button>
             <template #dropdown>
@@ -115,6 +125,9 @@
         <el-button type="primary" :loading="genLoading" @click="doGenerate">生成草稿</el-button>
       </template>
     </el-dialog>
+
+    <!-- F7 OCR 识别结果抽屉：左栏识别文本，右栏 AI 抽取字段可编辑后应用到订单 -->
+    <DocumentRecognizeDrawer v-model="recognizeVisible" :doc-id="recognizeDocId" @refresh="load()" />
   </div>
 </template>
 
@@ -122,8 +135,9 @@
 import { reactive, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { documentAPI, orderAPI, documentUploadAPI, documentDownloadAPI, documentPreviewAPI, documentGenerateAPI, documentChangeStatusAPI, documentSearchAPI } from '@/api';
+import { documentAPI, orderAPI, documentUploadAPI, documentDownloadAPI, documentPreviewAPI, documentGenerateAPI, documentChangeStatusAPI, documentSearchAPI, documentRecognizeAPI } from '@/api';
 import { DOC_TYPE, DOC_STATUS, DOC_FLOW, dictText, statusOf } from '@/utils/dicts';
+import DocumentRecognizeDrawer from './DocumentRecognizeDrawer.vue';
 
 const router = useRouter();
 const loading = ref(false);
@@ -140,6 +154,8 @@ const fileInput = ref(null);
 const uploadTarget = ref(null);
 const genDialog = ref(false);
 const genForm = reactive({ orderId: '', docType: 'bl' });
+const recognizeVisible = ref(false);
+const recognizeDocId = ref(null);
 
 async function load(page) {
   if (page) query.page = page;
@@ -229,6 +245,17 @@ async function remove(row) {
 }
 
 function goOrder(row) { if (row.order?.id) router.push(`/orders/${row.order.id}`); }
+
+// F7：手动（重新）识别 + 打开识别结果抽屉
+async function recognize(row) {
+  await documentRecognizeAPI(row.id);
+  ElMessage.success('识别已开始，稍后点击「字段」查看结果');
+  load();
+}
+function openRecognize(row) {
+  recognizeDocId.value = row.id;
+  recognizeVisible.value = true;
+}
 
 // 从订单一键生成单证草稿
 async function doGenerate() {
