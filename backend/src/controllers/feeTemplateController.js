@@ -16,13 +16,15 @@ const base = crudController({
 function normalizeItems(items) {
   const list = Array.isArray(items) ? items : [];
   return list
-    .filter((i) => i && i.description || i.amount != null)
+    .filter((i) => (i && i.description) || i.amount != null)
     .map((i) => ({
       direction: ['receivable', 'payable'].includes(i.direction) ? i.direction : 'receivable',
       category: i.category || 'other',
       description: String(i.description || '').slice(0, 255),
       amount: Number(i.amount) || 0,
-      currency: String(i.currency || 'USD').toUpperCase().slice(0, 10),
+      currency: String(i.currency || 'USD')
+        .toUpperCase()
+        .slice(0, 10),
     }))
     .filter((i) => i.amount > 0);
 }
@@ -59,7 +61,11 @@ const get = asyncHandler(async (req, res) => {
   const tpl = await FeeTemplate.findOne({ where });
   if (!tpl) return fail(res, '模板不存在', 1, 404);
   const j = tpl.toJSON();
-  try { j.items = JSON.parse(j.items || '[]'); } catch { j.items = []; }
+  try {
+    j.items = JSON.parse(j.items || '[]');
+  } catch {
+    j.items = [];
+  }
   ok(res, j);
 });
 

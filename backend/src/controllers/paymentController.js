@@ -28,13 +28,15 @@ async function assertPayableVisible(req, tx) {
 const create = asyncHandler(async (req, res) => {
   let { financeId, orderId, amount, currency, beneficiary, beneficiaryBank, type } = req.body || {};
   if (!amount || Number(amount) <= 0) return fail(res, '交易金额必须大于0');
-  if (financeId == null && orderId == null) return fail(res, '支付交易必须关联订单或费用记录', 1, 400);
+  if (financeId == null && orderId == null)
+    return fail(res, '支付交易必须关联订单或费用记录', 1, 400);
   // P0 资金越权修复：创建前必须确认关联订单/费用记录对当前用户可见，防止跨组建单
   if (financeId) {
     const rec = await scopedFindOne(req, FinanceRecord, { id: financeId });
     if (!rec) return fail(res, '费用记录不存在或无权访问', 1, 404);
     await assertRecordEditable(rec);
-    if (orderId != null && Number(orderId) !== Number(rec.orderId)) return fail(res, '订单与费用记录不匹配', 1, 400);
+    if (orderId != null && Number(orderId) !== Number(rec.orderId))
+      return fail(res, '订单与费用记录不匹配', 1, 400);
     // 以服务端费用归属订单为准，不接受客户端可篡改的关联关系。
     orderId = rec.orderId;
   } else if (orderId != null) {
@@ -44,8 +46,15 @@ const create = asyncHandler(async (req, res) => {
   }
   const txNo = `PAY${Date.now()}`;
   const tx = await PaymentTransaction.create({
-    txNo, orderId, financeId, amount: Number(amount), currency: currency || 'USD',
-    beneficiary, beneficiaryBank, type: type || 'outward', status: 'draft',
+    txNo,
+    orderId,
+    financeId,
+    amount: Number(amount),
+    currency: currency || 'USD',
+    beneficiary,
+    beneficiaryBank,
+    type: type || 'outward',
+    status: 'draft',
   });
   ok(res, tx, '支付交易已创建');
 });
@@ -59,7 +68,12 @@ const submit = asyncHandler(async (req, res) => {
   if (tx.status !== 'draft') return fail(res, '仅草稿可提交', 1, 400);
   const client = await IntegrationClient.get('usd_pay');
   try {
-    const result = await client.send({ amount: Number(tx.amount), currency: tx.currency, beneficiary: tx.beneficiary, orderId: tx.orderId });
+    const result = await client.send({
+      amount: Number(tx.amount),
+      currency: tx.currency,
+      beneficiary: tx.beneficiary,
+      orderId: tx.orderId,
+    });
     await tx.update({
       status: result.status === 'success' ? 'success' : 'processing',
       externalRef: result.externalRef || null,
@@ -82,7 +96,12 @@ const status = asyncHandler(async (req, res) => {
   if (tx.status !== 'processing' && tx.status !== 'success') return ok(res, tx);
   const client = await IntegrationClient.get('usd_pay');
   const result = await client.query({ externalRef: tx.externalRef });
-  if (result.status) await tx.update({ status: result.status === 'success' ? 'success' : 'processing', externalRef: result.externalRef || tx.externalRef, paidAt: result.status === 'success' ? new Date() : tx.paidAt });
+  if (result.status)
+    await tx.update({
+      status: result.status === 'success' ? 'success' : 'processing',
+      externalRef: result.externalRef || tx.externalRef,
+      paidAt: result.status === 'success' ? new Date() : tx.paidAt,
+    });
   ok(res, tx);
 });
 
@@ -102,7 +121,12 @@ const list = asyncHandler(async (req, res) => {
     where[Op.and] = [{ orderId: { [Op.in]: visibleOrderIds.length ? visibleOrderIds : [0] } }];
   }
   const { page, pageSize, offset, limit } = getPagination(req.query);
-  const { rows, count } = await PaymentTransaction.findAndCountAll({ where, order: [['id', 'DESC']], limit, offset });
+  const { rows, count } = await PaymentTransaction.findAndCountAll({
+    where,
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+  });
   ok(res, { list: rows, total: count, page, pageSize });
 });
 

@@ -1,6 +1,6 @@
-"use strict";
+'use strict';
 
-const config = require("../config");
+const config = require('../config');
 
 /**
  * 数据标准化适配器
@@ -22,10 +22,10 @@ class DataNormalizer {
     if (raw.nodes) {
       return {
         blNo: raw.blNo,
-        ieFlag: raw.ieFlag || "I",
+        ieFlag: raw.ieFlag || 'I',
         containerNo: raw.containerNo || null,
         queriedAt: raw.queriedAt,
-        source: "yungangtong",
+        source: 'yungangtong',
         status: this._mapStatus(raw.status, mapping),
         vessel: raw.vessel || {},
         containers: raw.containers || [],
@@ -37,10 +37,10 @@ class DataNormalizer {
     // 旧版 UI 格式（兼容）
     return {
       blNo: raw.blNo,
-      ieFlag: raw.ieFlag || "I",
+      ieFlag: raw.ieFlag || 'I',
       containerNo: raw.containerNo,
       queriedAt: raw.queriedAt,
-      source: "yungangtong",
+      source: 'yungangtong',
       status: this._mapStatus(raw.status, mapping),
       details: {
         cargoArrived: raw.cargoArrived,
@@ -67,7 +67,7 @@ class DataNormalizer {
       containerNo: raw.containerNo,
       blNo: raw.blNo,
       queriedAt: raw.queriedAt,
-      source: raw.source || "luhaitong",
+      source: raw.source || 'luhaitong',
       status: this._mapStatus(raw.status, mapping),
       nodes: (raw.nodes || []).map((n) => ({
         ...n,
@@ -97,9 +97,9 @@ class DataNormalizer {
     return {
       containerNo: raw.containerNo,
       blNo: raw.blNo,
-      ieFlag: raw.ieFlag || "I",
+      ieFlag: raw.ieFlag || 'I',
       queriedAt: raw.queriedAt,
-      source: raw.source || "yungangtong",
+      source: raw.source || 'yungangtong',
       status: this._mapStatus(raw.status, mapping),
       vessel: raw.vessel || {},
       container: raw.container || null,
@@ -130,7 +130,7 @@ class DataNormalizer {
       portStatus: this._mapStatus(raw.portStatus || raw.status, mapping),
       eta: raw.eta,
       etd: raw.etd,
-      source: raw.source || "shipxy",
+      source: raw.source || 'shipxy',
     };
   }
 
@@ -144,10 +144,10 @@ class DataNormalizer {
 
     // 合并节点，以时间更新的为准
     const nodeMap = new Map();
-    for (const n of (existing.nodes || [])) {
+    for (const n of existing.nodes || []) {
       nodeMap.set(n.key, n);
     }
-    for (const n of (incoming.nodes || [])) {
+    for (const n of incoming.nodes || []) {
       const existingNode = nodeMap.get(n.key);
       if (!existingNode || (n.time && n.time > existingNode.time)) {
         nodeMap.set(n.key, n);
@@ -166,7 +166,7 @@ class DataNormalizer {
   }
 
   _mapStatus(rawStatus, mapping) {
-    if (!rawStatus) return "unknown";
+    if (!rawStatus) return 'unknown';
     for (const [key, value] of Object.entries(mapping)) {
       if (rawStatus.includes(key) || rawStatus === value) return value;
     }
@@ -181,12 +181,12 @@ class DataNormalizer {
 
   _deriveStatus(nodes) {
     const keys = nodes.filter((n) => n.completed).map((n) => n.key);
-    if (keys.includes("empty_return") || keys.includes("delivery")) return "completed";
-    if (keys.includes("arrived") || keys.includes("discharged")) return "arrived";
-    if (keys.includes("onboard") || keys.includes("departed")) return "in_transit";
-    if (keys.includes("terminal_in") || keys.includes("customs_release")) return "at_terminal";
-    if (keys.length > 0) return "inland";
-    return "unknown";
+    if (keys.includes('empty_return') || keys.includes('delivery')) return 'completed';
+    if (keys.includes('arrived') || keys.includes('discharged')) return 'arrived';
+    if (keys.includes('onboard') || keys.includes('departed')) return 'in_transit';
+    if (keys.includes('terminal_in') || keys.includes('customs_release')) return 'at_terminal';
+    if (keys.length > 0) return 'inland';
+    return 'unknown';
   }
 }
 

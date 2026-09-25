@@ -4,7 +4,14 @@
 // 渲染安全：所有业务字段在输出前均经 escapeHtml 转义，阻断存储型 XSS。
 
 // 支持的文档类型
-const SUPPORTED = ['bl', 'statement', 'invoice', 'debit_note', 'gate_in_notice', 'booking_confirmation'];
+const SUPPORTED = [
+  'bl',
+  'statement',
+  'invoice',
+  'debit_note',
+  'gate_in_notice',
+  'booking_confirmation',
+];
 
 function supports(docType) {
   return SUPPORTED.includes(docType);
@@ -24,7 +31,9 @@ function escapeHtml(value) {
 function fmtMoney(value) {
   if (value === null || value === undefined || value === '') return '';
   const n = Number(value);
-  return isNaN(n) ? String(value) : n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return isNaN(n)
+    ? String(value)
+    : n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function fmtDate(value) {
@@ -203,13 +212,14 @@ function renderStatement(bizData) {
   const s = bizData.statementSummary || {};
   const customer = bizData.order?.customer?.name || '';
   const fin = bizData.finance || [];
-  const rows = fin.map((f) => {
-    const isRecv = f.direction === 'receivable';
-    const recv = isRecv ? f.amount : '';
-    const pay = !isRecv ? f.amount : '';
-    const paid = f.paidAmount != null ? f.paidAmount : '';
-    const statusMap = { unpaid: '未结', partial: '部分结', paid: '已结', waived: '核销' };
-    return `<tr>
+  const rows = fin
+    .map((f) => {
+      const isRecv = f.direction === 'receivable';
+      const recv = isRecv ? f.amount : '';
+      const pay = !isRecv ? f.amount : '';
+      const paid = f.paidAmount != null ? f.paidAmount : '';
+      const statusMap = { unpaid: '未结', partial: '部分结', paid: '已结', waived: '核销' };
+      return `<tr>
       <td>${escapeHtml(fmtDate(f.createdAt))}</td>
       <td>${escapeHtml(f.description || f.category || '')}</td>
       <td class="num">${fmtMoney(recv)}</td>
@@ -217,7 +227,8 @@ function renderStatement(bizData) {
       <td class="num">${fmtMoney(paid)}</td>
       <td>${escapeHtml(statusMap[f.status] || f.status || '')}</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
   const period = `${s.periodFrom || ''} ~ ${s.periodTo || ''}`;
 
   const body = `
@@ -255,7 +266,9 @@ function renderStatement(bizData) {
     <div class="sign"><div class="line"></div>本公司（盖章）</div>
   </div>`;
 
-  return pageShell('对账单', 'STATEMENT OF ACCOUNT', '账单号', s.statementNo || '', body, { footer: '本对账单由货代管理系统生成，请核对后盖章确认' });
+  return pageShell('对账单', 'STATEMENT OF ACCOUNT', '账单号', s.statementNo || '', body, {
+    footer: '本对账单由货代管理系统生成，请核对后盖章确认',
+  });
 }
 
 // ---------- 发票 ----------
@@ -274,11 +287,17 @@ function renderInvoice(bizData) {
   try {
     const parsed = typeof inv.items === 'string' ? JSON.parse(inv.items) : inv.items;
     if (Array.isArray(parsed)) items = parsed;
-  } catch { items = []; }
-  const rows = items.map((it) => `<tr>
+  } catch {
+    items = [];
+  }
+  const rows = items
+    .map(
+      (it) => `<tr>
     <td>${escapeHtml(it.description || '')}</td>
     <td class="num">${fmtMoney(it.amount)}</td>
-  </tr>`).join('');
+  </tr>`
+    )
+    .join('');
 
   const body = `
   <table class="meta">
@@ -306,7 +325,9 @@ function renderInvoice(bizData) {
     <tr class="total-row"><td class="lbl">含税总额</td><td class="num">${fmtMoney(inv.totalAmount)}</td></tr>
   </table>`;
 
-  return pageShell('发票', 'INVOICE', '发票号', inv.invoiceNo || '', body, { footer: '本发票由货代管理系统生成' });
+  return pageShell('发票', 'INVOICE', '发票号', inv.invoiceNo || '', body, {
+    footer: '本发票由货代管理系统生成',
+  });
 }
 
 // ---------- 费用通知单 ----------
@@ -316,10 +337,11 @@ function renderDebitNote(bizData) {
   const fin = bizData.finance || [];
   const customer = o.customer?.name || '';
   const vessel = [b.vesselName, b.voyageNo].filter(Boolean).join(' / ');
-  const rows = fin.map((f) => {
-    const isRecv = f.direction === 'receivable';
-    const statusMap = { unpaid: '未结', partial: '部分结', paid: '已结', waived: '核销' };
-    return `<tr>
+  const rows = fin
+    .map((f) => {
+      const isRecv = f.direction === 'receivable';
+      const statusMap = { unpaid: '未结', partial: '部分结', paid: '已结', waived: '核销' };
+      return `<tr>
       <td>${escapeHtml(fmtDate(f.createdAt))}</td>
       <td>${escapeHtml(f.description || f.category || '')}</td>
       <td>${escapeHtml(isRecv ? '应收' : '应付')}</td>
@@ -327,7 +349,8 @@ function renderDebitNote(bizData) {
       <td class="num">${fmtMoney(f.paidAmount)}</td>
       <td>${escapeHtml(statusMap[f.status] || f.status || '')}</td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
   const total = fin.reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
 
   const body = `
@@ -362,7 +385,9 @@ function renderDebitNote(bizData) {
     <div class="sign"><div class="line"></div>客户签收</div>
   </div>`;
 
-  return pageShell('费用通知单', 'DEBIT NOTE', '订单号', o.orderNo || '', body, { footer: '本费用通知单由货代管理系统生成' });
+  return pageShell('费用通知单', 'DEBIT NOTE', '订单号', o.orderNo || '', body, {
+    footer: '本费用通知单由货代管理系统生成',
+  });
 }
 
 // ---------- 入货通知单 ----------
@@ -635,13 +660,20 @@ function renderBookingConfirmation(bizData) {
 // ---------- 分发入口 ----------
 function renderBuiltinHTML(docType, bizData) {
   switch (docType) {
-    case 'bl': return renderBl(bizData);
-    case 'statement': return renderStatement(bizData);
-    case 'invoice': return renderInvoice(bizData);
-    case 'debit_note': return renderDebitNote(bizData);
-    case 'gate_in_notice': return renderGateInNotice(bizData);
-    case 'booking_confirmation': return renderBookingConfirmation(bizData);
-    default: return null;
+    case 'bl':
+      return renderBl(bizData);
+    case 'statement':
+      return renderStatement(bizData);
+    case 'invoice':
+      return renderInvoice(bizData);
+    case 'debit_note':
+      return renderDebitNote(bizData);
+    case 'gate_in_notice':
+      return renderGateInNotice(bizData);
+    case 'booking_confirmation':
+      return renderBookingConfirmation(bizData);
+    default:
+      return null;
   }
 }
 

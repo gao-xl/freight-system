@@ -17,10 +17,16 @@ function serverPort() {
 function probeLocalPort(port, host = '127.0.0.1', timeout = 1500) {
   return new Promise((resolve) => {
     const socket = net.connect({ port, host });
-    const done = (ok) => { socket.destroy(); resolve(ok); };
+    const done = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
     socket.once('connect', () => done(true));
     socket.once('error', () => done(false));
-    socket.setTimeout(timeout, () => { socket.destroy(); resolve(false); });
+    socket.setTimeout(timeout, () => {
+      socket.destroy();
+      resolve(false);
+    });
   });
 }
 
@@ -35,7 +41,9 @@ function readEnv() {
       if (m) E[m[1]] = m[2].replace(/^["']|["']$/g, '');
     }
     return E;
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 
 // 检查项定义
@@ -63,10 +71,20 @@ async function checkProxyCoverage() {
   const port = serverPort();
   const exposed = port === 80 || port === 443; // 后端直接占 80/443 则不经过网关
   if (exposed) {
-    return { item: 'proxy', status: 'warn', detail: '后端直接占用了对外端口，未经过反向代理', fix: '建议后端监听内网端口，由 Nginx/OpenResty 反代对外' };
+    return {
+      item: 'proxy',
+      status: 'warn',
+      detail: '后端直接占用了对外端口，未经过反向代理',
+      fix: '建议后端监听内网端口，由 Nginx/OpenResty 反代对外',
+    };
   }
   if (!hasGateway) {
-    return { item: 'proxy', status: 'warn', detail: '未检测到 80/443 反向代理网关', fix: '建议配置 Nginx/OpenResty 统一对外暴露并做 IP 白名单' };
+    return {
+      item: 'proxy',
+      status: 'warn',
+      detail: '未检测到 80/443 反向代理网关',
+      fix: '建议配置 Nginx/OpenResty 统一对外暴露并做 IP 白名单',
+    };
   }
   return { item: 'proxy', status: 'ok', detail: '存在 80/443 反向代理网关，对外暴露面由网关控制' };
 }
@@ -80,13 +98,21 @@ async function checkDbExposure() {
     for (const iface of ifaces[name]) {
       if (iface.family === 'IPv4' && !iface.internal) {
         const ok = await probeLocalPort(5432, iface.address, 800);
-        if (ok) { publicReachable = true; break; }
+        if (ok) {
+          publicReachable = true;
+          break;
+        }
       }
     }
     if (publicReachable) break;
   }
   if (publicReachable) {
-    return { item: 'dbExposure', status: 'fail', detail: '数据库端口 5432 在本机公网地址上可访问，存在被公网直连风险', fix: '请将数据库仅绑定 127.0.0.1，或通过安全组/防火墙限制 5432 仅内网可达' };
+    return {
+      item: 'dbExposure',
+      status: 'fail',
+      detail: '数据库端口 5432 在本机公网地址上可访问，存在被公网直连风险',
+      fix: '请将数据库仅绑定 127.0.0.1，或通过安全组/防火墙限制 5432 仅内网可达',
+    };
   }
   return { item: 'dbExposure', status: 'ok', detail: '数据库端口未在本机公网地址上暴露' };
 }
@@ -98,7 +124,10 @@ async function checkFirewall() {
   let hasAny = false;
   for (const name of Object.keys(ifaces)) {
     for (const iface of ifaces[name]) {
-      if (iface.family === 'IPv4' && !iface.internal) { hasAny = true; break; }
+      if (iface.family === 'IPv4' && !iface.internal) {
+        hasAny = true;
+        break;
+      }
     }
     if (hasAny) break;
   }
@@ -107,18 +136,35 @@ async function checkFirewall() {
     return { item: 'firewall', status: 'ok', detail: '未检测到公网网卡，系统似处内网隔离环境' };
   }
   // 有公网地址但无法本地判定防火墙启用状态，标 warn 提示人工确认
-  return { item: 'firewall', status: 'warn', detail: '检测到公网网卡，但无法在进程内确认云防火墙状态', fix: '请在云控制台/本机确认防火墙是否启用，并仅放行必要端口（80/443 等）' };
+  return {
+    item: 'firewall',
+    status: 'warn',
+    detail: '检测到公网网卡，但无法在进程内确认云防火墙状态',
+    fix: '请在云控制台/本机确认防火墙是否启用，并仅放行必要端口（80/443 等）',
+  };
 }
 
 async function checkJwtSecret() {
   const secret = config.jwtSecret || '';
   const weak = !secret || String(secret).length < 32;
-  const defaultVal = /^(default|secret|changeme|your-?secret|jwt[-_]?secret)$/i.test(String(secret));
+  const defaultVal = /^(default|secret|changeme|your-?secret|jwt[-_]?secret)$/i.test(
+    String(secret)
+  );
   if (weak) {
-    return { item: 'jwtSecret', status: 'fail', detail: 'JWT 密钥过短或未配置，存在令牌伪造风险', fix: '请在 .env 设置高强度随机 JWT_SECRET（建议 ≥32 位随机串）' };
+    return {
+      item: 'jwtSecret',
+      status: 'fail',
+      detail: 'JWT 密钥过短或未配置，存在令牌伪造风险',
+      fix: '请在 .env 设置高强度随机 JWT_SECRET（建议 ≥32 位随机串）',
+    };
   }
   if (defaultVal) {
-    return { item: 'jwtSecret', status: 'fail', detail: 'JWT 密钥疑似默认值，存在令牌伪造风险', fix: '请在 .env 更换为高强度随机 JWT_SECRET 并重启' };
+    return {
+      item: 'jwtSecret',
+      status: 'fail',
+      detail: 'JWT 密钥疑似默认值，存在令牌伪造风险',
+      fix: '请在 .env 更换为高强度随机 JWT_SECRET 并重启',
+    };
   }
   return { item: 'jwtSecret', status: 'ok', detail: 'JWT 密钥已配置且长度充足' };
 }
@@ -127,9 +173,18 @@ async function checkLoginLock() {
   const lock = config.loginLock || {};
   const maxFails = Number(lock.maxFails) || 0;
   if (maxFails > 0) {
-    return { item: 'loginLock', status: 'ok', detail: `登录锁定已启用：连续失败 ${maxFails} 次锁定 ${lock.lockoutMinutes || 15} 分钟` };
+    return {
+      item: 'loginLock',
+      status: 'ok',
+      detail: `登录锁定已启用：连续失败 ${maxFails} 次锁定 ${lock.lockoutMinutes || 15} 分钟`,
+    };
   }
-  return { item: 'loginLock', status: 'fail', detail: '登录锁定未启用，存在撞库爆破风险', fix: '请在 .env 配置 LOGIN_LOCK_MAX_FAILS 与 LOGIN_LOCK_MINUTES 并重启' };
+  return {
+    item: 'loginLock',
+    status: 'fail',
+    detail: '登录锁定未启用，存在撞库爆破风险',
+    fix: '请在 .env 配置 LOGIN_LOCK_MAX_FAILS 与 LOGIN_LOCK_MINUTES 并重启',
+  };
 }
 
 async function checkForcePassword() {
@@ -137,7 +192,12 @@ async function checkForcePassword() {
     const { User } = require('../services/dataAccess');
     const pending = await User.count({ where: { mustChangePassword: true } });
     if (pending > 0) {
-      return { item: 'forcePassword', status: 'warn', detail: `有 ${pending} 个账号待强制修改初始密码`, fix: '请提醒这些账号首次登录后修改密码' };
+      return {
+        item: 'forcePassword',
+        status: 'warn',
+        detail: `有 ${pending} 个账号待强制修改初始密码`,
+        fix: '请提醒这些账号首次登录后修改密码',
+      };
     }
     return { item: 'forcePassword', status: 'ok', detail: '无待强制改密的账号' };
   } catch {
@@ -149,7 +209,12 @@ async function checkHttps() {
   const https443 = await probeLocalPort(443);
   return https443
     ? { item: 'https', status: 'ok', detail: '检测到 443 端口服务，HTTPS 已启用或可启用' }
-    : { item: 'https', status: 'warn', detail: '未检测到 443 端口，当前可能仅 HTTP 明文传输', fix: '建议配置 HTTPS 证书（Let\'s Encrypt），加密用户凭证与业务数据传输' };
+    : {
+        item: 'https',
+        status: 'warn',
+        detail: '未检测到 443 端口，当前可能仅 HTTP 明文传输',
+        fix: "建议配置 HTTPS 证书（Let's Encrypt），加密用户凭证与业务数据传输",
+      };
 }
 
 function checkDbAuth() {
@@ -158,7 +223,12 @@ function checkDbAuth() {
   if (db.password) {
     return { item: 'dbAuth', status: 'ok', detail: '数据库连接已使用密码认证' };
   }
-  return { item: 'dbAuth', status: 'fail', detail: '数据库连接未配置密码，存在未授权访问风险', fix: '请在 .env 设置 DB_PASSWORD 并确保数据库使用强口令' };
+  return {
+    item: 'dbAuth',
+    status: 'fail',
+    detail: '数据库连接未配置密码，存在未授权访问风险',
+    fix: '请在 .env 设置 DB_PASSWORD 并确保数据库使用强口令',
+  };
 }
 
 async function checkAdminDefault() {
@@ -166,7 +236,12 @@ async function checkAdminDefault() {
     const { User } = require('../services/dataAccess');
     const admin = await User.findOne({ where: { username: 'admin' } });
     if (admin && admin.mustChangePassword) {
-      return { item: 'adminDefault', status: 'warn', detail: '内置 admin 账号仍处于待改密状态', fix: '请使用 admin 登录并修改初始密码' };
+      return {
+        item: 'adminDefault',
+        status: 'warn',
+        detail: '内置 admin 账号仍处于待改密状态',
+        fix: '请使用 admin 登录并修改初始密码',
+      };
     }
     if (admin) {
       return { item: 'adminDefault', status: 'ok', detail: '内置 admin 账号已完成初始改密' };

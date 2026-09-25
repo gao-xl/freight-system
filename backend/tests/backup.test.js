@@ -24,7 +24,9 @@ const env = {
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
   AUTO_MIGRATE: 'true',
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 
 let serverProc;
@@ -38,7 +40,9 @@ async function waitForHealth(timeoutMs = 60000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -50,7 +54,11 @@ async function api(method, p, body, t, headers) {
   const r = await fetch(`${BASE}${p}`, { method, headers: h, body });
   const buf = Buffer.from(await r.arrayBuffer());
   let j = null;
-  try { j = JSON.parse(buf.toString('utf8')); } catch (e) { /* 二进制流（下载） */ }
+  try {
+    j = JSON.parse(buf.toString('utf8'));
+  } catch (e) {
+    /* 二进制流（下载） */
+  }
   return { status: r.status, body: j, buf };
 }
 
@@ -58,7 +66,11 @@ describe('备份/恢复端点（AC-22）', () => {
   before(async () => {
     // 空库前置：setup-admin 仅在没有用户时可用。测试共享 freight_test 库，先重置 schema 保证幂等。
     await new Promise((resolve, reject) => {
-      const reset = spawn(process.execPath, ['-e', `
+      const reset = spawn(
+        process.execPath,
+        [
+          '-e',
+          `
         const { Client } = require('pg');
         (async () => {
           const c = new Client({
@@ -72,15 +84,28 @@ describe('备份/恢复端点（AC-22）', () => {
           await c.query('GRANT ALL ON SCHEMA public TO public');
           await c.end();
         })().catch((e) => { console.error(e); process.exit(1); });
-      `], { cwd: BACKEND, env });
-      reset.on('close', (code) => (code === 0 ? resolve() : reject(new Error('重置空库失败 code=' + code))));
+      `,
+        ],
+        { cwd: BACKEND, env }
+      );
+      reset.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('重置空库失败 code=' + code))
+      );
     });
 
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
 
-    const setup = await api('POST', '/api/system/setup-admin', JSON.stringify({ username: 'admin', password: 'Backup123456', name: '备份测试' }), null, { 'Content-Type': 'application/json' });
+    const setup = await api(
+      'POST',
+      '/api/system/setup-admin',
+      JSON.stringify({ username: 'admin', password: 'Backup123456', name: '备份测试' }),
+      null,
+      { 'Content-Type': 'application/json' }
+    );
     assert.equal(setup.status, 200, `setup-admin 应成功：${JSON.stringify(setup.body)}`);
     token = setup.body.data.token;
     assert.ok(token && token.length > 20, 'token 应为非空长串');
@@ -88,7 +113,11 @@ describe('备份/恢复端点（AC-22）', () => {
 
   after(async () => {
     if (serverProc) {
-      try { serverProc.kill('SIGTERM'); } catch { /* ignore */ }
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
     }
   });
 
@@ -102,7 +131,11 @@ describe('备份/恢复端点（AC-22）', () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.code, 0);
     backupFilename = r.body.data.filename;
-    assert.match(backupFilename, /^freight-backup-\d{8}-\d{6}\.tar\.gz$/, `备份文件名格式：${backupFilename}`);
+    assert.match(
+      backupFilename,
+      /^freight-backup-\d{8}-\d{6}\.tar\.gz$/,
+      `备份文件名格式：${backupFilename}`
+    );
     assert.ok(Number(r.body.data.size) > 0, 'size 应大于 0');
   });
 
@@ -121,7 +154,8 @@ describe('备份/恢复端点（AC-22）', () => {
   });
 
   test('restore dry-run：仅预检不落盘', async () => {
-    const buf = (await api('GET', `/api/system/backup/download/${backupFilename}`, null, token)).buf;
+    const buf = (await api('GET', `/api/system/backup/download/${backupFilename}`, null, token))
+      .buf;
     const fd = new FormData();
     fd.append('file', new Blob([buf]), backupFilename);
     const r = await api('POST', '/api/system/restore?dryRun=1', fd, token);
@@ -133,7 +167,8 @@ describe('备份/恢复端点（AC-22）', () => {
   });
 
   test('restore 真实执行（运行中数据库显式保留，返回 ok 且系统可用）', async () => {
-    const buf = (await api('GET', `/api/system/backup/download/${backupFilename}`, null, token)).buf;
+    const buf = (await api('GET', `/api/system/backup/download/${backupFilename}`, null, token))
+      .buf;
     const fd = new FormData();
     fd.append('file', new Blob([buf]), backupFilename);
     const r = await api('POST', '/api/system/restore', fd, token);
@@ -142,7 +177,11 @@ describe('备份/恢复端点（AC-22）', () => {
     assert.equal(r.body.data.ok, true);
     assert.equal(r.body.data.dryRun, false);
     // 数据库（PostgreSQL）不随文件归档覆盖，响应应提示数据库处理方式
-    assert.match(r.body.data.message, /数据库|重启|CLI/, `恢复消息应提示数据库处理方式：${r.body.data.message}`);
+    assert.match(
+      r.body.data.message,
+      /数据库|重启|CLI/,
+      `恢复消息应提示数据库处理方式：${r.body.data.message}`
+    );
     // 恢复后系统仍可服务
     const st = await api('GET', '/api/onboarding/status', null, token);
     assert.equal(st.status, 200);

@@ -9,13 +9,17 @@ module.exports = {
     const table = 'Documents';
     const cols = await queryInterface.sequelize.query(
       `SELECT column_name FROM information_schema.columns WHERE table_name = $1`,
-      { bind: [table], type: Sequelize.QueryTypes.SELECT },
+      { bind: [table], type: Sequelize.QueryTypes.SELECT }
     );
     const existing = new Set(cols.map((r) => r.column_name));
 
     const columns = [
       ['extractedText', Sequelize.TEXT, { allowNull: true }],
-      ['extractionStatus', Sequelize.ENUM('none', 'pending', 'done', 'failed'), { allowNull: false, defaultValue: 'none' }],
+      [
+        'extractionStatus',
+        Sequelize.ENUM('none', 'pending', 'done', 'failed'),
+        { allowNull: false, defaultValue: 'none' },
+      ],
     ];
 
     for (const [name, type, opts] of columns) {

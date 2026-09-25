@@ -46,7 +46,14 @@ async function saveConfig({ webhookUrl, enabled = true, remark = '' }) {
   // P2-4 修复：findOrCreate 返回 [row, created]，新建时 defaults 已写入，无需再 update；仅已存在时更新
   const [row, created] = await IntegrationConfig.findOrCreate({
     where: { code: CONFIG_CODE },
-    defaults: { name: '企微 Webhook 通知', type: 'webhook', authType: 'api_key', apiKey: webhookUrl || '', enabled, remark },
+    defaults: {
+      name: '企微 Webhook 通知',
+      type: 'webhook',
+      authType: 'api_key',
+      apiKey: webhookUrl || '',
+      enabled,
+      remark,
+    },
   });
   if (!created) {
     await row.update({ apiKey: webhookUrl || row.apiKey, enabled, remark: remark || row.remark });
@@ -67,32 +74,49 @@ module.exports = {
     const { ok, fail, asyncHandler } = require('../../utils/response');
 
     // GET /plugins/notification/config
-    router.get('/plugins/notification/config', guard('integration', 'read'), asyncHandler(async (req, res) => {
-      ok(res, await getConfig());
-    }));
+    router.get(
+      '/plugins/notification/config',
+      guard('integration', 'read'),
+      asyncHandler(async (req, res) => {
+        ok(res, await getConfig());
+      })
+    );
 
     // PUT /plugins/notification/config  { webhookUrl, enabled, remark }
-    router.put('/plugins/notification/config', guard('integration', 'update'), asyncHandler(async (req, res) => {
-      const { webhookUrl, enabled, remark } = req.body;
-      if (!webhookUrl) return fail(res, 'webhookUrl 必填', 1, 400);
-      ok(res, await saveConfig({ webhookUrl, enabled, remark }), '通知配置已保存');
-    }));
+    router.put(
+      '/plugins/notification/config',
+      guard('integration', 'update'),
+      asyncHandler(async (req, res) => {
+        const { webhookUrl, enabled, remark } = req.body;
+        if (!webhookUrl) return fail(res, 'webhookUrl 必填', 1, 400);
+        ok(res, await saveConfig({ webhookUrl, enabled, remark }), '通知配置已保存');
+      })
+    );
 
     // POST /plugins/notification/test  { content? }  手动测试推送（委托内置服务，支持 email/wechat_webhook/webhook）
-    router.post('/plugins/notification/test', guard('integration', 'update'), asyncHandler(async (req, res) => {
-      const channel = req.body?.channel || 'wechat_webhook';
-      const r = await notificationService.sendTest({ channel, content: req.body?.content });
-      if (r.skipped) return fail(res, `渠道 ${channel} 未配置或未启用，请先配置`, 1, 400);
-      if (!r.sent) return fail(res, `推送失败: ${r.error || '未知错误'}`, 1, 400);
-      ok(res, null, '测试推送成功');
-    }));
+    router.post(
+      '/plugins/notification/test',
+      guard('integration', 'update'),
+      asyncHandler(async (req, res) => {
+        const channel = req.body?.channel || 'wechat_webhook';
+        const r = await notificationService.sendTest({ channel, content: req.body?.content });
+        if (r.skipped) return fail(res, `渠道 ${channel} 未配置或未启用，请先配置`, 1, 400);
+        if (!r.sent) return fail(res, `推送失败: ${r.error || '未知错误'}`, 1, 400);
+        ok(res, null, '测试推送成功');
+      })
+    );
 
     // E2 推送记录查询（管理端）：GET /notifications?page=1&pageSize=20&eventType=&channel=&status=
     // 用 system:*（已注册权限点）而非 system:read（未注册，导致非 admin 角色永远无法被授权）
     router.get('/notifications', guard('system', '*'), notificationController.list);
 
-    logger.info('[NOTIFY] 事件订阅由内置 notificationService 统一负责（server.js 启动时注册），本模块仅提供配置与记录查询');
+    logger.info(
+      '[NOTIFY] 事件订阅由内置 notificationService 统一负责（server.js 启动时注册），本模块仅提供配置与记录查询'
+    );
   },
 
-  services: { getNotifyConfig: getConfig, sendNotify: (content) => notificationService.sendTest({ channel: 'wechat_webhook', content }) },
+  services: {
+    getNotifyConfig: getConfig,
+    sendNotify: (content) => notificationService.sendTest({ channel: 'wechat_webhook', content }),
+  },
 };

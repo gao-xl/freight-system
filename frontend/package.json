@@ -11,7 +11,7 @@
     "build": "vite build --config vite.config.mjs",
     "preview": "vite preview --config vite.config.mjs",
     "test": "vitest run --config vite.config.mjs",
-    "lint": "eslint src/ --ext .js,.vue"
+    "lint": "eslint src/ tests/ vite.config.mjs vite.config.js .eslintrc.cjs --ext .js,.vue,.mjs,.cjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -27,6 +27,7 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.1.4",
     "eslint": "^8.57.1",
+    "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-vue": "^9.28.0",
     "fast-glob": "^3.3.2",
     "unplugin-auto-import": "^21.1.0",

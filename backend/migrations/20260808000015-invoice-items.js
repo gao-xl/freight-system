@@ -9,7 +9,10 @@ module.exports = {
     try {
       const cols = await queryInterface.describeTable('Invoices');
       if (!cols.items) {
-        await queryInterface.addColumn('Invoices', 'items', { type: Sequelize.TEXT, allowNull: true });
+        await queryInterface.addColumn('Invoices', 'items', {
+          type: Sequelize.TEXT,
+          allowNull: true,
+        });
       }
     } catch (e) {
       // 表不存在：跳过，sync 阶段由模型补齐

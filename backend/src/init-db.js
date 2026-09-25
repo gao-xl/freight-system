@@ -1,3 +1,5 @@
+'use strict';
+
 // 幂等初始化脚本：node src/init-db.js [--demo] [--force]
 // 定位：替代 seed.js（force 清库）成为新用户/部署的初始化入口，可反复执行不破坏数据
 //   - 默认：sync（不 force，只补缺的表）→ ensureBootstrap（空表预置权限点/角色/基准汇率/可选 admin）
@@ -31,7 +33,9 @@ async function main() {
   }
 
   const status = await ensureBootstrap();
-  logger.info(`[INIT] Bootstrap 完成：needsSetup=${status.needsSetup} rbacSeeded=${status.rbacSeeded}`);
+  logger.info(
+    `[INIT] Bootstrap 完成：needsSetup=${status.needsSetup} rbacSeeded=${status.rbacSeeded}`
+  );
 
   if (demo) {
     const result = await generateDemoData();

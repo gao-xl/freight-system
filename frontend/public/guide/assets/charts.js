@@ -23,19 +23,19 @@
       axisPointer: { type: 'shadow' },
       formatter: function (p) {
         return p[0].name + '：可访问 ' + p[0].value + ' 个模块';
-      }
+      },
     },
     xAxis: {
       type: 'value',
       axisLabel: { color: muted },
-      splitLine: { lineStyle: { color: rule } }
+      splitLine: { lineStyle: { color: rule } },
     },
     yAxis: {
       type: 'category',
       data: roles,
       axisLabel: { color: ink, fontSize: 13 },
       axisLine: { lineStyle: { color: rule } },
-      axisTick: { show: false }
+      axisTick: { show: false },
     },
     series: [
       {
@@ -47,22 +47,27 @@
           position: 'right',
           color: accent,
           fontWeight: 600,
-          formatter: '{c}'
+          formatter: '{c}',
         },
         itemStyle: {
           borderRadius: [0, 6, 6, 0],
           color: {
             type: 'linear',
-            x: 0, y: 0, x2: 1, y2: 0,
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
             colorStops: [
               { offset: 0, color: accent },
-              { offset: 1, color: accent2 }
-            ]
-          }
-        }
-      }
-    ]
+              { offset: 1, color: accent2 },
+            ],
+          },
+        },
+      },
+    ],
   });
 
-  window.addEventListener('resize', function () { chart.resize(); });
+  window.addEventListener('resize', function () {
+    chart.resize();
+  });
 })();

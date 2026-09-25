@@ -1,8 +1,17 @@
+'use strict';
+
 const { fail } = require('../utils/response');
 const { logger } = require('../utils/logger');
 
 // 敏感字段列表：记录日志时脱敏
-const SENSITIVE_FIELDS = ['password', 'oldPassword', 'newPassword', 'token', 'refreshToken', 'pendingToken'];
+const SENSITIVE_FIELDS = [
+  'password',
+  'oldPassword',
+  'newPassword',
+  'token',
+  'refreshToken',
+  'pendingToken',
+];
 
 // 通用表单校验：joi schema 校验 req.body
 // 用法：validate(schema)  其中 schema 为 joi object，可含 .unknown(true)

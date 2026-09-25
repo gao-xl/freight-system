@@ -46,7 +46,8 @@ function copyTree(src, dest, exclude = []) {
     }
     const from = path.join(src, item.name);
     const to = path.join(dest, item.name);
-    if (item.isDirectory()) skipped.push(...copyTree(from, to, exclude).map((f) => path.join(item.name, f)));
+    if (item.isDirectory())
+      skipped.push(...copyTree(from, to, exclude).map((f) => path.join(item.name, f)));
     else if (item.isFile()) {
       try {
         fs.copyFileSync(from, to);
@@ -145,12 +146,20 @@ function listDumpTables(dumpFile) {
     const child = spawn('pg_restore', ['--list', dumpFile], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
-    child.stdout.on('data', (d) => { out += d.toString(); });
-    child.stderr.on('data', (d) => { err += d.toString(); });
+    child.stdout.on('data', (d) => {
+      out += d.toString();
+    });
+    child.stderr.on('data', (d) => {
+      err += d.toString();
+    });
     child.on('error', (e) => reject(new Error(`无法启动 pg_restore：${e.message}`)));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`无法读取备份中的表清单（pg_restore --list exit=${code}）：${err.trim().slice(0, 300)}`));
+        reject(
+          new Error(
+            `无法读取备份中的表清单（pg_restore --list exit=${code}）：${err.trim().slice(0, 300)}`
+          )
+        );
         return;
       }
       resolve(parsePgRestoreList(out));
@@ -172,7 +181,11 @@ async function inspectBackup(archivePath) {
     const manifestPath = path.join(stage, 'manifest.json');
     let manifest = null;
     if (fs.existsSync(manifestPath)) {
-      try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (e) { /* 忽略 */ }
+      try {
+        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      } catch (e) {
+        /* 忽略 */
+      }
     }
     if (!manifest || manifest.app !== 'freight-system') {
       return { ok: false, message: '归档缺少合法的 manifest.json（不属于本系统）' };
@@ -252,10 +265,14 @@ function restoreTableData(dumpFile, tables) {
     const { spawn } = require('child_process');
     const cfg = config.db;
     const args = [
-      '--host', cfg.host,
-      '--port', String(cfg.port),
-      '--username', cfg.user,
-      '--dbname', cfg.name,
+      '--host',
+      cfg.host,
+      '--port',
+      String(cfg.port),
+      '--username',
+      cfg.user,
+      '--dbname',
+      cfg.name,
       '--no-owner',
       '--no-privileges',
       '--no-password',
@@ -269,11 +286,15 @@ function restoreTableData(dumpFile, tables) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let errOut = '';
-    child.stderr.on('data', (d) => { errOut += d.toString(); });
+    child.stderr.on('data', (d) => {
+      errOut += d.toString();
+    });
     child.on('error', (e) => reject(new Error(`无法启动 pg_restore：${e.message}`)));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`数据库表还原失败（exit=${code}）：${String(errOut).trim().slice(0, 500)}`));
+        reject(
+          new Error(`数据库表还原失败（exit=${code}）：${String(errOut).trim().slice(0, 500)}`)
+        );
         return;
       }
       resolve();
@@ -302,7 +323,11 @@ async function restoreApiArchive(archivePath, opts = {}) {
     const manifestPath = path.join(stage, 'manifest.json');
     let manifest = null;
     if (fs.existsSync(manifestPath)) {
-      try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (e) { /* 非法 JSON */ }
+      try {
+        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      } catch (e) {
+        /* 非法 JSON */
+      }
     }
     if (!manifest || manifest.app !== 'freight-system') {
       return { ok: false, message: '归档缺少合法的 manifest.json（不属于本系统），拒绝恢复' };
@@ -346,14 +371,22 @@ async function restoreApiArchive(archivePath, opts = {}) {
     }
 
     // --- 2. 快照当前状态（恢复失败可退回；pg_dump 不可用时退化为仅文件快照）---
-    const snapshot = await createBackup({ outDir: backupDir(), keep: 5, prefix: SNAPSHOT_PREFIX, noPg: !pgDumpAvailable() });
+    const snapshot = await createBackup({
+      outDir: backupDir(),
+      keep: 5,
+      prefix: SNAPSHOT_PREFIX,
+      noPg: !pgDumpAvailable(),
+    });
 
     // --- 3. 数据库恢复 ---
     let dbResult = 'skip';
     const dbErrors = [];
     if (needsDb && hasDbDump) {
       if (!pgRestoreAvailable()) {
-        return { ok: false, message: `归档含数据库数据，但未找到 pg_restore（PostgreSQL 客户端）。Docker 镜像已内置；本机请安装 postgresql-client。快照已生成：${path.basename(snapshot.file)}` };
+        return {
+          ok: false,
+          message: `归档含数据库数据，但未找到 pg_restore（PostgreSQL 客户端）。Docker 镜像已内置；本机请安装 postgresql-client。快照已生成：${path.basename(snapshot.file)}`,
+        };
       }
       try {
         if (scope === 'partial') {
@@ -377,13 +410,18 @@ async function restoreApiArchive(archivePath, opts = {}) {
     const targetUploads = path.join(BACKEND_ROOT, 'uploads');
     const skipped = [];
     if (opts.includeData !== false) skipped.push(...overlayFromStage(stageData, targetData));
-    if (opts.includeUploads !== false) skipped.push(...overlayFromStage(stageUploads, targetUploads));
+    if (opts.includeUploads !== false)
+      skipped.push(...overlayFromStage(stageUploads, targetUploads));
 
-    logger.info(`[RESTORE] ${scope} 恢复完成：来源 ${details.hostname}，快照 ${path.basename(snapshot.file)}，数据库:${dbResult}${dbErrors.length ? `，错误:${dbErrors.join(';')}` : ''}`);
+    logger.info(
+      `[RESTORE] ${scope} 恢复完成：来源 ${details.hostname}，快照 ${path.basename(snapshot.file)}，数据库:${dbResult}${dbErrors.length ? `，错误:${dbErrors.join(';')}` : ''}`
+    );
 
     const message = dbErrors.length
       ? `恢复完成，但数据库存在异常：${dbErrors.join('；')}。请重启后端服务后核对。`
-      : (dbResult === 'skip' ? '仅还原了文件（归档不含数据库或未选择数据库）。请重启后端服务使数据生效。' : '恢复完成，请重启后端服务使数据生效。');
+      : dbResult === 'skip'
+        ? '仅还原了文件（归档不含数据库或未选择数据库）。请重启后端服务使数据生效。'
+        : '恢复完成，请重启后端服务使数据生效。';
 
     return {
       ok: true,

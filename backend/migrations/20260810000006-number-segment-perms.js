@@ -5,10 +5,15 @@
 module.exports = {
   async up(queryInterface, Sequelize) {
     const now = new Date();
-    const perm = { module: 'system', action: 'finance', name: '发票号段管理', code: 'system:finance' };
+    const perm = {
+      module: 'system',
+      action: 'finance',
+      name: '发票号段管理',
+      code: 'system:finance',
+    };
 
     const existing = await queryInterface.sequelize.query(
-      "SELECT code FROM \"Permissions\" WHERE code = :code",
+      'SELECT code FROM "Permissions" WHERE code = :code',
       { replacements: { code: perm.code }, type: Sequelize.QueryTypes.SELECT }
     );
     if (!existing.length) {
@@ -21,14 +26,14 @@ module.exports = {
     );
     const roleByCode = Object.fromEntries(roles.map((r) => [r.code, r.id]));
     const permRow = await queryInterface.sequelize.query(
-      "SELECT id FROM \"Permissions\" WHERE code = :code",
+      'SELECT id FROM "Permissions" WHERE code = :code',
       { replacements: { code: perm.code }, type: Sequelize.QueryTypes.SELECT }
     );
     if (!permRow.length) return;
     const permId = permRow[0].id;
 
     const existingLinks = await queryInterface.sequelize.query(
-      "SELECT \"roleId\", \"permissionId\" FROM \"RolePermissions\" WHERE \"permissionId\" = :permId",
+      'SELECT "roleId", "permissionId" FROM "RolePermissions" WHERE "permissionId" = :permId',
       { replacements: { permId }, type: Sequelize.QueryTypes.SELECT }
     );
     const linkedRoleIds = new Set(existingLinks.map((l) => l.roleId));
@@ -45,19 +50,19 @@ module.exports = {
 
   async down(queryInterface, Sequelize) {
     const perm = await queryInterface.sequelize.query(
-      "SELECT id FROM \"Permissions\" WHERE code = 'system:finance'",
+      'SELECT id FROM "Permissions" WHERE code = \'system:finance\'',
       { type: Sequelize.QueryTypes.SELECT }
     );
     if (perm.length) {
       const id = perm[0].id;
       await queryInterface.sequelize.query(
-        "DELETE FROM \"RolePermissions\" WHERE \"permissionId\" = :id",
+        'DELETE FROM "RolePermissions" WHERE "permissionId" = :id',
         { replacements: { id }, type: Sequelize.QueryTypes.DELETE }
       );
-      await queryInterface.sequelize.query(
-        "DELETE FROM \"Permissions\" WHERE id = :id",
-        { replacements: { id }, type: Sequelize.QueryTypes.DELETE }
-      );
+      await queryInterface.sequelize.query('DELETE FROM "Permissions" WHERE id = :id', {
+        replacements: { id },
+        type: Sequelize.QueryTypes.DELETE,
+      });
     }
   },
 };

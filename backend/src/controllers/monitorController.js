@@ -15,7 +15,12 @@ const mon = require('../services/monitoringService');
 const snapshot = asyncHandler(async (req, res) => {
   const [data, rules] = await Promise.all([mon.buildSnapshot(), mon.loadRules()]);
   const evalResult = await mon.evaluate(rules, data);
-  ok(res, { data, rules: evalResult.all, firing: evalResult.firing, firedCount: evalResult.firing.length });
+  ok(res, {
+    data,
+    rules: evalResult.all,
+    firing: evalResult.firing,
+    firedCount: evalResult.firing.length,
+  });
 });
 
 // GET /ops/monitor/rules

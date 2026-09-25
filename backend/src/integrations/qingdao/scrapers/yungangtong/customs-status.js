@@ -1,7 +1,7 @@
-"use strict";
+'use strict';
 
-const { randomDelay, humanScroll } = require("../../browser/anti-detect");
-const config = require("../../config");
+const { randomDelay, humanScroll } = require('../../browser/anti-detect');
+const config = require('../../config');
 
 /**
  * 云港通 - 通关状态查询
@@ -26,8 +26,13 @@ class CustomsStatusScraper {
         results.push(result);
         await randomDelay(1000, 3000); // 请求间隔，避免触发频率限制
       } catch (err) {
-        this._log("warn", `查询 ${item.blNo} 失败: ${err.message}`);
-        results.push({ blNo: item.blNo, containerNo: item.containerNo, status: "query_failed", error: err.message });
+        this._log('warn', `查询 ${item.blNo} 失败: ${err.message}`);
+        results.push({
+          blNo: item.blNo,
+          containerNo: item.containerNo,
+          status: 'query_failed',
+          error: err.message,
+        });
       }
     }
     return results;
@@ -36,7 +41,7 @@ class CustomsStatusScraper {
   async _querySingle(page, item) {
     // 导航到查询页面
     await page.goto(config.yungangtong.queryUrl, {
-      waitUntil: "domcontentloaded",
+      waitUntil: 'domcontentloaded',
       timeout: config.browser.navigationTimeout,
     });
     await randomDelay(500, 1500);
@@ -45,8 +50,8 @@ class CustomsStatusScraper {
       blNo: item.blNo,
       containerNo: item.containerNo || null,
       queriedAt: new Date().toISOString(),
-      cargoArrived: null,    // 运抵报告
-      loadingReleased: null,  // 装载放行
+      cargoArrived: null, // 运抵报告
+      loadingReleased: null, // 装载放行
       customsInspecting: null, // 海关查验
       rawData: null,
     };
@@ -54,7 +59,7 @@ class CustomsStatusScraper {
     // 尝试通过提单号查询
     const inputSel = await this._findQueryInput(page);
     if (!inputSel) {
-      throw new Error("无法定位查询输入框");
+      throw new Error('无法定位查询输入框');
     }
 
     await page.fill(inputSel, item.blNo);
@@ -65,10 +70,10 @@ class CustomsStatusScraper {
     if (searchBtn) {
       await page.click(searchBtn);
     } else {
-      await page.keyboard.press("Enter");
+      await page.keyboard.press('Enter');
     }
 
-    await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
     await randomDelay(1000, 3000);
 
     // 解析结果
@@ -90,18 +95,28 @@ class CustomsStatusScraper {
 
   _findQueryInput(page) {
     return this._findVisible(page, [
-      "#blNo", "#billNo", "input[name='blNo']", "input[name='billNo']",
-      "input[placeholder*='提单']", "input[placeholder*='单号']",
-      "#containerNo", "input[name='containerNo']", "input[placeholder*='箱号']",
+      '#blNo',
+      '#billNo',
+      "input[name='blNo']",
+      "input[name='billNo']",
+      "input[placeholder*='提单']",
+      "input[placeholder*='单号']",
+      '#containerNo',
+      "input[name='containerNo']",
+      "input[placeholder*='箱号']",
       "input[type='text']:not([readonly])",
     ]);
   }
 
   _findSearchButton(page) {
     return this._findVisible(page, [
-      "button:has-text('查询')", "button:has-text('搜索')",
-      "input[type='submit']", "button[type='submit']",
-      ".search-btn", "#searchBtn", ".query-btn",
+      "button:has-text('查询')",
+      "button:has-text('搜索')",
+      "input[type='submit']",
+      "button[type='submit']",
+      '.search-btn',
+      '#searchBtn',
+      '.query-btn',
     ]);
   }
 
@@ -123,7 +138,7 @@ class CustomsStatusScraper {
     ];
     for (const p of patterns) {
       const m = html.match(p);
-      if (m) return m[1].includes("已") || m[1].includes("是") || m[1].toLowerCase() === "yes";
+      if (m) return m[1].includes('已') || m[1].includes('是') || m[1].toLowerCase() === 'yes';
     }
     return null;
   }
@@ -136,7 +151,7 @@ class CustomsStatusScraper {
     ];
     for (const p of patterns) {
       const m = html.match(p);
-      if (m) return m[1].includes("已") || m[1].includes("放行") || m[1].toLowerCase() === "yes";
+      if (m) return m[1].includes('已') || m[1].includes('放行') || m[1].toLowerCase() === 'yes';
     }
     return null;
   }
@@ -152,9 +167,16 @@ class CustomsStatusScraper {
       const m = html.match(p);
       if (m) {
         const v = m[1];
-        if (v.includes("查验中") || v.includes("待查验") || v.toLowerCase() === "inspecting") return "inspecting";
-        if (v.includes("放行") || v.includes("已查验") || v.toLowerCase() === "passed" || v.toLowerCase() === "released") return "passed";
-        if (v.includes("未查验")) return "none";
+        if (v.includes('查验中') || v.includes('待查验') || v.toLowerCase() === 'inspecting')
+          return 'inspecting';
+        if (
+          v.includes('放行') ||
+          v.includes('已查验') ||
+          v.toLowerCase() === 'passed' ||
+          v.toLowerCase() === 'released'
+        )
+          return 'passed';
+        if (v.includes('未查验')) return 'none';
         return v;
       }
     }
@@ -162,17 +184,18 @@ class CustomsStatusScraper {
   }
 
   _determineStatus(result) {
-    if (result.cargoArrived === false) return "not_arrived";
-    if (result.customsInspecting === "inspecting") return "customs_inspecting";
-    if (result.loadingReleased === true) return "released";
-    if (result.cargoArrived === true && result.loadingReleased === false) return "arrived_pending_release";
-    if (result.loadingReleased === false) return "pending_release";
-    return "unknown";
+    if (result.cargoArrived === false) return 'not_arrived';
+    if (result.customsInspecting === 'inspecting') return 'customs_inspecting';
+    if (result.loadingReleased === true) return 'released';
+    if (result.cargoArrived === true && result.loadingReleased === false)
+      return 'arrived_pending_release';
+    if (result.loadingReleased === false) return 'pending_release';
+    return 'unknown';
   }
 
   _log(level, msg) {
     try {
-      const { logger } = require("../../../utils/logger");
+      const { logger } = require('../../../../utils/logger');
       logger[level](`[云港通·通关] ${msg}`);
     } catch {
       console.log(`[云港通·通关] ${msg}`);

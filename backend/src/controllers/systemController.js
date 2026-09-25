@@ -1,4 +1,11 @@
-const { User, Role, Permission, UserRole, AuditLog, CompanyProfile } = require('../services/dataAccess');
+const {
+  User,
+  Role,
+  Permission,
+  UserRole,
+  AuditLog,
+  CompanyProfile,
+} = require('../services/dataAccess');
 const sequelize = require('../db');
 const { Op } = require('sequelize');
 const { ok, fail, asyncHandler, getPagination } = require('../utils/response');
@@ -47,7 +54,12 @@ async function ensureOtherAdmin(exceptUserId) {
 
 // 权限点列表
 const permissionList = asyncHandler(async (req, res) => {
-  const perms = await Permission.findAll({ order: [['module', 'ASC'], ['id', 'ASC']] });
+  const perms = await Permission.findAll({
+    order: [
+      ['module', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   ok(res, perms);
 });
 
@@ -71,7 +83,8 @@ const createUser = asyncHandler(async (req, res) => {
   const exists = await User.findOne({ where: { username } });
   if (exists) return fail(res, '用户名已存在');
   // M4 修复：非管理员不得创建 admin 用户或授予 admin 角色
-  if (role === 'admin' && !(await isAdmin(req))) return fail(res, '仅管理员可创建管理员账号', 1, 403);
+  if (role === 'admin' && !(await isAdmin(req)))
+    return fail(res, '仅管理员可创建管理员账号', 1, 403);
   if (roleIds && roleIds.length) {
     const adminIds = await adminRoleIds();
     if (roleIds.map(Number).some((id) => adminIds.includes(id)) && !(await isAdmin(req))) {
@@ -79,7 +92,7 @@ const createUser = asyncHandler(async (req, res) => {
     }
   }
   // C5 客户自助门户：customer 角色必须关联客户档案
-  if ((role === 'customer') && !customerId) return fail(res, '客户角色必须关联客户档案');
+  if (role === 'customer' && !customerId) return fail(res, '客户角色必须关联客户档案');
   const user = await User.create({
     username,
     name,
@@ -101,13 +114,16 @@ const updateUser = asyncHandler(async (req, res) => {
   const bcrypt = require('bcryptjs');
   const user = await User.findByPk(req.params.id);
   if (!user) return fail(res, '用户不存在', 1, 404);
-  const { name, role, email, phone, status, password, roleIds, customerId, twoFactorEnabled } = req.body || {};
+  const { name, role, email, phone, status, password, roleIds, customerId, twoFactorEnabled } =
+    req.body || {};
   // M4 修复：提权校验——非管理员不得把用户设为 admin 或授予 admin 角色
   const wasAdmin = await isAdminUser(user.id);
   const adminIds = await adminRoleIds();
   const targetAdminField = role === 'admin';
   const roleIdsProvided = roleIds !== undefined;
-  const roleIdsGrantAdmin = roleIdsProvided ? roleIds.map(Number).some((id) => adminIds.includes(id)) : null;
+  const roleIdsGrantAdmin = roleIdsProvided
+    ? roleIds.map(Number).some((id) => adminIds.includes(id))
+    : null;
   if ((targetAdminField || roleIdsGrantAdmin) && !(await isAdmin(req))) {
     return fail(res, '仅管理员可授予管理员权限', 1, 403);
   }
@@ -132,7 +148,8 @@ const updateUser = asyncHandler(async (req, res) => {
   let needsTokenReset = !!(password || status === 'disabled');
   if (roleIds) {
     await UserRole.destroy({ where: { userId: user.id } });
-    if (roleIds.length) await UserRole.bulkCreate(roleIds.map((roleId) => ({ userId: user.id, roleId })));
+    if (roleIds.length)
+      await UserRole.bulkCreate(roleIds.map((roleId) => ({ userId: user.id, roleId })));
     // L6 修复：角色变更递增 tokenVersion，使旧 token 立即失效
     needsTokenReset = true;
   }
@@ -181,14 +198,19 @@ const assignRoles = asyncHandler(async (req, res) => {
     if (err) return fail(res, err.message, 1, 400);
   }
   await UserRole.destroy({ where: { userId: user.id } });
-  if (roleIds.length) await UserRole.bulkCreate(roleIds.map((roleId) => ({ userId: user.id, roleId })));
+  if (roleIds.length)
+    await UserRole.bulkCreate(roleIds.map((roleId) => ({ userId: user.id, roleId })));
   // L6 修复：角色变更递增 tokenVersion，使旧 token 立即失效
   await user.update({ tokenVersion: (user.tokenVersion || 0) + 1 });
   invalidate(user.id);
   // A3 审计：用户角色分配是权限体系关键操作，须留痕
   await auditService.record({
-    userId: req.user?.id, username: req.user?.username, module: 'system', action: 'assign_roles',
-    targetId: user.id, summary: `为用户 #${user.id}(${user.username}) 分配角色: [${roleIds.join(',')}]`,
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'system',
+    action: 'assign_roles',
+    targetId: user.id,
+    summary: `为用户 #${user.id}(${user.username}) 分配角色: [${roleIds.join(',')}]`,
   });
   ok(res, null, '角色已分配');
 });
@@ -219,7 +241,13 @@ const auditLogs = asyncHandler(async (req, res) => {
     group: ['module'],
     raw: true,
   });
-  ok(res, { list: rows, total: count, page, pageSize, stats: stats.map((s) => ({ module: s.module, count: Number(s.cnt) })) });
+  ok(res, {
+    list: rows,
+    total: count,
+    page,
+    pageSize,
+    stats: stats.map((s) => ({ module: s.module, count: Number(s.cnt) })),
+  });
 });
 
 // ---------- Onboarding 系统健康与默认设置（Spec §5） ----------
@@ -380,8 +408,11 @@ const getDefaults = asyncHandler(async (req, res) => {
 
 const putDefaults = asyncHandler(async (req, res) => {
   const { defaultCurrency } = req.body || {};
-  const cur = String(defaultCurrency || '').trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(cur)) return fail(res, '币种格式不合法（需为 ISO 4217 三位大写字母，如 CNY/USD/EUR）', 1, 400);
+  const cur = String(defaultCurrency || '')
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{3}$/.test(cur))
+    return fail(res, '币种格式不合法（需为 ISO 4217 三位大写字母，如 CNY/USD/EUR）', 1, 400);
   let profile = await CompanyProfile.findOne();
   if (!profile) profile = await CompanyProfile.create({ companyName: '' });
   profile.defaultCurrency = cur;
@@ -434,7 +465,8 @@ const putSecuritySettings = asyncHandler(async (req, res) => {
       profile.smtpPort = Number.isInteger(p) && p > 0 ? p : null;
     }
     if (smtp.user !== undefined) profile.smtpUser = String(smtp.user || '').trim();
-    if (smtp.pass !== undefined && smtp.pass !== '') profile.smtpPassEnc = encryptSecret(String(smtp.pass));
+    if (smtp.pass !== undefined && smtp.pass !== '')
+      profile.smtpPassEnc = encryptSecret(String(smtp.pass));
     if (smtp.from !== undefined) profile.smtpFrom = String(smtp.from || '').trim();
   }
   await profile.save();
@@ -483,7 +515,7 @@ const clientError = asyncHandler(async (req, res) => {
 
 // 邮件监听器设置
 const getEmailListenerSettings = asyncHandler(async (req, res) => {
-  const { IntegrationConfig } = require('../models');
+  const { IntegrationConfig } = require('../services/dataAccess');
   const cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
   if (!cfg) return ok(res, { enabled: false, host: '', port: 993, user: '', passSet: false });
   const configJson = cfg.config ? JSON.parse(cfg.config) : {};
@@ -493,12 +525,12 @@ const getEmailListenerSettings = asyncHandler(async (req, res) => {
     port: configJson.port || 993,
     user: configJson.user || '',
     passSet: !!cfg.apiKey,
-    passTail: cfg.apiKey ? '****' : ''
+    passTail: cfg.apiKey ? '****' : '',
   });
 });
 
 const saveEmailListenerSettings = asyncHandler(async (req, res) => {
-  const { IntegrationConfig } = require('../models');
+  const { IntegrationConfig } = require('../services/dataAccess');
   const { enabled = false, host = '', port = 993, user = '', pass = '' } = req.body || {};
   let cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
   if (!cfg) {
@@ -507,7 +539,7 @@ const saveEmailListenerSettings = asyncHandler(async (req, res) => {
       name: '邮件自动解析建单',
       enabled,
       config: JSON.stringify({ host, port, user }),
-      apiKey: pass || ''
+      apiKey: pass || '',
     });
   } else {
     cfg.enabled = enabled;
@@ -515,17 +547,31 @@ const saveEmailListenerSettings = asyncHandler(async (req, res) => {
     if (pass) cfg.apiKey = pass;
     await cfg.save();
   }
-  
+
   // 热重载
   const emailListenerService = require('../services/emailListenerService');
-  emailListenerService.reload().catch(e => console.error('[Email] 热重载失败', e));
-  
+  emailListenerService.reload().catch((e) => console.error('[Email] 热重载失败', e));
+
   ok(res, null, '邮件监听器设置已保存');
 });
 
 module.exports = {
-  permissionList, userList, createUser, updateUser, removeUser, assignRoles, auditLogs,
-  health, securityCheck, getDefaults, putDefaults, capabilities,
-  getSecuritySettings, putSecuritySettings, smtpTest, clientError,
-  getEmailListenerSettings, saveEmailListenerSettings
+  permissionList,
+  userList,
+  createUser,
+  updateUser,
+  removeUser,
+  assignRoles,
+  auditLogs,
+  health,
+  securityCheck,
+  getDefaults,
+  putDefaults,
+  capabilities,
+  getSecuritySettings,
+  putSecuritySettings,
+  smtpTest,
+  clientError,
+  getEmailListenerSettings,
+  saveEmailListenerSettings,
 };

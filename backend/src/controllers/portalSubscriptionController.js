@@ -15,21 +15,38 @@ const CHANNELS = customerNotify.CUSTOMER_CHANNELS;
 const getSubscriptions = asyncHandler(async (req, res) => {
   const customerId = req.user.customerId;
   if (!customerId) return fail(res, '当前账号未关联客户档案', 1, 400);
-  const customer = await Customer.findByPk(customerId, { attributes: ['id', 'name', 'email', 'contact'] });
+  const customer = await Customer.findByPk(customerId, {
+    attributes: ['id', 'name', 'email', 'contact'],
+  });
   const rows = await PortalSubscription.findAll({ where: { customerId } });
   const enabled = new Set(rows.filter((r) => r.enabled).map((r) => `${r.category}|${r.channel}`));
   const emailByCat = {};
-  for (const r of rows) if (r.channel === 'email') emailByCat[r.category] = r.email || (customer && customer.email) || '';
+  for (const r of rows)
+    if (r.channel === 'email')
+      emailByCat[r.category] = r.email || (customer && customer.email) || '';
   const matrix = CATEGORIES.map((category) => ({
     category,
-    defaultEmail: customer ? (customer.email || '') : '',
+    defaultEmail: customer ? customer.email || '' : '',
     channels: CHANNELS.map((channel) => ({
       channel,
       enabled: enabled.has(`${category}|${channel}`),
-      email: channel === 'email' ? (emailByCat[category] || (customer && customer.email) || '') : undefined,
+      email:
+        channel === 'email'
+          ? emailByCat[category] || (customer && customer.email) || ''
+          : undefined,
     })),
   }));
-  ok(res, { customer: { id: customerId, name: customer ? customer.name : '', email: customer ? customer.email : '', contact: customer ? customer.contact : '' }, matrix, categories: CATEGORIES, channels: CHANNELS });
+  ok(res, {
+    customer: {
+      id: customerId,
+      name: customer ? customer.name : '',
+      email: customer ? customer.email : '',
+      contact: customer ? customer.contact : '',
+    },
+    matrix,
+    categories: CATEGORIES,
+    channels: CHANNELS,
+  });
 });
 
 // PUT /api/portal/subscriptions
@@ -49,11 +66,15 @@ const upsertSubscriptions = asyncHandler(async (req, res) => {
   for (const it of items) {
     const category = CATEGORIES.includes(it.category) ? it.category : null;
     const channel = CHANNELS.includes(it.channel) ? it.channel : null;
-    if (!category || !channel) throw Object.assign(new Error(`非法订阅项 category/channel`), { status: 400 });
+    if (!category || !channel)
+      throw Object.assign(new Error(`非法订阅项 category/channel`), { status: 400 });
     await PortalSubscription.destroy({ where: { customerId, category, channel } });
     if (it.enabled) {
       await PortalSubscription.create({
-        customerId, category, channel, enabled: true,
+        customerId,
+        category,
+        channel,
+        enabled: true,
         email: channel === 'email' && it.email ? String(it.email).trim().slice(0, 120) : null,
       });
     }

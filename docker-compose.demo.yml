@@ -31,11 +31,11 @@ services:
       POSTGRES_PASSWORD: freight-demo-pass
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:5432:5432"
+      - '127.0.0.1:5432:5432'
     volumes:
       - demo-pg-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U freight -d freight"]
+      test: ['CMD-SHELL', 'pg_isready -U freight -d freight']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -52,11 +52,11 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      PORT: "3000"
-      JWT_SECRET: "demo-only-secret-change-me"
+      PORT: '3000'
+      JWT_SECRET: 'demo-only-secret-change-me'
       DB_DIALECT: postgres
       DB_HOST: pg
-      DB_PORT: "5432"
+      DB_PORT: '5432'
       DB_NAME: freight
       DB_USER: freight
       DB_PASSWORD: freight-demo-pass
@@ -64,7 +64,7 @@ services:
       PDF_RENDERER: chromium
       PDF_BROWSER_PATH: /usr/bin/chromium
     ports:
-      - "3000:3000"
+      - '3000:3000'
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/logs:/app/logs
@@ -91,19 +91,19 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      PORT: "3000"
-      JWT_SECRET: "demo-only-secret-change-me"
+      PORT: '3000'
+      JWT_SECRET: 'demo-only-secret-change-me'
       DB_DIALECT: postgres
       DB_HOST: pg
-      DB_PORT: "5432"
+      DB_PORT: '5432'
       DB_NAME: freight
       DB_USER: freight
       DB_PASSWORD: freight-demo-pass
       TZ: Asia/Shanghai
       # 关闭入口脚本的自动 bootstrap，直接执行下方 seed 命令（init-db 本身已含建库+预置+演示数据）
-      BOOTSTRAP_ON_START: "0"
-    command: ["node", "src/init-db.js", "--demo"]
-    restart: "no"
+      BOOTSTRAP_ON_START: '0'
+    command: ['node', 'src/init-db.js', '--demo']
+    restart: 'no'
 
   # 前端（Nginx 托管，代理 /api 到后端）
   frontend:
@@ -116,7 +116,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "8080:80"
+      - '8080:80'
 
 volumes:
   demo-pg-data:

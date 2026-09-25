@@ -6,5 +6,5 @@ export function hasPermission(perms, need) {
   if (perms.includes('*')) return true;
   const [module, action] = need.split(':');
   // 始终返回布尔值：无 action 时前半段精确匹配已覆盖，后半段通配不展开
-  return perms.includes(need) || Boolean(action) && perms.includes(`${module}:*`);
+  return perms.includes(need) || (Boolean(action) && perms.includes(`${module}:*`));
 }

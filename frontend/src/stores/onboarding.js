@@ -87,7 +87,10 @@ export const useOnboardingStore = defineStore('onboarding', {
     },
     // 手动"不再提示"（AC-24）：压制后该场景永不再提示
     suppressReminder(key) {
-      this.setFlag('remindersSuppressed', { ...(this.flags.remindersSuppressed || {}), [key]: true });
+      this.setFlag('remindersSuppressed', {
+        ...(this.flags.remindersSuppressed || {}),
+        [key]: true,
+      });
       this.setFlag('remindersShown', { ...(this.flags.remindersShown || {}), [key]: true });
     },
     isReminderSuppressed(key) {

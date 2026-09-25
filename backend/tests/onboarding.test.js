@@ -22,7 +22,9 @@ const env = {
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
   AUTO_MIGRATE: 'true',
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 
 let serverProc;
@@ -36,7 +38,9 @@ async function waitForHealth(timeoutMs = 60000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -45,9 +49,17 @@ async function waitForHealth(timeoutMs = 60000) {
 async function api(method, p, body, t) {
   const headers = { 'Content-Type': 'application/json' };
   if (t) headers.Authorization = `Bearer ${t}`;
-  const r = await fetch(`${BASE}${p}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(`${BASE}${p}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
   let j = null;
-  try { j = await r.json(); } catch { /* 非 JSON 响应 */ }
+  try {
+    j = await r.json();
+  } catch {
+    /* 非 JSON 响应 */
+  }
   return { status: r.status, body: j };
 }
 
@@ -58,27 +70,23 @@ describe('Onboarding 引导系统', () => {
     // 空库前置：onboarding 的「空态判定」依赖业务表为空。测试共享同一个 freight_test 库，
     // 其他测试（notification 等）会残留业务数据，故先重置 schema 保证空态在任何顺序下成立。
     await new Promise((resolve, reject) => {
-      const reset = spawn(process.execPath, ['-e', `
-        const { Client } = require('pg');
-        (async () => {
-          const c = new Client({
-            host: process.env.DB_HOST, port: process.env.DB_PORT,
-            user: process.env.DB_USER, password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME,
-          });
-          await c.connect();
-          await c.query('DROP SCHEMA public CASCADE');
-          await c.query('CREATE SCHEMA public');
-          await c.query('GRANT ALL ON SCHEMA public TO public');
-          await c.end();
-        })().catch((e) => { console.error(e); process.exit(1); });
-      `], { cwd: BACKEND, env });
-      reset.on('close', (code) => (code === 0 ? resolve() : reject(new Error('重置空库失败 code=' + code))));
+      let resetErr = '';
+      const script =
+        "const { Client } = require('pg'); (async () => { const c = new Client({ host: process.env.DB_HOST, port: process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME }); await c.connect(); await c.query('DROP SCHEMA public CASCADE'); await c.query('CREATE SCHEMA public'); await c.query('GRANT ALL ON SCHEMA public TO public'); await c.end(); })().catch((e) => { console.error(e); process.exit(1); });";
+      const reset = spawn(process.execPath, ['-e', script], { cwd: BACKEND, env });
+      reset.stderr.on('data', (d) => {
+        resetErr += d.toString();
+      });
+      reset.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('重置空库失败 code=' + code + ' err=' + resetErr))
+      );
     });
 
     // 空库启动：server.js 自动迁移 + sync + bootstrap（RBAC/基准汇率）→ setup-admin 创建管理员
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
 
     const r = await fetch(`${BASE}/api/system/setup-admin`, {
@@ -94,12 +102,20 @@ describe('Onboarding 引导系统', () => {
     assert.ok(token && token.length > 20, 'token 应为非空长串');
     assert.equal(j.data.refreshToken, undefined, 'refresh token 不得出现在 JSON 响应体');
     refreshCookie = r.headers.get('set-cookie')?.split(';')[0];
-    assert.match(refreshCookie || '', /^ft_refresh=/, '初始化应通过 HttpOnly Cookie 下发 refresh token');
+    assert.match(
+      refreshCookie || '',
+      /^ft_refresh=/,
+      '初始化应通过 HttpOnly Cookie 下发 refresh token'
+    );
   });
 
   after(async () => {
     if (serverProc) {
-      try { serverProc.kill('SIGTERM'); } catch { /* ignore */ }
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
     }
   });
 
@@ -132,8 +148,14 @@ describe('Onboarding 引导系统', () => {
     assert.equal(r.status, 200);
     assert.equal(r.body.code, 0);
     assert.deepEqual(r.body.data, {
-      customers: 0, quotations: 0, orders: 0, bookings: 0, declarations: 0,
-      financeRecords: 0, freightRates: 0, companyConfigured: false,
+      customers: 0,
+      quotations: 0,
+      orders: 0,
+      bookings: 0,
+      declarations: 0,
+      financeRecords: 0,
+      freightRates: 0,
+      companyConfigured: false,
     });
   });
 
@@ -144,8 +166,14 @@ describe('Onboarding 引导系统', () => {
     const { batchId, counts } = r.body.data;
     assert.match(batchId, /^demo-\d{8}-\d{6}-\d{3}$/, '批次号格式应为 demo-YYYYMMDD-HHmmss-xxx');
     assert.deepEqual(counts, {
-      customers: 3, suppliers: 2, quotations: 3, orders: 2, bookings: 1,
-      declarations: 1, financeRecords: 4, freightRates: 1,
+      customers: 3,
+      suppliers: 2,
+      quotations: 3,
+      orders: 2,
+      bookings: 1,
+      declarations: 1,
+      financeRecords: 4,
+      freightRates: 1,
     });
   });
 
@@ -173,7 +201,12 @@ describe('Onboarding 引导系统', () => {
 
   test('隔离：存在真实数据时拒绝生成（409），清空仅删演示数据', async () => {
     // 生成演示数据后创建真实客户
-    const created = await api('POST', '/api/customers', { code: 'REAL-C-001', name: '真实客户测试', type: 'exporter', phone: '13900000000' }, token);
+    const created = await api(
+      'POST',
+      '/api/customers',
+      { code: 'REAL-C-001', name: '真实客户测试', type: 'exporter', phone: '13900000000' },
+      token
+    );
     assert.equal(created.status, 200, `创建真实客户应成功：${JSON.stringify(created.body)}`);
     assert.equal(created.body.code, 0);
     const realId = created.body.data.id;
@@ -217,7 +250,10 @@ describe('Onboarding 引导系统', () => {
     }
     for (const c of checks) {
       assert.ok(['ok', 'warn', 'fail'].includes(c.status), `检查项 ${c.item} status 应为三态`);
-      assert.ok(typeof c.detail === 'string' && c.detail.length > 0, `检查项 ${c.item} 应有人类可读 detail`);
+      assert.ok(
+        typeof c.detail === 'string' && c.detail.length > 0,
+        `检查项 ${c.item} 应有人类可读 detail`
+      );
       // 不泄露敏感路径：detail/fix 不含绝对路径特征（盘符、反斜杠路径、db 文件名）
       const text = `${c.detail || ''} ${c.fix || ''}`;
       assert.ok(!/[A-Za-z]:[\\/]/.test(text), `${c.item} 不应含盘符绝对路径：${text}`);

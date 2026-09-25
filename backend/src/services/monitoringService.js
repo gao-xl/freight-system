@@ -13,7 +13,14 @@ const cron = require('node-cron');
 const { Op } = require('sequelize');
 const metricsService = require('./metricsService');
 const cacheService = require('./cacheService');
-const { sequelize, IntegrationConfig, AlertRecord, Order, OrderNode, FlowNode } = require('./dataAccess');
+const {
+  sequelize,
+  IntegrationConfig,
+  AlertRecord,
+  Order,
+  OrderNode,
+  FlowNode,
+} = require('./dataAccess');
 const { upsertAlert } = require('./alertService');
 const config = require('../config');
 const { logger } = require('../utils/logger');
@@ -21,12 +28,72 @@ const { logger } = require('../utils/logger');
 // ── 默认告警规则 ──
 // field: 快照内的点路径；compare: >= 或 >；value: 触发阈值；level: 预警等级；unit: 单位（仅展示）
 const DEFAULT_RULES = [
-  { key: 'error_rate_5xx', field: 'rates.errorRate5xx', compare: '>=', value: 5, unit: '%', level: 'danger', enabled: true, title: '5xx 错误率过高', message: '最近 60 秒 5xx 错误率 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}' },
-  { key: 'qps_spike', field: 'rates.qps', compare: '>=', value: 50, unit: 'req/s', level: 'warning', enabled: false, title: 'QPS 过高', message: '最近 60 秒平均 QPS {{current}}{{unit}}，超过阈值 {{value}}{{unit}}' },
-  { key: 'latency_p95', field: 'latency.p95', compare: '>=', value: 2, unit: 's', level: 'warning', enabled: true, title: 'P95 响应延迟过高', message: 'P95 延迟 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}' },
-  { key: 'db_pool_peak', field: 'db.usedPct', compare: '>=', value: 90, unit: '%', level: 'danger', enabled: true, title: '数据库连接池使用率过高', message: '连接池使用率 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}' },
-  { key: 'event_loop_lag', field: 'process.eventLoopLagMs', compare: '>=', value: 200, unit: 'ms', level: 'warning', enabled: true, title: '事件循环延迟过高', message: '事件循环延迟 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}' },
-  { key: 'node_timeout', field: 'node.timeoutHours', compare: '>=', value: 48, unit: 'h', level: 'warning', enabled: true, title: '流程节点超时未完成', message: '订单流程节点停滞超过 {{value}}{{unit}}，已自动升级' },
+  {
+    key: 'error_rate_5xx',
+    field: 'rates.errorRate5xx',
+    compare: '>=',
+    value: 5,
+    unit: '%',
+    level: 'danger',
+    enabled: true,
+    title: '5xx 错误率过高',
+    message: '最近 60 秒 5xx 错误率 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}',
+  },
+  {
+    key: 'qps_spike',
+    field: 'rates.qps',
+    compare: '>=',
+    value: 50,
+    unit: 'req/s',
+    level: 'warning',
+    enabled: false,
+    title: 'QPS 过高',
+    message: '最近 60 秒平均 QPS {{current}}{{unit}}，超过阈值 {{value}}{{unit}}',
+  },
+  {
+    key: 'latency_p95',
+    field: 'latency.p95',
+    compare: '>=',
+    value: 2,
+    unit: 's',
+    level: 'warning',
+    enabled: true,
+    title: 'P95 响应延迟过高',
+    message: 'P95 延迟 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}',
+  },
+  {
+    key: 'db_pool_peak',
+    field: 'db.usedPct',
+    compare: '>=',
+    value: 90,
+    unit: '%',
+    level: 'danger',
+    enabled: true,
+    title: '数据库连接池使用率过高',
+    message: '连接池使用率 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}',
+  },
+  {
+    key: 'event_loop_lag',
+    field: 'process.eventLoopLagMs',
+    compare: '>=',
+    value: 200,
+    unit: 'ms',
+    level: 'warning',
+    enabled: true,
+    title: '事件循环延迟过高',
+    message: '事件循环延迟 {{current}}{{unit}}，超过阈值 {{value}}{{unit}}',
+  },
+  {
+    key: 'node_timeout',
+    field: 'node.timeoutHours',
+    compare: '>=',
+    value: 48,
+    unit: 'h',
+    level: 'warning',
+    enabled: true,
+    title: '流程节点超时未完成',
+    message: '订单流程节点停滞超过 {{value}}{{unit}}，已自动升级',
+  },
 ];
 
 function normalizeRules(raw) {
@@ -44,7 +111,11 @@ async function loadRules() {
     const cfg = await IntegrationConfig.findOne({ where: { code: 'monitor_rules' } });
     if (!cfg) return normalizeRules(null);
     let parsed = null;
-    try { parsed = cfg.config ? JSON.parse(cfg.config) : null; } catch { parsed = null; }
+    try {
+      parsed = cfg.config ? JSON.parse(cfg.config) : null;
+    } catch {
+      parsed = null;
+    }
     return normalizeRules(parsed && parsed.rules);
   } catch (e) {
     logger.warn('[MONITOR] 读取规则失败，使用默认', { message: e.message });
@@ -58,10 +129,19 @@ async function saveRules(rules) {
   const configJson = JSON.stringify({ rules: normalized });
   const existing = await IntegrationConfig.findOne({ where: { code: 'monitor_rules' } });
   if (existing) {
-    await existing.update({ name: '监控告警规则', config: configJson, enabled: true, remark: 'P3-3 运维监控告警阈值配置' });
+    await existing.update({
+      name: '监控告警规则',
+      config: configJson,
+      enabled: true,
+      remark: 'P3-3 运维监控告警阈值配置',
+    });
   } else {
     await IntegrationConfig.create({
-      code: 'monitor_rules', name: '监控告警规则', authType: 'none', enabled: true, config: configJson,
+      code: 'monitor_rules',
+      name: '监控告警规则',
+      authType: 'none',
+      enabled: true,
+      config: configJson,
       remark: 'P3-3 运维监控告警阈值配置',
     });
   }
@@ -69,7 +149,9 @@ async function saveRules(rules) {
 }
 
 function getPath(obj, path) {
-  return String(path).split('.').reduce((acc, k) => (acc == null ? acc : acc[k]), obj);
+  return String(path)
+    .split('.')
+    .reduce((acc, k) => (acc == null ? acc : acc[k]), obj);
 }
 
 // 当前是否触发（compare 支持 >= 与 >）
@@ -86,10 +168,17 @@ async function sampleDb() {
     if (!pool) return null;
     const total = Number.isFinite(pool.totalCount) ? pool.totalCount : 0;
     const idle = Number.isFinite(pool.idleCount) ? pool.idleCount : 0;
-    const available = Number.isFinite(pool.availableCount) ? pool.availableCount : Math.max(total - idle, 0);
-    const maxTotal = pool.options && Number.isFinite(pool.options.max) ? pool.options.max : (config.db.pool && config.db.pool.max) || 30;
+    const available = Number.isFinite(pool.availableCount)
+      ? pool.availableCount
+      : Math.max(total - idle, 0);
+    const maxTotal =
+      pool.options && Number.isFinite(pool.options.max)
+        ? pool.options.max
+        : (config.db.pool && config.db.pool.max) || 30;
     lastDbPool = { used: Math.max(total - idle, 0), idle, available, maxTotal };
-  } catch (e) { lastDbPool = lastDbPool; }
+  } catch (e) {
+    lastDbPool = lastDbPool;
+  }
   return lastDbPool;
 }
 
@@ -98,23 +187,39 @@ async function pingDb() {
     const t0 = Date.now();
     await sequelize.query('SELECT 1');
     return Date.now() - t0;
-  } catch (e) { return null; }
+  } catch (e) {
+    return null;
+  }
 }
 
 async function activeAlertCount() {
-  try { return await AlertRecord.count({ where: { status: 'active' } }); }
-  catch (e) { return null; }
+  try {
+    return await AlertRecord.count({ where: { status: 'active' } });
+  } catch (e) {
+    return null;
+  }
 }
 
 // 完整监控快照（含 DB 池 / 延迟 / 缓存 / 在途预警）
 async function buildSnapshot() {
-  const [dbPool, dbPingMs, activeAlerts] = await Promise.all([sampleDb(), pingDb(), activeAlertCount()]);
+  const [dbPool, dbPingMs, activeAlerts] = await Promise.all([
+    sampleDb(),
+    pingDb(),
+    activeAlertCount(),
+  ]);
   const raw = metricsService.snapshot({ dbPool, dbPingMs, activeAlerts });
   try {
     const s = cacheService.getStats();
     const total = (s.hits || 0) + (s.misses || 0);
-    raw.cache = { hitRate: total > 0 ? Math.round((s.hits / total) * 10000) / 100 : 0, mode: s.mode, hits: s.hits, misses: s.misses };
-  } catch (e) { raw.cache = null; }
+    raw.cache = {
+      hitRate: total > 0 ? Math.round((s.hits / total) * 10000) / 100 : 0,
+      mode: s.mode,
+      hits: s.hits,
+      misses: s.misses,
+    };
+  } catch (e) {
+    raw.cache = null;
+  }
   return raw;
 }
 
@@ -128,7 +233,11 @@ async function evaluate(rules, snapshot) {
     let current = getPath(snapshot, rule.field);
     if (isNodeRule) current = rule.value;
     const firingNow = rule.enabled && !isNodeRule && current != null && fired(rule, current);
-    return { ...rule, current: current == null ? null : Math.round(current * 100) / 100, firing: firingNow };
+    return {
+      ...rule,
+      current: current == null ? null : Math.round(current * 100) / 100,
+      firing: firingNow,
+    };
   });
   const firing = all.filter((r) => r.firing);
   return { firing, all };
@@ -140,19 +249,33 @@ async function applyAlertDelta(rules, snapshot) {
   const now = new Date();
   for (const r of firing) {
     await upsertAlert({
-      type: 'blocked', level: r.level, title: r.title,
-      message: r.message.replace(/\{\{current\}\}/g, String(r.current)).replace(/\{\{value\}\}/g, String(r.value)).replace(/\{\{unit\}\}/g, String(r.unit || '')),
-      dueAt: now, dedupKey: `mon:${r.key}`, orderId: null,
+      type: 'blocked',
+      level: r.level,
+      title: r.title,
+      message: r.message
+        .replace(/\{\{current\}\}/g, String(r.current))
+        .replace(/\{\{value\}\}/g, String(r.value))
+        .replace(/\{\{unit\}\}/g, String(r.unit || '')),
+      dueAt: now,
+      dedupKey: `mon:${r.key}`,
+      orderId: null,
     });
   }
   // 回落结案：此前 firing 的规则若当前不再命中，则 resolve 对应 active 预警
-  const previouslyKeys = new Set(all.filter((r) => !r.firing && r.enabled).map((r) => `mon:${r.key}`));
+  const previouslyKeys = new Set(
+    all.filter((r) => !r.firing && r.enabled).map((r) => `mon:${r.key}`)
+  );
   if (previouslyKeys.size) {
     try {
-      await AlertRecord.update({ status: 'resolved', resolvedAt: now }, {
-        where: { dedupKey: { [Op.in]: [...previouslyKeys] }, status: 'active' },
-      });
-    } catch (e) { logger.warn('[MONITOR] 结案失败', { message: e.message }); }
+      await AlertRecord.update(
+        { status: 'resolved', resolvedAt: now },
+        {
+          where: { dedupKey: { [Op.in]: [...previouslyKeys] }, status: 'active' },
+        }
+      );
+    } catch (e) {
+      logger.warn('[MONITOR] 结案失败', { message: e.message });
+    }
   }
   return { firing, all };
 }
@@ -167,7 +290,8 @@ function bizFlowType(orderType) {
 async function escalateStuckNodes(rules) {
   const nodeRule = rules.find((r) => r.key === 'node_timeout');
   const enabled = nodeRule ? nodeRule.enabled : true;
-  const timeoutHours = nodeRule && Number.isFinite(nodeRule.value) && nodeRule.value > 0 ? nodeRule.value : 48;
+  const timeoutHours =
+    nodeRule && Number.isFinite(nodeRule.value) && nodeRule.value > 0 ? nodeRule.value : 48;
   const now = new Date();
   try {
     const orders = await Order.findAll({
@@ -179,7 +303,14 @@ async function escalateStuckNodes(rules) {
     const ids = orders.map((o) => o.id);
     const [instances, templates, alerts] = await Promise.all([
       OrderNode.findAll({ where: { orderId: { [Op.in]: ids } } }),
-      FlowNode.findAll({ where: { enabled: true }, order: [['bizType', 'ASC'], ['sort', 'ASC'], ['id', 'ASC']] }),
+      FlowNode.findAll({
+        where: { enabled: true },
+        order: [
+          ['bizType', 'ASC'],
+          ['sort', 'ASC'],
+          ['id', 'ASC'],
+        ],
+      }),
       AlertRecord.findAll({ where: { dedupKey: { [Op.like]: 'node:%' } } }),
     ]);
     const instByOrder = new Map();
@@ -196,7 +327,9 @@ async function escalateStuckNodes(rules) {
       const template = templates.filter((t) => t.bizType === flowType);
       if (!template.length) continue;
       const inst = instByOrder.get(order.id) || [];
-      const doneCodes = new Set(inst.filter((n) => n.status === 'done' || n.status === 'blocked').map((n) => n.nodeCode));
+      const doneCodes = new Set(
+        inst.filter((n) => n.status === 'done' || n.status === 'blocked').map((n) => n.nodeCode)
+      );
       // 首个未完成节点
       const current = template.find((n) => !doneCodes.has(n.nodeCode));
       if (!current) continue; // 全部完成
@@ -206,23 +339,33 @@ async function escalateStuckNodes(rules) {
 
       // 停滞时长：自上一个完成节点 / 订单创建以来
       const doneTimes = inst.filter((n) => n.doneAt).map((n) => new Date(n.doneAt).getTime());
-      const lastProgress = doneTimes.length ? Math.max(...doneTimes) : (order.createdAt ? new Date(order.createdAt).getTime() : now.getTime());
+      const lastProgress = doneTimes.length
+        ? Math.max(...doneTimes)
+        : order.createdAt
+          ? new Date(order.createdAt).getTime()
+          : now.getTime();
       const stuckHours = (now.getTime() - lastProgress) / 3600000;
 
       if (stuckHours >= timeoutHours) {
         const day = Math.floor(stuckHours) + '小时';
         await upsertAlert({
-          type: 'blocked', level: nodeRule ? nodeRule.level : 'warning',
+          type: 'blocked',
+          level: nodeRule ? nodeRule.level : 'warning',
           title: `流程节点停滞：${current.nodeName}`,
           message: `订单 ${order.orderNo} 的「${current.nodeName}」节点已停滞约 ${day}（超过 ${timeoutHours}h），已自动升级提醒操作员跟进。`,
-          orderId: order.id, dueAt: now, dedupKey: key,
+          orderId: order.id,
+          dueAt: now,
+          dedupKey: key,
         });
         if (nodeInst && nodeInst.status === 'pending') await nodeInst.update({ status: 'blocked' });
         escalated += 1;
       } else if (existingAlert && existingAlert.status === 'active') {
         // 若节点已恢复（如已完成后仍残留 active），结案
         const nowDone = inst.some((n) => n.nodeCode === current.nodeCode && n.status === 'done');
-        if (nowDone) { await existingAlert.update({ status: 'resolved', resolvedAt: now }); resolved += 1; }
+        if (nowDone) {
+          await existingAlert.update({ status: 'resolved', resolvedAt: now });
+          resolved += 1;
+        }
       }
     }
     return { escalated, resolved };
@@ -246,7 +389,9 @@ function startMonitoring() {
         if (new Date().getMinutes() % 10 === 0) {
           await escalateStuckNodes(rules);
         }
-      } catch (e) { logger.error('[MONITOR] 指标评估失败', { message: e.message }); }
+      } catch (e) {
+        logger.error('[MONITOR] 指标评估失败', { message: e.message });
+      }
     })();
   });
   logger.info('[MONITOR] 周期监控任务已启动（60s 评估告警，节点升级每 10min）');
@@ -254,11 +399,25 @@ function startMonitoring() {
 }
 
 function stopMonitoring() {
-  if (monitorTimer) { try { monitorTimer.stop(); } catch { /* 已停止 */ } monitorTimer = null; }
+  if (monitorTimer) {
+    try {
+      monitorTimer.stop();
+    } catch {
+      /* 已停止 */
+    }
+    monitorTimer = null;
+  }
   logger.info('[MONITOR] 周期监控任务已停止');
 }
 
 module.exports = {
-  loadRules, saveRules, buildSnapshot, evaluate, applyAlertDelta, escalateStuckNodes,
-  startMonitoring, stopMonitoring, DEFAULT_RULES,
+  loadRules,
+  saveRules,
+  buildSnapshot,
+  evaluate,
+  applyAlertDelta,
+  escalateStuckNodes,
+  startMonitoring,
+  stopMonitoring,
+  DEFAULT_RULES,
 };

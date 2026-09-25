@@ -13,8 +13,31 @@ const MODEL_MAP = { order: Order, finance: FinanceRecord, customer: Customer };
 
 // 各数据源字段白名单（分组/聚合/过滤均限这些字段）
 const FIELD_WHITELIST = {
-  order: ['id', 'orderNo', 'status', 'type', 'customerId', 'salesId', 'totalAmount', 'currency', 'createdAt', 'eta'],
-  finance: ['id', 'direction', 'status', 'category', 'amount', 'localAmount', 'currency', 'orderId', 'customerId', 'createdAt', 'dueDate'],
+  order: [
+    'id',
+    'orderNo',
+    'status',
+    'type',
+    'customerId',
+    'salesId',
+    'totalAmount',
+    'currency',
+    'createdAt',
+    'eta',
+  ],
+  finance: [
+    'id',
+    'direction',
+    'status',
+    'category',
+    'amount',
+    'localAmount',
+    'currency',
+    'orderId',
+    'customerId',
+    'createdAt',
+    'dueDate',
+  ],
   customer: ['id', 'name', 'level', 'ownerId', 'createdAt'],
 };
 
@@ -42,16 +65,35 @@ function buildWhere(bizType, filters) {
     if (!field || !op) throw new Error('过滤条件缺少 field/op');
     assertField(bizType, field, '过滤');
     switch (op) {
-      case 'eq': out[field] = value; break;
-      case 'ne': out[field] = { [Op.ne]: value }; break;
-      case 'gt': out[field] = { [Op.gt]: value }; break;
-      case 'gte': out[field] = { [Op.gte]: value }; break;
-      case 'lt': out[field] = { [Op.lt]: value }; break;
-      case 'lte': out[field] = { [Op.lte]: value }; break;
-      case 'contains': out[field] = { [Op.like]: `%${value}%` }; break;
-      case 'in': out[field] = { [Op.in]: Array.isArray(value) ? value : String(value).split(',') }; break;
-      case 'isNull': out[field] = { [Op.is]: null }; break;
-      default: throw new Error(`不支持的过滤运算符: ${op}`);
+      case 'eq':
+        out[field] = value;
+        break;
+      case 'ne':
+        out[field] = { [Op.ne]: value };
+        break;
+      case 'gt':
+        out[field] = { [Op.gt]: value };
+        break;
+      case 'gte':
+        out[field] = { [Op.gte]: value };
+        break;
+      case 'lt':
+        out[field] = { [Op.lt]: value };
+        break;
+      case 'lte':
+        out[field] = { [Op.lte]: value };
+        break;
+      case 'contains':
+        out[field] = { [Op.like]: `%${value}%` };
+        break;
+      case 'in':
+        out[field] = { [Op.in]: Array.isArray(value) ? value : String(value).split(',') };
+        break;
+      case 'isNull':
+        out[field] = { [Op.is]: null };
+        break;
+      default:
+        throw new Error(`不支持的过滤运算符: ${op}`);
     }
   }
   return out;
@@ -66,7 +108,11 @@ function buildWhere(bizType, filters) {
 async function runReport(def, scopeWhere = {}) {
   const bizType = def.bizType;
   const Model = getModel(bizType);
-  const measures = Array.isArray(def.measures) ? def.measures : (def.measures ? JSON.parse(def.measures) : []);
+  const measures = Array.isArray(def.measures)
+    ? def.measures
+    : def.measures
+      ? JSON.parse(def.measures)
+      : [];
 
   if (!measures.length) throw new Error('报表至少需要一个聚合指标');
 
@@ -79,7 +125,10 @@ async function runReport(def, scopeWhere = {}) {
 
   // 2. 构建 attributes
   const attributes = measures.map((m) => [
-    Model.sequelize.fn(m.agg === 'count' ? 'COUNT' : m.agg.toUpperCase(), Model.sequelize.col(m.field)),
+    Model.sequelize.fn(
+      m.agg === 'count' ? 'COUNT' : m.agg.toUpperCase(),
+      Model.sequelize.col(m.field)
+    ),
     m.alias || `${m.agg}_${m.field}`,
   ]);
 

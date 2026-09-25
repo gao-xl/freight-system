@@ -1,4 +1,4 @@
-"use strict";
+'use strict';
 
 /**
  * 验证码 OCR 识别器
@@ -9,10 +9,10 @@ let workerPromise = null;
 
 async function _getWorker() {
   if (!workerPromise) {
-    const { createWorker } = require("tesseract.js");
-    workerPromise = createWorker("eng", 1, {
+    const { createWorker } = require('tesseract.js');
+    workerPromise = createWorker('eng', 1, {
       logger: (m) => {
-        if (m.status === "recognizing text" && m.progress === 1) {
+        if (m.status === 'recognizing text' && m.progress === 1) {
           // 静默
         }
       },
@@ -40,7 +40,7 @@ async function recognizeCaptcha(imageBuffer, options = {}) {
 
   const { data } = await worker.recognize(target);
   // 只保留字母和数字
-  const cleaned = (data.text || "").replace(/[^a-zA-Z0-9]/g, "");
+  const cleaned = (data.text || '').replace(/[^a-zA-Z0-9]/g, '');
   return cleaned;
 }
 
@@ -50,10 +50,10 @@ async function recognizeCaptcha(imageBuffer, options = {}) {
  */
 async function _preprocess(imageBuffer) {
   try {
-    const sharp = require("sharp");
+    const sharp = require('sharp');
     // 放大 3 倍，灰度化，阈值二值化
     const processed = await sharp(imageBuffer)
-      .resize({ width: 300, height: 90, fit: "fill" })
+      .resize({ width: 300, height: 90, fit: 'fill' })
       .grayscale()
       .normalize()
       .threshold(140)

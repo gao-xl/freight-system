@@ -16,7 +16,10 @@ module.exports = {
       );
       const indexes = await queryInterface.showIndex('Permissions');
       if (!indexes.some((i) => i.name === 'permissions_code')) {
-        await queryInterface.addIndex('Permissions', ['code'], { name: 'permissions_code', unique: true });
+        await queryInterface.addIndex('Permissions', ['code'], {
+          name: 'permissions_code',
+          unique: true,
+        });
       }
     }
   },

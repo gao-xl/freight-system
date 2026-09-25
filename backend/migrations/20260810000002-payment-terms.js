@@ -7,7 +7,7 @@ module.exports = {
     const table = 'Customers';
     const cols = await queryInterface.sequelize.query(
       `SELECT column_name FROM information_schema.columns WHERE table_name = $1`,
-      { bind: [table], type: Sequelize.QueryTypes.SELECT },
+      { bind: [table], type: Sequelize.QueryTypes.SELECT }
     );
     const existing = new Set(cols.map((r) => r.column_name));
 

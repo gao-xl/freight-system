@@ -11,7 +11,7 @@ module.exports = {
     const tableExists = async (name) => {
       const r = await queryInterface.sequelize.query(
         `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename='${name}'`,
-        { type: Sequelize.QueryTypes.SELECT },
+        { type: Sequelize.QueryTypes.SELECT }
       );
       return r.length > 0;
     };
@@ -23,7 +23,10 @@ module.exports = {
         name: { type: Sequelize.STRING(100), allowNull: false },
         type: { type: Sequelize.ENUM('import', 'export', 'transit'), defaultValue: 'export' },
         mode: { type: Sequelize.ENUM('sea', 'air', 'land', 'rail'), defaultValue: 'sea' },
-        serviceType: { type: Sequelize.ENUM('fcl', 'lcl', 'charter', 'express'), defaultValue: 'fcl' },
+        serviceType: {
+          type: Sequelize.ENUM('fcl', 'lcl', 'charter', 'express'),
+          defaultValue: 'fcl',
+        },
         originPort: { type: Sequelize.STRING(50) },
         destPort: { type: Sequelize.STRING(50) },
         currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
@@ -70,7 +73,9 @@ module.exports = {
         createdAt: { type: Sequelize.DATE, allowNull: false },
         updatedAt: { type: Sequelize.DATE, allowNull: false },
       });
-      await queryInterface.addIndex('PortalSubscriptions', ['customerId', 'category', 'channel'], { unique: true });
+      await queryInterface.addIndex('PortalSubscriptions', ['customerId', 'category', 'channel'], {
+        unique: true,
+      });
     }
 
     // ── 预算表头 ──
@@ -79,11 +84,23 @@ module.exports = {
         id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
         name: { type: Sequelize.STRING(120), allowNull: false },
         year: { type: Sequelize.INTEGER, allowNull: false },
-        periodType: { type: Sequelize.ENUM('year', 'quarter', 'month'), allowNull: false, defaultValue: 'year' },
+        periodType: {
+          type: Sequelize.ENUM('year', 'quarter', 'month'),
+          allowNull: false,
+          defaultValue: 'year',
+        },
         period: { type: Sequelize.STRING(16), allowNull: false },
         departmentId: { type: Sequelize.INTEGER },
-        direction: { type: Sequelize.ENUM('revenue', 'cost'), allowNull: false, defaultValue: 'revenue' },
-        status: { type: Sequelize.ENUM('draft', 'approved', 'closed'), allowNull: false, defaultValue: 'draft' },
+        direction: {
+          type: Sequelize.ENUM('revenue', 'cost'),
+          allowNull: false,
+          defaultValue: 'revenue',
+        },
+        status: {
+          type: Sequelize.ENUM('draft', 'approved', 'closed'),
+          allowNull: false,
+          defaultValue: 'draft',
+        },
         version: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 1 },
         description: { type: Sequelize.TEXT },
         groupId: { type: Sequelize.INTEGER },
@@ -102,7 +119,11 @@ module.exports = {
       await queryInterface.createTable('BudgetLines', {
         id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
         budgetId: { type: Sequelize.INTEGER, allowNull: false },
-        direction: { type: Sequelize.ENUM('revenue', 'cost'), allowNull: false, defaultValue: 'revenue' },
+        direction: {
+          type: Sequelize.ENUM('revenue', 'cost'),
+          allowNull: false,
+          defaultValue: 'revenue',
+        },
         category: { type: Sequelize.STRING(30), allowNull: false },
         amount: { type: Sequelize.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
         currency: { type: Sequelize.STRING(10), allowNull: false, defaultValue: 'CNY' },
@@ -110,7 +131,9 @@ module.exports = {
         createdAt: { type: Sequelize.DATE, allowNull: false },
         updatedAt: { type: Sequelize.DATE, allowNull: false },
       });
-      await queryInterface.addIndex('BudgetLines', ['budgetId', 'direction', 'category'], { unique: true });
+      await queryInterface.addIndex('BudgetLines', ['budgetId', 'direction', 'category'], {
+        unique: true,
+      });
     }
 
     // ── 预算调整审批 ──
@@ -118,11 +141,19 @@ module.exports = {
       await queryInterface.createTable('BudgetAdjustments', {
         id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
         budgetId: { type: Sequelize.INTEGER, allowNull: false },
-        direction: { type: Sequelize.ENUM('revenue', 'cost'), allowNull: false, defaultValue: 'revenue' },
+        direction: {
+          type: Sequelize.ENUM('revenue', 'cost'),
+          allowNull: false,
+          defaultValue: 'revenue',
+        },
         category: { type: Sequelize.STRING(30), allowNull: false },
         amount: { type: Sequelize.DECIMAL(15, 2), allowNull: false },
         reason: { type: Sequelize.STRING(255), allowNull: false },
-        status: { type: Sequelize.ENUM('pending', 'approved', 'rejected'), allowNull: false, defaultValue: 'pending' },
+        status: {
+          type: Sequelize.ENUM('pending', 'approved', 'rejected'),
+          allowNull: false,
+          defaultValue: 'pending',
+        },
         requestedBy: { type: Sequelize.INTEGER },
         requestedAt: { type: Sequelize.DATE },
         approvedBy: { type: Sequelize.INTEGER },

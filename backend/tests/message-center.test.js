@@ -35,8 +35,13 @@ async function waitFor(fn, timeout = 3000) {
 function mockRes() {
   const out = { status: 200, body: null };
   return {
-    status(s) { out.status = s; return this; },
-    json(b) { out.body = b; },
+    status(s) {
+      out.status = s;
+      return this;
+    },
+    json(b) {
+      out.body = b;
+    },
     _out: out,
   };
 }
@@ -47,8 +52,18 @@ let disabledUser;
 describe('实时推送 + 统一消息中心（F5/F6）', () => {
   before(async () => {
     await sequelize.sync({ force: true });
-    activeUser = await User.create({ username: 'msg_active', name: '活跃用户', password: 'x', status: 'active' });
-    disabledUser = await User.create({ username: 'msg_disabled', name: '停用用户', password: 'x', status: 'disabled' });
+    activeUser = await User.create({
+      username: 'msg_active',
+      name: '活跃用户',
+      password: 'x',
+      status: 'active',
+    });
+    disabledUser = await User.create({
+      username: 'msg_disabled',
+      name: '停用用户',
+      password: 'x',
+      status: 'disabled',
+    });
     realtime.subscribe();
   });
 
@@ -58,7 +73,12 @@ describe('实时推送 + 统一消息中心（F5/F6）', () => {
 
   test('alert.created 事件 → 为活跃用户生成预警消息，停用用户不生成', async () => {
     events.emit('alert.created', {
-      alertId: 101, type: 'vessel_change', level: 'danger', title: '船期变更', message: '预计到港提前', dedupKey: 'x:1',
+      alertId: 101,
+      type: 'vessel_change',
+      level: 'danger',
+      title: '船期变更',
+      message: '预计到港提前',
+      dedupKey: 'x:1',
     });
     const rows = await waitFor(async () => {
       const r = await MessageRecord.findAll({ where: { type: 'alert' } });
@@ -107,7 +127,10 @@ describe('实时推送 + 统一消息中心（F5/F6）', () => {
 
   test('列表：分页 + 倒序 + 只返回本人', async () => {
     const res = mockRes();
-    await messageController.list({ user: { id: activeUser.id }, query: { page: 1, pageSize: 10 } }, res);
+    await messageController.list(
+      { user: { id: activeUser.id }, query: { page: 1, pageSize: 10 } },
+      res
+    );
     const { list, total } = res._out.body.data;
     assert.equal(res._out.body.code, 0);
     assert.ok(Array.isArray(list));
@@ -137,7 +160,10 @@ describe('实时推送 + 统一消息中心（F5/F6）', () => {
 
   test('他人消息不可读（数据隔离）', async () => {
     const otherRes = mockRes();
-    await messageController.read({ user: { id: disabledUser.id }, params: { id: 999999 } }, otherRes);
+    await messageController.read(
+      { user: { id: disabledUser.id }, params: { id: 999999 } },
+      otherRes
+    );
     assert.equal(otherRes._out.status, 404);
   });
 

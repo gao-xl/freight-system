@@ -23,7 +23,9 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
   LOGIN_LOCK_MAX_FAILS: '3',
 };
 
@@ -41,7 +43,9 @@ async function waitForHealth(timeoutMs = 20000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -54,7 +58,11 @@ async function tryLogin(username, password) {
     body: JSON.stringify({ username, password }),
   });
   let j = null;
-  try { j = await r.json(); } catch { /* 非 JSON */ }
+  try {
+    j = await r.json();
+  } catch {
+    /* 非 JSON */
+  }
   return { status: r.status, j };
 }
 
@@ -63,21 +71,33 @@ describe('S3 登录锁定', () => {
     // 1. 种子数据（force sync 重建含 loginFails/lockedUntil 列的表）
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'inherit' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
 
     // 2. 启动后端
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
   });
 
   after(async () => {
-    if (serverProc) { try { serverProc.kill('SIGTERM'); } catch { /* ignore */ } }
+    if (serverProc) {
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+    }
     try {
       const { sequelize } = require('../src/models');
       await sequelize.close();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   });
 
   test('连续失败 N=3 次后账号锁定，锁定期间正确密码也被拒(423)', async () => {

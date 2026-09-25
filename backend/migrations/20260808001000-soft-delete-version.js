@@ -5,8 +5,16 @@
 module.exports = {
   async up(queryInterface, Sequelize) {
     const tables = [
-      'Orders', 'Bookings', 'CustomsDeclarations', 'FinanceRecords',
-      'Customers', 'Suppliers', 'Quotations', 'Documents', 'Invoices', 'PaymentTransactions',
+      'Orders',
+      'Bookings',
+      'CustomsDeclarations',
+      'FinanceRecords',
+      'Customers',
+      'Suppliers',
+      'Quotations',
+      'Documents',
+      'Invoices',
+      'PaymentTransactions',
     ];
     for (const t of tables) {
       try {
@@ -15,7 +23,11 @@ module.exports = {
           await queryInterface.addColumn(t, 'deletedAt', { type: Sequelize.DATE, allowNull: true });
         }
         if (!table.version) {
-          await queryInterface.addColumn(t, 'version', { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 });
+          await queryInterface.addColumn(t, 'version', {
+            type: Sequelize.INTEGER,
+            allowNull: false,
+            defaultValue: 0,
+          });
         }
       } catch (e) {
         // 表不存在则跳过（幂等）

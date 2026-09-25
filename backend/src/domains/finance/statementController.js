@@ -1,4 +1,16 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../../services/dataAccess');
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode } = require('../../utils/response');
 const { Op } = require('sequelize');
@@ -63,9 +75,22 @@ const closePeriod = asyncHandler(async (req, res) => {
   const period = await getOrCreatePeriod(code);
   if (period.status === 'locked') return fail(res, `账期 ${code} 已锁帐，请先解锁`, 1, 400);
   const summary = await computePeriodSummary(code);
-  await period.update({ ...summary, status: 'closed', closedBy: req.user?.id || null, closedAt: new Date(), closeNote: note });
+  await period.update({
+    ...summary,
+    status: 'closed',
+    closedBy: req.user?.id || null,
+    closedAt: new Date(),
+    closeNote: note,
+  });
   // A1 审计：结账为财务合规关键操作，须留痕（失败不抛错，不阻断主流程）
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'close_period', targetId: code, summary: `账期 ${code} 已结账（扎帐）` });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'close_period',
+    targetId: code,
+    summary: `账期 ${code} 已结账（扎帐）`,
+  });
   ok(res, period, '结账（扎帐）完成');
 });
 
@@ -75,8 +100,20 @@ const lockPeriod = asyncHandler(async (req, res) => {
   const note = (req.body || {}).note || null;
   const period = await getOrCreatePeriod(code);
   if (period.status === 'locked') return fail(res, `账期 ${code} 已锁帐`, 1, 400);
-  await period.update({ status: 'locked', lockedBy: req.user?.id || null, lockedAt: new Date(), lockNote: note });
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'lock_period', targetId: code, summary: `账期 ${code} 已锁帐` });
+  await period.update({
+    status: 'locked',
+    lockedBy: req.user?.id || null,
+    lockedAt: new Date(),
+    lockNote: note,
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'lock_period',
+    targetId: code,
+    summary: `账期 ${code} 已锁帐`,
+  });
   ok(res, period, '已锁帐');
 });
 
@@ -87,8 +124,20 @@ const unlockPeriod = asyncHandler(async (req, res) => {
   if (!reason) return fail(res, '解锁必须填写原因', 1, 400);
   const period = await getOrCreatePeriod(code);
   if (period.status !== 'locked') return fail(res, '仅已锁帐账期可解锁', 1, 400);
-  await period.update({ status: 'open', unlockedBy: req.user?.id || null, unlockedAt: new Date(), unlockReason: reason });
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'unlock_period', targetId: code, summary: `账期 ${code} 已解锁（${reason}）` });
+  await period.update({
+    status: 'open',
+    unlockedBy: req.user?.id || null,
+    unlockedAt: new Date(),
+    unlockReason: reason,
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'unlock_period',
+    targetId: code,
+    summary: `账期 ${code} 已解锁（${reason}）`,
+  });
   ok(res, period, '已解锁，账期回到未结账状态');
 });
 
@@ -104,5 +153,10 @@ const periodStatement = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  periods, ensurePeriods, closePeriod, lockPeriod, unlockPeriod, periodStatement
+  periods,
+  ensurePeriods,
+  closePeriod,
+  lockPeriod,
+  unlockPeriod,
+  periodStatement,
 };

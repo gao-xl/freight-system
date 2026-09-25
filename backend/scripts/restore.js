@@ -48,7 +48,9 @@ const HELP = `一键恢复 - 从备份 .tar.gz 还原数据库、上传文件与
 恢复完成后需重启后端服务使新数据生效。`;
 
 function backupDir(args) {
-  return path.resolve(args.opts.dir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'));
+  return path.resolve(
+    args.opts.dir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups')
+  );
 }
 
 function listBackups(dir) {
@@ -75,7 +77,8 @@ function ask(question) {
 
 function emptyDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const item of fs.readdirSync(dir)) fs.rmSync(path.join(dir, item), { recursive: true, force: true });
+  for (const item of fs.readdirSync(dir))
+    fs.rmSync(path.join(dir, item), { recursive: true, force: true });
 }
 
 function copyTree(src, dest) {
@@ -112,10 +115,14 @@ function pgRestoreAvailable() {
 // 构造 pg_restore 参数：--clean --if-exists 先清掉现有对象再重建，完成全量还原
 function buildPgRestoreArgs(cfg, dumpFile) {
   const args = [
-    '--host', cfg.host,
-    '--port', String(cfg.port),
-    '--username', cfg.user,
-    '--dbname', cfg.name,
+    '--host',
+    cfg.host,
+    '--port',
+    String(cfg.port),
+    '--username',
+    cfg.user,
+    '--dbname',
+    cfg.name,
     '--no-owner',
     '--no-privileges',
     '--no-password',
@@ -137,11 +144,17 @@ function runPgRestore(dumpFile) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let errOut = '';
-    child.stderr.on('data', (d) => { errOut += d.toString(); });
+    child.stderr.on('data', (d) => {
+      errOut += d.toString();
+    });
     child.on('error', (e) => reject(new Error(`无法启动 pg_restore：${e.message}`)));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`pg_restore 失败(exit=${code})：${String(errOut).trim().slice(0, 500) || '未知错误'}`));
+        reject(
+          new Error(
+            `pg_restore 失败(exit=${code})：${String(errOut).trim().slice(0, 500) || '未知错误'}`
+          )
+        );
         return;
       }
       resolve({ dbName: cfg.name, host: cfg.host });
@@ -170,7 +183,9 @@ async function main() {
     const nameWidth = Math.max(...items.map((i) => i.file.length));
     console.log(`[备份目录] ${dir}`);
     for (const it of items) {
-      console.log(`  ${it.file.padEnd(nameWidth)}  ${humanSize(it.size).padStart(9)}  ${it.mtime.toLocaleString('zh-CN')}`);
+      console.log(
+        `  ${it.file.padEnd(nameWidth)}  ${humanSize(it.size).padStart(9)}  ${it.mtime.toLocaleString('zh-CN')}`
+      );
     }
     console.log('');
     console.log('恢复: node scripts/restore.js <文件名>');
@@ -214,9 +229,13 @@ async function main() {
     console.log(`  来源主机  ${manifest.hostname}`);
     console.log(`  备份时间  ${new Date(manifest.createdAt).toLocaleString('zh-CN')}`);
     console.log(`  数据方言  ${manifest.dbDialect}`);
-    console.log(`  条目      ${entries.filter((e) => e.type === 'file').length} 个文件 / ${humanSize(manifest.totalBytes || 0)}`);
+    console.log(
+      `  条目      ${entries.filter((e) => e.type === 'file').length} 个文件 / ${humanSize(manifest.totalBytes || 0)}`
+    );
     const hasDbDump = fs.existsSync(path.join(stage, 'pg', 'dump.pg_dump'));
-    console.log(`  业务库    ${hasDbDump ? `含 pg_dump（${humanSize((manifest.dbBackup && manifest.dbBackup.size) || fs.statSync(path.join(stage, 'pg', 'dump.pg_dump')).size)}）` : '无数据库转储，仅还原文件/配置'}`);
+    console.log(
+      `  业务库    ${hasDbDump ? `含 pg_dump（${humanSize((manifest.dbBackup && manifest.dbBackup.size) || fs.statSync(path.join(stage, 'pg', 'dump.pg_dump')).size)}）` : '无数据库转储，仅还原文件/配置'}`
+    );
     console.log(`  本地 data ${countTree(stageData)} 个文件`);
     console.log(`  上传文件  ${countTree(stageUploads)} 个文件`);
     console.log(`  配置      ${fs.existsSync(stageEnv) ? '含 .env' : '不含 .env'}`);
@@ -233,13 +252,17 @@ async function main() {
     const doDbRestore = hasDbDump && !args.flags.has('no-pg');
     const dbCfg = dbConfigFromEnv();
     if (doDbRestore && !pgRestoreAvailable()) {
-      throw new Error('归档含数据库转储，但未找到 pg_restore（PostgreSQL 客户端）。Docker 镜像已内置；本机请安装 postgresql-client，或用 --no-pg 只还原文件/配置');
+      throw new Error(
+        '归档含数据库转储，但未找到 pg_restore（PostgreSQL 客户端）。Docker 镜像已内置；本机请安装 postgresql-client，或用 --no-pg 只还原文件/配置'
+      );
     }
     console.log('');
     console.log(`将覆盖 ${targetData}（当前 ${countTree(targetData)} 个文件）`);
     console.log(`将覆盖 ${targetUploads}（当前 ${countTree(targetUploads)} 个文件）`);
     if (doDbRestore) {
-      console.log(`将用 pg_restore 覆盖业务库 ${dbCfg.name}@${dbCfg.host}:${dbCfg.port}（--clean 清空重建，务必确认目标正确）`);
+      console.log(
+        `将用 pg_restore 覆盖业务库 ${dbCfg.name}@${dbCfg.host}:${dbCfg.port}（--clean 清空重建，务必确认目标正确）`
+      );
     }
 
     if (!args.flags.has('yes')) {
@@ -259,7 +282,12 @@ async function main() {
     console.log('[快照] 备份当前状态，便于恢复失败时退回 ...');
     let snapshot;
     try {
-      snapshot = await createBackup({ outDir: dir, keep: 5, prefix: SNAPSHOT_PREFIX, noPg: !doDbRestore });
+      snapshot = await createBackup({
+        outDir: dir,
+        keep: 5,
+        prefix: SNAPSHOT_PREFIX,
+        noPg: !doDbRestore,
+      });
     } catch (e) {
       console.log(`  [提示] 快照含业务库失败（${e.message}），改用仅文件快照（数据库回退不保证）`);
       snapshot = await createBackup({ outDir: dir, keep: 5, prefix: SNAPSHOT_PREFIX, noPg: true });
@@ -297,8 +325,12 @@ async function main() {
     console.log('[恢复完成]');
     console.log(`  本地 data ${countTree(targetData)} 个文件 -> ${targetData}`);
     console.log(`  上传文件  ${countTree(targetUploads)} 个文件 -> ${targetUploads}`);
-    console.log(`  配置      ${envRestored === 'skip' ? '未覆盖当前 .env（如需覆盖加 --with-env）' : `已写入 ${envRestored}`}`);
-    console.log(`  业务库    ${dbRestored === 'skip' ? (hasDbDump ? '已按 --no-pg 跳过数据库还原' : '归档不含数据库转储，未操作') : `已还原 ${dbRestored}`}`);
+    console.log(
+      `  配置      ${envRestored === 'skip' ? '未覆盖当前 .env（如需覆盖加 --with-env）' : `已写入 ${envRestored}`}`
+    );
+    console.log(
+      `  业务库    ${dbRestored === 'skip' ? (hasDbDump ? '已按 --no-pg 跳过数据库还原' : '归档不含数据库转储，未操作') : `已还原 ${dbRestored}`}`
+    );
     console.log('');
     console.log('请重启后端服务使数据生效: npm start（或 docker compose restart backend）');
     console.log(`恢复错了要退回: node scripts/restore.js "${snapshot.file}" --with-env`);

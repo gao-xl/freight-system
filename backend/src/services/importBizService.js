@@ -68,7 +68,9 @@ function fmtDate(y, mo, d) {
 // 生成不重复编码（文件内去重）
 function genUniqueCode(seen, prefix) {
   let code;
-  do { code = genCode(prefix); } while (seen.has(code));
+  do {
+    code = genCode(prefix);
+  } while (seen.has(code));
   seen.add(code);
   return code;
 }
@@ -79,8 +81,12 @@ async function ensureCodes(cfg, validRows) {
   const seen = new Set();
   const candidate = validRows.map((v) => ({ v, code: genUniqueCode(seen, cfg.codePrefix) }));
   const occupied = new Set(
-    (await cfg.model.findAll({ where: { code: { [Op.in]: candidate.map((c) => c.code) } }, attributes: ['code'] }))
-      .map((x) => String(x.code))
+    (
+      await cfg.model.findAll({
+        where: { code: { [Op.in]: candidate.map((c) => c.code) } },
+        attributes: ['code'],
+      })
+    ).map((x) => String(x.code))
   );
   for (const c of candidate) {
     while (occupied.has(c.code)) c.code = genUniqueCode(seen, cfg.codePrefix);
@@ -106,7 +112,9 @@ function friendlyDbError(e, cfg) {
 function buildTemplateBuffer(cfg) {
   const aoa = [cfg.headers.map((h) => h.header)];
   for (const ex of cfg.examples) {
-    aoa.push(cfg.headers.map((h) => (ex[h.key] !== undefined && ex[h.key] !== null ? ex[h.key] : '')));
+    aoa.push(
+      cfg.headers.map((h) => (ex[h.key] !== undefined && ex[h.key] !== null ? ex[h.key] : ''))
+    );
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = cfg.headers.map((h) => ({ wch: h.width || Math.max(h.header.length + 4, 16) }));
@@ -134,8 +142,18 @@ const BIZ_CONFIG = {
       { key: 'email', header: '邮箱', width: 28 },
     ],
     examples: [
-      { name: '示例客户A（导入前请删除本行）', contact: '张三', phone: '13800138000', email: 'demo-a@example.com' },
-      { name: '示例客户B（导入前请删除本行）', contact: '李四', phone: '13900139000', email: 'demo-b@example.com' },
+      {
+        name: '示例客户A（导入前请删除本行）',
+        contact: '张三',
+        phone: '13800138000',
+        email: 'demo-a@example.com',
+      },
+      {
+        name: '示例客户B（导入前请删除本行）',
+        contact: '李四',
+        phone: '13900139000',
+        email: 'demo-b@example.com',
+      },
     ],
     validate(row, ctx, existingSet) {
       const name = cleanStr(pick(row, '客户名称'));
@@ -175,8 +193,18 @@ const BIZ_CONFIG = {
       { key: 'email', header: '邮箱', width: 28 },
     ],
     examples: [
-      { name: '示例船公司A（导入前请删除本行）', contact: '王五', phone: '13700137000', email: 'svc-a@example.com' },
-      { name: '示例报关行B（导入前请删除本行）', contact: '赵六', phone: '13600136000', email: 'svc-b@example.com' },
+      {
+        name: '示例船公司A（导入前请删除本行）',
+        contact: '王五',
+        phone: '13700137000',
+        email: 'svc-a@example.com',
+      },
+      {
+        name: '示例报关行B（导入前请删除本行）',
+        contact: '赵六',
+        phone: '13600136000',
+        email: 'svc-b@example.com',
+      },
     ],
     validate(row, ctx, existingSet) {
       const name = cleanStr(pick(row, '供应商名称'));
@@ -215,8 +243,18 @@ const BIZ_CONFIG = {
       { key: 'eta', header: '预计到港（YYYY-MM-DD）', width: 20 },
     ],
     examples: [
-      { orderNo: 'SO20260101001', customerName: '示例客户A（导入前请删除本行）', etd: '2026-01-10', eta: '2026-01-20' },
-      { orderNo: 'SO20260101002', customerName: '示例客户B（导入前请删除本行）', etd: '2026-02-05', eta: '2026-02-15' },
+      {
+        orderNo: 'SO20260101001',
+        customerName: '示例客户A（导入前请删除本行）',
+        etd: '2026-01-10',
+        eta: '2026-01-20',
+      },
+      {
+        orderNo: 'SO20260101002',
+        customerName: '示例客户B（导入前请删除本行）',
+        etd: '2026-02-05',
+        eta: '2026-02-15',
+      },
     ],
     validate(row, ctx, existingSet) {
       const orderNo = cleanStr(pick(row, '订单号'));

@@ -9,14 +9,28 @@
 //   - Orders/Bookings/ShipmentTracks/Quotations：订单列表、销售看板、订舱/跟踪/报价列表的主查询组合。
 module.exports = {
   async up(queryInterface) {
-    await queryInterface.addIndex('AlertRecords', ['status', 'dueAt'], { name: 'alert_records_status_due_at' });
-    await queryInterface.addIndex('AlertRecords', ['orderId', 'status'], { name: 'alert_records_order_status' });
-    await queryInterface.addIndex('AuditLogs', ['module', 'createdAt'], { name: 'audit_logs_module_created_at' });
-    await queryInterface.addIndex('Orders', ['customerId', 'status'], { name: 'orders_customer_status' });
+    await queryInterface.addIndex('AlertRecords', ['status', 'dueAt'], {
+      name: 'alert_records_status_due_at',
+    });
+    await queryInterface.addIndex('AlertRecords', ['orderId', 'status'], {
+      name: 'alert_records_order_status',
+    });
+    await queryInterface.addIndex('AuditLogs', ['module', 'createdAt'], {
+      name: 'audit_logs_module_created_at',
+    });
+    await queryInterface.addIndex('Orders', ['customerId', 'status'], {
+      name: 'orders_customer_status',
+    });
     await queryInterface.addIndex('Orders', ['salesId', 'status'], { name: 'orders_sales_status' });
-    await queryInterface.addIndex('Bookings', ['orderId', 'status'], { name: 'bookings_order_status' });
-    await queryInterface.addIndex('ShipmentTracks', ['orderId', 'stage'], { name: 'shipment_tracks_order_stage' });
-    await queryInterface.addIndex('Quotations', ['customerId', 'status'], { name: 'quotations_customer_status' });
+    await queryInterface.addIndex('Bookings', ['orderId', 'status'], {
+      name: 'bookings_order_status',
+    });
+    await queryInterface.addIndex('ShipmentTracks', ['orderId', 'stage'], {
+      name: 'shipment_tracks_order_stage',
+    });
+    await queryInterface.addIndex('Quotations', ['customerId', 'status'], {
+      name: 'quotations_customer_status',
+    });
   },
 
   async down(queryInterface) {

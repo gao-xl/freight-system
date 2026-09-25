@@ -38,14 +38,29 @@ module.exports = {
   },
   async down(queryInterface) {
     const userCols = await queryInterface.describeTable('Users');
-    const userRems = ['backupCodesEnc', 'totpVerifiedAt', 'totpSecretEnc', 'twoFactorType', 'twoFactorEnabled'];
+    const userRems = [
+      'backupCodesEnc',
+      'totpVerifiedAt',
+      'totpSecretEnc',
+      'twoFactorType',
+      'twoFactorEnabled',
+    ];
     for (const name of userRems) {
       if (userCols[name]) await queryInterface.removeColumn('Users', name);
     }
     await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_Users_twoFactorType"');
 
     const profileCols = await queryInterface.describeTable('CompanyProfiles');
-    const profileRems = ['smtpFrom', 'smtpPassEnc', 'smtpUser', 'smtpPort', 'smtpHost', 'securityTotpEnabled', 'securityEmailEnabled', 'security2faEnabled'];
+    const profileRems = [
+      'smtpFrom',
+      'smtpPassEnc',
+      'smtpUser',
+      'smtpPort',
+      'smtpHost',
+      'securityTotpEnabled',
+      'securityEmailEnabled',
+      'security2faEnabled',
+    ];
     for (const name of profileRems) {
       if (profileCols[name]) await queryInterface.removeColumn('CompanyProfiles', name);
     }

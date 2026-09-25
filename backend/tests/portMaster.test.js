@@ -4,7 +4,11 @@ const schemas = require('../src/validation/schemas');
 
 test('港口主数据创建：名称必填，编码和排序受约束', () => {
   const valid = schemas.portMasterCreate.validate({
-    name: '上海港', code: 'cnsha', country: '中国', enabled: true, sort: 10,
+    name: '上海港',
+    code: 'cnsha',
+    country: '中国',
+    enabled: true,
+    sort: 10,
   });
   assert.equal(valid.error, undefined);
 

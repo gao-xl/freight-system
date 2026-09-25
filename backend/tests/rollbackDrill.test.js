@@ -28,12 +28,26 @@ async function makeFakeBackup(dir, { withPgDump = false, files = [] } = {}) {
 
   for (const f of files) {
     const buf = Buffer.from(f.content, 'utf8');
-    entries.push({ name: f.name, type: 'file', size: buf.length, mode: 0o644, mtime: Date.now(), content: buf });
+    entries.push({
+      name: f.name,
+      type: 'file',
+      size: buf.length,
+      mode: 0o644,
+      mtime: Date.now(),
+      content: buf,
+    });
     manifestFiles.push({ path: f.name, size: buf.length });
   }
   if (withPgDump) {
     // 仅占位：让脚本认为含 pg_dump（有效性由 pg_restore --list 判定，这里不造真 dump）
-    entries.push({ name: 'pg/dump.pg_dump', type: 'file', size: 8, mode: 0o600, mtime: Date.now(), content: Buffer.alloc(8) });
+    entries.push({
+      name: 'pg/dump.pg_dump',
+      type: 'file',
+      size: 8,
+      mode: 0o600,
+      mtime: Date.now(),
+      content: Buffer.alloc(8),
+    });
     manifestFiles.push({ path: 'pg/dump.pg_dump', size: 8 });
   }
 
@@ -48,7 +62,14 @@ async function makeFakeBackup(dir, { withPgDump = false, files = [] } = {}) {
     files: manifestFiles,
   };
   const mbuf = Buffer.from(JSON.stringify(manifest), 'utf8');
-  entries.unshift({ name: 'manifest.json', type: 'file', size: mbuf.length, mode: 0o644, mtime: Date.now(), content: mbuf });
+  entries.unshift({
+    name: 'manifest.json',
+    type: 'file',
+    size: mbuf.length,
+    mode: 0o644,
+    mtime: Date.now(),
+    content: mbuf,
+  });
 
   const file = path.join(dir, 'freight-backup-20260814-000000.tar.gz');
   await packToGzip(entries, file);
@@ -57,7 +78,12 @@ async function makeFakeBackup(dir, { withPgDump = false, files = [] } = {}) {
 
 describe('verifyContentsConsistent（归档内容与 manifest 核对）', () => {
   test('全部一致 → ok', () => {
-    const manifest = { files: [{ path: 'data/a.txt', size: 3 }, { path: 'uploads/b.txt', size: 5 }] };
+    const manifest = {
+      files: [
+        { path: 'data/a.txt', size: 3 },
+        { path: 'uploads/b.txt', size: 5 },
+      ],
+    };
     const entries = [
       { type: 'file', name: 'data/a.txt', size: 3 },
       { type: 'file', name: 'uploads/b.txt', size: 5 },
@@ -101,7 +127,13 @@ describe('verifyEnvSanitized（配置脱敏核查）', () => {
 
   test('敏感键已脱敏为 *** → 无泄漏', () => {
     const { dir, abs } = writeEnv(
-      ['DB_HOST=127.0.0.1', 'DB_PASSWORD=***', 'JWT_SECRET=***', 'API_KEY=***', 'UPLOAD_MAX_KB=20480'].join('\n')
+      [
+        'DB_HOST=127.0.0.1',
+        'DB_PASSWORD=***',
+        'JWT_SECRET=***',
+        'API_KEY=***',
+        'UPLOAD_MAX_KB=20480',
+      ].join('\n')
     );
     try {
       const r = verifyEnvSanitized(abs);
@@ -129,16 +161,26 @@ describe('verifyEnvSanitized（配置脱敏核查）', () => {
 
 describe('summarizeChecks（结论判定）', () => {
   test('全部通过 → PASS', () => {
-    assert.equal(summarizeChecks([check('a', true, ''), check('b', true, '', { warn: true })]), 'PASS');
+    assert.equal(
+      summarizeChecks([check('a', true, ''), check('b', true, '', { warn: true })]),
+      'PASS'
+    );
   });
 
   test('有非关键 warn 未通过 → WARN', () => {
-    assert.equal(summarizeChecks([check('a', true, ''), check('warn', false, '', { warn: true })]), 'WARN');
+    assert.equal(
+      summarizeChecks([check('a', true, ''), check('warn', false, '', { warn: true })]),
+      'WARN'
+    );
   });
 
   test('关键项失败 → FAIL，优先于 WARN', () => {
     assert.equal(
-      summarizeChecks([check('a', true, ''), check('warn', false, '', { warn: true }), check('crit', false, '', { critical: true })]),
+      summarizeChecks([
+        check('a', true, ''),
+        check('warn', false, '', { warn: true }),
+        check('crit', false, '', { critical: true }),
+      ]),
       'FAIL'
     );
   });
@@ -150,15 +192,24 @@ describe('端到端演练（runDrill，无 PostgreSQL）', () => {
     const oldDir = process.env.BACKUP_DIR;
     process.env.BACKUP_DIR = dir;
     const archive = await makeFakeBackup(dir, {
-      files: [{ name: 'data/hello.txt', content: 'hi' }, { name: 'uploads/doc.pdf', content: 'pdf' }],
+      files: [
+        { name: 'data/hello.txt', content: 'hi' },
+        { name: 'uploads/doc.pdf', content: 'pdf' },
+      ],
     });
     try {
-      const { verdict, summary } = await runDrill({ flags: new Set(['json']), opts: {} }, [archive]);
+      const { verdict, summary } = await runDrill({ flags: new Set(['json']), opts: {} }, [
+        archive,
+      ]);
       assert.equal(verdict, 'FAIL');
       const biz = summary.checks.find((c) => c.name === '业务数据（pg_dump）');
       assert.ok(biz && !biz.pass, '无 pg_dump 的业务数据检查应失败');
       // 演练只写临时工作目录，不向备份目录之外落任何文件
-      assert.deepEqual(fs.readdirSync(dir), ['freight-backup-20260814-000000.tar.gz'], '演练不得在备份目录新增文件');
+      assert.deepEqual(
+        fs.readdirSync(dir),
+        ['freight-backup-20260814-000000.tar.gz'],
+        '演练不得在备份目录新增文件'
+      );
     } finally {
       process.env.BACKUP_DIR = oldDir;
       fs.rmSync(dir, { recursive: true, force: true });

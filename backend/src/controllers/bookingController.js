@@ -35,7 +35,9 @@ const copy = asyncHandler(async (req, res) => {
     bookingDate: null,
     bookingNo: genCode('BK'),
     freightCharge: source.freightCharge,
-    remark: source.remark ? `(复制自 ${source.bookingNo}) ${source.remark}` : `(复制自 ${source.bookingNo})`,
+    remark: source.remark
+      ? `(复制自 ${source.bookingNo}) ${source.remark}`
+      : `(复制自 ${source.bookingNo})`,
   });
   ok(res, newBooking, '订舱已复制');
 });

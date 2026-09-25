@@ -1,11 +1,27 @@
 const { BusinessRule } = require('../services/dataAccess');
 const { ok, fail, asyncHandler, getPagination } = require('../utils/response');
-const { executors, FIELD_WHITELIST, runRule, validateBizType } = require('../services/ruleEngineService');
+const {
+  executors,
+  FIELD_WHITELIST,
+  runRule,
+  validateBizType,
+} = require('../services/ruleEngineService');
 const { Op } = require('sequelize');
 
 // 校验并规范化一条规则：确保 condition 字段在白名单内（防注入），JSON 可解析
 function normalizeRule(body) {
-  const { name, bizType, ruleType, trigger, condition, params, action, enabled, sortOrder, remark } = body;
+  const {
+    name,
+    bizType,
+    ruleType,
+    trigger,
+    condition,
+    params,
+    action,
+    enabled,
+    sortOrder,
+    remark,
+  } = body;
   if (!name || !name.trim()) throw new Error('规则名称必填');
   if (!bizType || !ruleType) throw new Error('业务类型与规则类型必填');
 
@@ -16,11 +32,17 @@ function normalizeRule(body) {
     // 递归校验字段白名单
     const check = (c) => {
       if (!c) return;
-      if (c.and && Array.isArray(c.and)) { c.and.forEach(check); return; }
+      if (c.and && Array.isArray(c.and)) {
+        c.and.forEach(check);
+        return;
+      }
       const { field, op } = c;
       if (!field || !op) throw new Error('表达式缺少 field/op');
       if (!FIELD_WHITELIST[bizType]?.includes(field)) throw new Error(`字段 ${field} 不在白名单内`);
-      if (!['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull', 'between'].includes(op)) throw new Error(`运算符 ${op} 不支持`);
+      if (
+        !['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'in', 'isNull', 'between'].includes(op)
+      )
+        throw new Error(`运算符 ${op} 不支持`);
     };
     check(cond);
   } else {
@@ -32,7 +54,11 @@ function normalizeRule(body) {
     bizType,
     ruleType,
     trigger: trigger || 'cron',
-    condition: condition ? (typeof condition === 'string' ? condition : JSON.stringify(condition)) : null,
+    condition: condition
+      ? typeof condition === 'string'
+        ? condition
+        : JSON.stringify(condition)
+      : null,
     params: params ? (typeof params === 'string' ? params : JSON.stringify(params)) : null,
     action: action ? (typeof action === 'string' ? action : JSON.stringify(action)) : null,
     enabled: enabled !== false,
@@ -49,7 +75,10 @@ const list = asyncHandler(async (req, res) => {
   if (req.query.enabled !== undefined) where.enabled = req.query.enabled === 'true';
   const { rows, count } = await BusinessRule.findAndCountAll({
     where,
-    order: [['sortOrder', 'ASC'], ['id', 'ASC']],
+    order: [
+      ['sortOrder', 'ASC'],
+      ['id', 'ASC'],
+    ],
     offset: (page - 1) * pageSize,
     limit: pageSize,
   });
@@ -62,7 +91,14 @@ const meta = asyncHandler(async (req, res) => {
     bizTypes: Object.keys(FIELD_WHITELIST),
     ruleTypes: Object.keys(executors),
     fieldWhitelist: FIELD_WHITELIST,
-    triggers: ['cron', 'order.created', 'order.updated', 'finance.created', 'finance.updated', 'booking.shipped'],
+    triggers: [
+      'cron',
+      'order.created',
+      'order.updated',
+      'finance.created',
+      'finance.updated',
+      'booking.shipped',
+    ],
   });
 });
 

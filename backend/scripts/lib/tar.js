@@ -34,7 +34,8 @@ function splitName(name) {
     if (buf[i] !== 0x2f) continue;
     const prefix = buf.subarray(0, i).toString('utf8');
     const rest = buf.subarray(i + 1).toString('utf8');
-    if (Buffer.byteLength(prefix) <= 155 && Buffer.byteLength(rest) <= 100) return { name: rest, prefix };
+    if (Buffer.byteLength(prefix) <= 155 && Buffer.byteLength(rest) <= 100)
+      return { name: rest, prefix };
   }
   return null;
 }
@@ -140,7 +141,11 @@ async function packToGzip(entries, outFile, options = {}) {
     yield Buffer.alloc(BLOCK * 2); // 两个空块表示归档结束
   }
 
-  await pipeline(Readable.from(blocks()), zlib.createGzip({ level }), fs.createWriteStream(outFile));
+  await pipeline(
+    Readable.from(blocks()),
+    zlib.createGzip({ level }),
+    fs.createWriteStream(outFile)
+  );
 }
 
 // ---------------------------------------------------------------- 解包

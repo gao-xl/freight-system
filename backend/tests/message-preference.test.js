@@ -33,8 +33,13 @@ async function waitFor(fn, timeout = 3000) {
 function mockRes() {
   const out = { status: 200, body: null };
   return {
-    status(s) { out.status = s; return this; },
-    json(b) { out.body = b; },
+    status(s) {
+      out.status = s;
+      return this;
+    },
+    json(b) {
+      out.body = b;
+    },
     _out: out,
   };
 }
@@ -46,12 +51,24 @@ describe('消息订阅偏好（F6 增强）', () => {
   let userB;
   before(async () => {
     await sequelize.sync({ force: true });
-    userA = await User.create({ username: 'pref_a', name: '用户A', password: 'x', status: 'active' });
-    userB = await User.create({ username: 'pref_b', name: '用户B', password: 'x', status: 'active' });
+    userA = await User.create({
+      username: 'pref_a',
+      name: '用户A',
+      password: 'x',
+      status: 'active',
+    });
+    userB = await User.create({
+      username: 'pref_b',
+      name: '用户B',
+      password: 'x',
+      status: 'active',
+    });
     realtime.subscribe();
   });
 
-  after(async () => { await sequelize.close(); });
+  after(async () => {
+    await sequelize.close();
+  });
 
   test('缺省（无偏好行）→ 全分类为活跃用户生成消息', async () => {
     const beforeCount = await MessageRecord.count();
@@ -76,7 +93,13 @@ describe('消息订阅偏好（F6 增强）', () => {
 
   test('A 关闭财务 → finance 事件不再为 A 生成，alert 仍生成【数据隔离】', async () => {
     const res = mockRes();
-    await messageController.updatePrefs({ user: { id: userA.id }, body: { prefs: { ...Object.fromEntries(CATS.map((c) => [c, true])), finance: false } } }, res);
+    await messageController.updatePrefs(
+      {
+        user: { id: userA.id },
+        body: { prefs: { ...Object.fromEntries(CATS.map((c) => [c, true])), finance: false } },
+      },
+      res
+    );
     assert.equal(res._out.body.data.prefs.finance, false, 'A 财务应关闭');
 
     // 触发财务事件：A 不应收到，B 仍应收到
@@ -92,7 +115,13 @@ describe('消息订阅偏好（F6 增强）', () => {
     assert.ok(bGot, 'B 仍应收到财务消息');
 
     // 触发预警事件：A 仍应收到（未关闭）
-    events.emit('alert.created', { alertId: 9, type: 'eta_soon', level: 'warning', title: 'ETA临近', message: '测试' });
+    events.emit('alert.created', {
+      alertId: 9,
+      type: 'eta_soon',
+      level: 'warning',
+      title: 'ETA临近',
+      message: '测试',
+    });
     const al = await waitFor(async () => {
       const r = await MessageRecord.findAll({ where: { type: 'alert', refId: 9 } });
       return r.length >= 2 ? r : null;
@@ -104,12 +133,17 @@ describe('消息订阅偏好（F6 增强）', () => {
 
   test('A 重新开启财务 → 恢复生成', async () => {
     const res = mockRes();
-    await messageController.updatePrefs({ user: { id: userA.id }, body: { prefs: Object.fromEntries(CATS.map((c) => [c, true])) } }, res);
+    await messageController.updatePrefs(
+      { user: { id: userA.id }, body: { prefs: Object.fromEntries(CATS.map((c) => [c, true])) } },
+      res
+    );
     assert.equal(res._out.body.data.prefs.finance, true, 'A 财务应重新开启');
 
     events.emit('finance.created', { financeId: 3, amount: '300.00' });
     const fin = await waitFor(async () => {
-      const r = await MessageRecord.findAll({ where: { type: 'finance', refId: 3, userId: userA.id } });
+      const r = await MessageRecord.findAll({
+        where: { type: 'finance', refId: 3, userId: userA.id },
+      });
       return r.length ? r : null;
     });
     assert.ok(fin, 'A 重新开启后应恢复收到财务消息');

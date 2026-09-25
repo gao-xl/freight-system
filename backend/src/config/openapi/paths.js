@@ -38,11 +38,27 @@ module.exports = {
     get: {
       tags: ['订单'],
       summary: '订单分页列表',
-      description: '按数据隔离范围返回当前用户可见的订单。范围由角色 dataScope 决定（all / group / self）。',
+      description:
+        '按数据隔离范围返回当前用户可见的订单。范围由角色 dataScope 决定（all / group / self）。',
       parameters: [
-        { name: 'page', in: 'query', schema: { type: 'integer', default: 1, minimum: 1 }, description: '页码' },
-        { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 200 }, description: '每页条数，上限 200' },
-        { name: 'keyword', in: 'query', schema: { type: 'string' }, description: '关键字模糊搜索（订单号等）' },
+        {
+          name: 'page',
+          in: 'query',
+          schema: { type: 'integer', default: 1, minimum: 1 },
+          description: '页码',
+        },
+        {
+          name: 'pageSize',
+          in: 'query',
+          schema: { type: 'integer', default: 20, minimum: 1, maximum: 200 },
+          description: '每页条数，上限 200',
+        },
+        {
+          name: 'keyword',
+          in: 'query',
+          schema: { type: 'string' },
+          description: '关键字模糊搜索（订单号等）',
+        },
         { name: 'status', in: 'query', schema: { type: 'string' }, description: '按订单状态过滤' },
       ],
       responses: {
@@ -60,7 +76,9 @@ module.exports = {
       description: '创建成功后发射 finance.created 事件，预警与自动化引擎会订阅该事件。',
       requestBody: {
         required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/FinanceRecordCreate' } } },
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/FinanceRecordCreate' } },
+        },
       },
       responses: {
         200: okResponse({ $ref: '#/components/schemas/FinanceRecord' }, '创建成功'),
@@ -95,14 +113,24 @@ module.exports = {
         schema: { type: 'string', enum: BIZ_ENUM },
         description: '业务实体段：orders / customers / bookings / finance',
       },
-      { name: 'id', in: 'path', required: true, schema: { type: 'integer' }, description: '业务记录主键' },
+      {
+        name: 'id',
+        in: 'path',
+        required: true,
+        schema: { type: 'integer' },
+        description: '业务记录主键',
+      },
     ],
     get: {
       tags: ['自定义字段'],
       summary: '读取某条记录的自定义字段（定义 + 取值）',
-      description: '返回该业务类型下所有启用的字段定义，并带上当前记录的取值；未填写的字段 value 为空字符串。',
+      description:
+        '返回该业务类型下所有启用的字段定义，并带上当前记录的取值；未填写的字段 value 为空字符串。',
       responses: {
-        200: okResponse({ type: 'array', items: { $ref: '#/components/schemas/CustomFieldValue' } }, '字段定义与取值'),
+        200: okResponse(
+          { type: 'array', items: { $ref: '#/components/schemas/CustomFieldValue' } },
+          '字段定义与取值'
+        ),
         401: UNAUTHORIZED,
         404: NOT_FOUND,
       },
@@ -139,7 +167,10 @@ module.exports = {
       summary: '接口密钥列表',
       description: '只返回元信息，不含明文密钥。需要 system:apikey 权限。',
       responses: {
-        200: okResponse({ type: 'array', items: { $ref: '#/components/schemas/ApiKey' } }, '密钥列表'),
+        200: okResponse(
+          { type: 'array', items: { $ref: '#/components/schemas/ApiKey' } },
+          '密钥列表'
+        ),
         401: UNAUTHORIZED,
         403: FORBIDDEN,
       },
@@ -152,10 +183,15 @@ module.exports = {
         '调用方后续用 X-API-Key 请求头访问接口。需要 system:apikey 权限。',
       requestBody: {
         required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiKeyCreateRequest' } } },
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ApiKeyCreateRequest' } },
+        },
       },
       responses: {
-        200: okResponse({ $ref: '#/components/schemas/ApiKeyCreated' }, '创建成功，明文密钥仅返回一次'),
+        200: okResponse(
+          { $ref: '#/components/schemas/ApiKeyCreated' },
+          '创建成功，明文密钥仅返回一次'
+        ),
         400: errorResponse('参数校验失败'),
         401: UNAUTHORIZED,
         403: FORBIDDEN,
@@ -167,7 +203,8 @@ module.exports = {
     delete: {
       tags: ['接口密钥'],
       summary: '撤销接口密钥',
-      description: '撤销后该密钥立即失效（active=false），已签发的调用方会收到 401。需要 system:apikey 权限。',
+      description:
+        '撤销后该密钥立即失效（active=false），已签发的调用方会收到 401。需要 system:apikey 权限。',
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
       responses: {
         200: okResponse({ nullable: true }, '已撤销'),

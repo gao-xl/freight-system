@@ -48,7 +48,10 @@ function signToken(payload, ttl) {
 
 // ── 登录暂态 token（pending）：5 分钟，仅允许访问 2fa 端点 ──
 function signPendingToken(user) {
-  return signToken({ scope: '2fa_pending', userId: user.id, ver: user.tokenVersion || 0 }, config.twoFactor.pendingTtl);
+  return signToken(
+    { scope: '2fa_pending', userId: user.id, ver: user.tokenVersion || 0 },
+    config.twoFactor.pendingTtl
+  );
 }
 function verifyPendingToken(token) {
   const decoded = jwt.verify(token, config.jwtSecret);
@@ -58,7 +61,10 @@ function verifyPendingToken(token) {
 
 // ── 敏感操作复核 token（reauth）：3 分钟，供 requireReauthIfEnabled 校验 ──
 function signReauthToken(user) {
-  return signToken({ scope: 'reauth', userId: user.id, ver: user.tokenVersion || 0 }, config.twoFactor.reauthTtl);
+  return signToken(
+    { scope: 'reauth', userId: user.id, ver: user.tokenVersion || 0 },
+    config.twoFactor.reauthTtl
+  );
 }
 function verifyReauthToken(token) {
   const decoded = jwt.verify(token, config.jwtSecret);
@@ -88,8 +94,10 @@ function generateBackupCodes() {
   const codes = [];
   const hashes = [];
   for (let i = 0; i < 10; i += 1) {
-    const code = crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 4)
-      + '-' + crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 4);
+    const code =
+      crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 4) +
+      '-' +
+      crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 4);
     codes.push(code);
     hashes.push(crypto.createHash('sha256').update(code).digest('hex'));
   }
@@ -128,10 +136,19 @@ async function sendEmailCode(user, { purpose = '登录' } = {}) {
   const rec = emailStore.get(user.id);
   const now = Date.now();
   if (rec && now - rec.lastSentAt < config.twoFactor.resendWindowMs) {
-    return { skipped: true, reason: '发送过于频繁，请稍后再试', retryAfterMs: config.twoFactor.resendWindowMs - (now - rec.lastSentAt) };
+    return {
+      skipped: true,
+      reason: '发送过于频繁，请稍后再试',
+      retryAfterMs: config.twoFactor.resendWindowMs - (now - rec.lastSentAt),
+    };
   }
   const code = generateEmailCode();
-  emailStore.set(user.id, { code, expiresAt: now + config.twoFactor.codeTtlMs, lastSentAt: now, attempts: 0 });
+  emailStore.set(user.id, {
+    code,
+    expiresAt: now + config.twoFactor.codeTtlMs,
+    lastSentAt: now,
+    attempts: 0,
+  });
   const result = await notificationService.sendEmailTo(user.email, {
     subject: `【货代系统】${purpose}验证码`,
     text: `您的${purpose}验证码是：${code}\n有效期 ${Math.floor(config.twoFactor.codeTtlMs / 60000)} 分钟，请勿泄露给他人。`,

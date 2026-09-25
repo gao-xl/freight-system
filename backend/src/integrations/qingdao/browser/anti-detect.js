@@ -1,4 +1,4 @@
-"use strict";
+'use strict';
 
 /**
  * 反检测策略模块
@@ -69,7 +69,7 @@ async function humanType(page, selector, text) {
 
 async function humanScroll(page, distance = 300) {
   await page.evaluate((d) => {
-    window.scrollBy({ top: d, behavior: "smooth" });
+    window.scrollBy({ top: d, behavior: 'smooth' });
   }, distance);
   await randomDelay(500, 1500);
 }

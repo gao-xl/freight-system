@@ -1,6 +1,6 @@
-"use strict";
+'use strict';
 
-const axios = require("axios");
+const axios = require('axios');
 
 /**
  * 船讯网 (ShipXY) API 客户端
@@ -10,8 +10,8 @@ const axios = require("axios");
  */
 class ShipXYClient {
   constructor() {
-    this.baseUrl = process.env.SHIPXY_API_URL || "https://api.shipxy.com";
-    this.apiKey = process.env.SHIPXY_API_KEY || "";
+    this.baseUrl = process.env.SHIPXY_API_URL || 'https://api.shipxy.com';
+    this.apiKey = process.env.SHIPXY_API_KEY || '';
     this._enabled = !!this.apiKey;
   }
 
@@ -21,7 +21,7 @@ class ShipXYClient {
 
   async _request(endpoint, params = {}) {
     if (!this._enabled) {
-      throw new Error("船讯网 API Key 未配置");
+      throw new Error('船讯网 API Key 未配置');
     }
     const url = `${this.baseUrl}${endpoint}`;
     const response = await axios.get(url, {
@@ -31,7 +31,7 @@ class ShipXYClient {
     if (response.data && response.data.status === 0) {
       return response.data.data || response.data;
     }
-    throw new Error(`船讯网 API 错误: ${response.data?.msg || "未知错误"}`);
+    throw new Error(`船讯网 API 错误: ${response.data?.msg || '未知错误'}`);
   }
 
   /**
@@ -39,21 +39,21 @@ class ShipXYClient {
    * @param {string} portCode - 港口五位码，如 CNTAO (青岛港)
    */
   async getBerthShips(portCode) {
-    return this._request("/v2/port/berthships", { portcode: portCode });
+    return this._request('/v2/port/berthships', { portcode: portCode });
   }
 
   /**
    * 获取港口锚地船舶
    */
   async getAnchorShips(portCode) {
-    return this._request("/v2/port/anchorships", { portcode: portCode });
+    return this._request('/v2/port/anchorships', { portcode: portCode });
   }
 
   /**
    * 获取港口预抵船舶
    */
   async getEtaShips(portCode) {
-    return this._request("/v2/port/etaships", { portcode: portCode });
+    return this._request('/v2/port/etaships', { portcode: portCode });
   }
 
   /**
@@ -61,7 +61,7 @@ class ShipXYClient {
    * @param {string} mmsi - 船舶 MMSI
    */
   async getVesselPosition(mmsi) {
-    return this._request("/v2/vessel/position", { mmsi });
+    return this._request('/v2/vessel/position', { mmsi });
   }
 
   /**
@@ -71,7 +71,7 @@ class ShipXYClient {
    * @param {string} endTime - ISO 8601
    */
   async getVesselTrack(mmsi, startTime, endTime) {
-    return this._request("/v2/vessel/track", { mmsi, begintime: startTime, endtime: endTime });
+    return this._request('/v2/vessel/track', { mmsi, begintime: startTime, endtime: endTime });
   }
 }
 

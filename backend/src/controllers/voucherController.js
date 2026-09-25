@@ -26,7 +26,15 @@ async function buildScopedVouchers(req, filters) {
 const preview = asyncHandler(async (req, res) => {
   const vouchers = await buildScopedVouchers(req, parseFilters(req.query));
   ok(res, {
-    vouchers: vouchers.map((v) => ({ no: v.no, period: v.period, direction: v.direction, date: v.date, lineCount: v.lines.length, total: v.total, summary: v.summary })),
+    vouchers: vouchers.map((v) => ({
+      no: v.no,
+      period: v.period,
+      direction: v.direction,
+      date: v.date,
+      lineCount: v.lines.length,
+      total: v.total,
+      summary: v.summary,
+    })),
     stats: voucherService.summarize(vouchers),
   });
 });
@@ -54,13 +62,24 @@ const pushVoucher = asyncHandler(async (req, res) => {
   const vouchers = await buildScopedVouchers(req, { ...parseFilters(req.query), ...req.body });
   if (vouchers.length === 0) return fail(res, '当前筛选条件下没有可推送的凭证', 1, 400);
   const format = String(req.body.format || 'json').toLowerCase();
-  const payload = format === 'xml' ? { xml: voucherService.toYonyouXML(vouchers) } : voucherService.toKingdeeJSON(vouchers);
-  const result = await gateway.send('finance', { action: 'voucher', payload }, {
-    messageType: 'VOUCHER_PUSH',
-    refNo: `${vouchers[0].period}-${vouchers.length}`,
-    idemKey: `voucher-push-${vouchers[0].period}-${vouchers.length}-${Date.now()}`,
-  });
-  ok(res, { ...result, pushed: vouchers.length, stats: voucherService.summarize(vouchers) }, `已推送 ${vouchers.length} 张凭证`);
+  const payload =
+    format === 'xml'
+      ? { xml: voucherService.toYonyouXML(vouchers) }
+      : voucherService.toKingdeeJSON(vouchers);
+  const result = await gateway.send(
+    'finance',
+    { action: 'voucher', payload },
+    {
+      messageType: 'VOUCHER_PUSH',
+      refNo: `${vouchers[0].period}-${vouchers.length}`,
+      idemKey: `voucher-push-${vouchers[0].period}-${vouchers.length}-${Date.now()}`,
+    }
+  );
+  ok(
+    res,
+    { ...result, pushed: vouchers.length, stats: voucherService.summarize(vouchers) },
+    `已推送 ${vouchers.length} 张凭证`
+  );
 });
 
 // P2-3b 数电发票：推送已开票发票至税务平台（digitalTax 对接）
@@ -70,7 +89,9 @@ const pushInvoice = asyncHandler(async (req, res) => {
   if (!invoiceIds || !Array.isArray(invoiceIds) || invoiceIds.length === 0) {
     return fail(res, '请选择要推送的发票', 1, 400);
   }
-  const ids = [...new Set(invoiceIds.map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0).sort((a, b) => a - b);
+  const ids = [...new Set(invoiceIds.map(Number))]
+    .filter((id) => Number.isSafeInteger(id) && id > 0)
+    .sort((a, b) => a - b);
   if (ids.length !== invoiceIds.length) return fail(res, '发票编号格式不正确', 1, 400);
   const { Invoice } = require('../services/dataAccess');
   // 仅允许推送当前用户可见且已开具的发票；数量不一致时不允许部分推送，
@@ -82,10 +103,16 @@ const pushInvoice = asyncHandler(async (req, res) => {
   if (invoices.length !== ids.length) return fail(res, '发票不存在、无权访问或尚未开具', 1, 404);
   const payload = {
     invoices: invoices.map((i) => ({
-      id: i.id, invoiceNo: i.invoiceNo, invoiceType: i.invoiceType,
-      orderId: i.orderId, amount: Number(i.amount), taxRate: Number(i.taxRate),
-      taxAmount: Number(i.taxAmount), totalAmount: Number(i.totalAmount),
-      currency: i.currency, items: i.items,
+      id: i.id,
+      invoiceNo: i.invoiceNo,
+      invoiceType: i.invoiceType,
+      orderId: i.orderId,
+      amount: Number(i.amount),
+      taxRate: Number(i.taxRate),
+      taxAmount: Number(i.taxAmount),
+      totalAmount: Number(i.totalAmount),
+      currency: i.currency,
+      items: i.items,
     })),
   };
   const result = await gateway.send('digitalTax', payload, {

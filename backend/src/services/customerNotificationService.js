@@ -15,7 +15,16 @@
 // 绝不抛错影响主流程（与 E2 一致）。
 
 const config = require('../config');
-const { PortalSubscription, Customer, Order, Booking, FinanceRecord, CustomsDeclaration, NotificationRecord, IntegrationConfig } = require('../models');
+const {
+  PortalSubscription,
+  Customer,
+  Order,
+  Booking,
+  FinanceRecord,
+  CustomsDeclaration,
+  NotificationRecord,
+  IntegrationConfig,
+} = require('../models');
 const { logger } = require('../utils/logger');
 const { Op } = require('sequelize');
 
@@ -109,20 +118,28 @@ async function resolveCustomerId(eventType, env) {
 let tokenCache = { token: '', expireAt: 0 };
 async function resolveWechatMp() {
   const n = config.notification || {};
-  let appId = n.wechatMpAppId, secret = n.wechatMpSecret;
+  let appId = n.wechatMpAppId,
+    secret = n.wechatMpSecret;
   // 兼容 IntegrationConfig(code=wechat_mp) 托管配置（env 未配时回退读库，存于 config JSON）
   if (!appId || !secret) {
     try {
       const row = await IntegrationConfig.findOne({ where: { code: 'wechat_mp' } });
       if (row) {
         let extra = {};
-        try { extra = JSON.parse(row.config || '{}'); } catch { extra = {}; }
+        try {
+          extra = JSON.parse(row.config || '{}');
+        } catch {
+          extra = {};
+        }
         if (!appId) appId = row.apiKey || extra.appId || '';
         if (!secret) secret = extra.secret || '';
         if (!n.wechatMpTemplate) n.wechatMpTemplate = extra.template || n.wechatMpTemplate;
-        if ((!n.wechatMpOpenIds || !n.wechatMpOpenIds.length) && extra.openIds) n.wechatMpOpenIds = extra.openIds;
+        if ((!n.wechatMpOpenIds || !n.wechatMpOpenIds.length) && extra.openIds)
+          n.wechatMpOpenIds = extra.openIds;
       }
-    } catch { /* 读库失败按缺配置处理 */ }
+    } catch {
+      /* 读库失败按缺配置处理 */
+    }
   }
   if (!appId || !secret || n.wechatMpEnabled === false) return null;
   return { appId, secret, template: n.wechatMpTemplate || '', openIds: n.wechatMpOpenIds || [] };
@@ -133,37 +150,51 @@ async function getAccessToken(cfg) {
   const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(cfg.appId)}&secret=${encodeURIComponent(cfg.secret)}`;
   const res = await fetchWithTimeout(url);
   const body = await res.json();
-  if (!body.access_token) throw new Error(`微信 access_token 获取失败: ${body.errcode || ''} ${body.errmsg || ''}`);
-  tokenCache = { token: body.access_token, expireAt: Date.now() + (Number(body.expires_in) || 7200) * 1000 - 120000 };
+  if (!body.access_token)
+    throw new Error(`微信 access_token 获取失败: ${body.errcode || ''} ${body.errmsg || ''}`);
+  tokenCache = {
+    token: body.access_token,
+    expireAt: Date.now() + (Number(body.expires_in) || 7200) * 1000 - 120000,
+  };
   return body.access_token;
 }
 
 function buildTemplateData(eventType, payload) {
   const p = payload && payload.payload ? payload.payload : payload || {};
   const title = eventType.replace('.', '_');
-  const first = {
-    'order.created': '新订单已创建',
-    'order.updated': '订单信息已更新',
-    'order.transitioned': '订单状态已变更',
-    'booking.shipped': '订舱已装船',
-    'track.created': '货物跟踪有新动态',
-    'finance.created': '有一笔新账单',
-    'finance.updated': '账单已更新',
-    'customs.submitted': '报关单已申报',
-    'customs.status': '报关状态更新',
-  }[eventType] || '货代系统通知';
-  const desc = [
-    p.orderNo ? `订单号：${p.orderNo}` : '',
-    p.from && p.to ? `状态变更：${p.from} → ${p.to}` : '',
-    p.amount ? `金额：${p.amount}` : '',
-    p.route ? `航线：${p.route}` : '',
-    p.message ? String(p.message).slice(0, 60) : '',
-  ].filter(Boolean).join('\n') || '点击登录客户门户查看详情';
-  return { first, keyword1: { value: title }, keyword2: { value: p.orderNo || String(p.orderId || p.id || '') }, remark: { value: desc.slice(0, 100) } };
+  const first =
+    {
+      'order.created': '新订单已创建',
+      'order.updated': '订单信息已更新',
+      'order.transitioned': '订单状态已变更',
+      'booking.shipped': '订舱已装船',
+      'track.created': '货物跟踪有新动态',
+      'finance.created': '有一笔新账单',
+      'finance.updated': '账单已更新',
+      'customs.submitted': '报关单已申报',
+      'customs.status': '报关状态更新',
+    }[eventType] || '货代系统通知';
+  const desc =
+    [
+      p.orderNo ? `订单号：${p.orderNo}` : '',
+      p.from && p.to ? `状态变更：${p.from} → ${p.to}` : '',
+      p.amount ? `金额：${p.amount}` : '',
+      p.route ? `航线：${p.route}` : '',
+      p.message ? String(p.message).slice(0, 60) : '',
+    ]
+      .filter(Boolean)
+      .join('\n') || '点击登录客户门户查看详情';
+  return {
+    first,
+    keyword1: { value: title },
+    keyword2: { value: p.orderNo || String(p.orderId || p.id || '') },
+    remark: { value: desc.slice(0, 100) },
+  };
 }
 
 async function sendWechatMp(cfg, eventType, payload) {
-  if (!cfg.openIds || !cfg.openIds.length) throw new Error('未配置微信收件 openid（WECHAT_MP_OPENIDS）');
+  if (!cfg.openIds || !cfg.openIds.length)
+    throw new Error('未配置微信收件 openid（WECHAT_MP_OPENIDS）');
   if (!cfg.template) throw new Error('未配置微信模板 ID（WECHAT_MP_TEMPLATE）');
   const token = await getAccessToken(cfg);
   const data = buildTemplateData(eventType, payload);
@@ -178,7 +209,8 @@ async function sendWechatMp(cfg, eventType, payload) {
     const body = await res.json();
     if (body.errcode !== 0) failures.push(`${openid}:${body.errcode}`);
   }
-  if (failures.length === cfg.openIds.length) throw new Error(`微信模板消息全部下发失败 ${failures.join(',')}`);
+  if (failures.length === cfg.openIds.length)
+    throw new Error(`微信模板消息全部下发失败 ${failures.join(',')}`);
   return { sent: cfg.openIds.length - failures.length, total: cfg.openIds.length };
 }
 
@@ -186,14 +218,23 @@ async function sendWechatMp(cfg, eventType, payload) {
 const { decryptSecret } = require('../utils/crypto');
 async function resolveSmtp() {
   const n = config.notification || {};
-  let host = n.smtpHost, port = n.smtpPort || 465, user = n.smtpUser || '', pass = n.smtpPass || '', from = n.smtpFrom || '';
+  let host = n.smtpHost,
+    port = n.smtpPort || 465,
+    user = n.smtpUser || '',
+    pass = n.smtpPass || '',
+    from = n.smtpFrom || '';
   try {
     const profile = await require('../models').CompanyProfile.findOne();
     if (profile && profile.smtpHost) {
-      host = profile.smtpHost; port = profile.smtpPort || port; user = profile.smtpUser || user;
-      pass = decryptSecret(profile.smtpPassEnc) || pass; from = profile.smtpFrom || from;
+      host = profile.smtpHost;
+      port = profile.smtpPort || port;
+      user = profile.smtpUser || user;
+      pass = decryptSecret(profile.smtpPassEnc) || pass;
+      from = profile.smtpFrom || from;
     }
-  } catch { /* 读库失败回退 env */ }
+  } catch {
+    /* 读库失败回退 env */
+  }
   if (!host || n.smtpEnabled === false) return null;
   return { host, port: port || 465, user, pass, from: from || (user ? `货代系统 <${user}>` : '') };
 }
@@ -201,7 +242,9 @@ async function resolveSmtp() {
 async function sendEmail(cfg, to, { subject, text }) {
   const nodemailer = require('nodemailer');
   const transporter = nodemailer.createTransport({
-    host: cfg.host, port: cfg.port, secure: Number(cfg.port) === 465,
+    host: cfg.host,
+    port: cfg.port,
+    secure: Number(cfg.port) === 465,
     auth: cfg.user ? { user: cfg.user, pass: cfg.pass } : undefined,
   });
   await transporter.sendMail({ from: cfg.from, to, subject, text });
@@ -227,14 +270,22 @@ async function record(category, customerId, eventType, channel, status, error, p
   try {
     const p = payload && payload.payload ? payload.payload : payload;
     const summary = {
-      category, orderNo: p ? p.orderNo : undefined,
-      orderId: p ? (p.orderId || p.id) : undefined,
-      from: p ? p.from : undefined, to: p ? p.to : undefined, amount: p ? p.amount : undefined,
+      category,
+      orderNo: p ? p.orderNo : undefined,
+      orderId: p ? p.orderId || p.id : undefined,
+      from: p ? p.from : undefined,
+      to: p ? p.to : undefined,
+      amount: p ? p.amount : undefined,
     };
     await NotificationRecord.create({
-      eventType, targetType: 'customer', targetId: customerId,
-      channel, status, error: error ? String(error).slice(0, 500) : null,
-      payload: JSON.stringify(summary).slice(0, 2000), sentAt: new Date(),
+      eventType,
+      targetType: 'customer',
+      targetId: customerId,
+      channel,
+      status,
+      error: error ? String(error).slice(0, 500) : null,
+      payload: JSON.stringify(summary).slice(0, 2000),
+      sentAt: new Date(),
     });
   } catch (e) {
     logger.error('[CNOTIFY] 推送记录落库失败', { message: e.message });
@@ -244,10 +295,16 @@ async function record(category, customerId, eventType, channel, status, error, p
 // 对单个客户的关键事件按订阅分发（事件服务内部调用）
 async function dispatchToOne(customerId, category, eventType, payload) {
   const subs = await PortalSubscription.findAll({
-    where: { customerId, category: { [Op.in]: Array.isArray(category) ? category : [category] }, enabled: true },
+    where: {
+      customerId,
+      category: { [Op.in]: Array.isArray(category) ? category : [category] },
+      enabled: true,
+    },
   });
   if (!subs.length) return [];
-  const customer = await Customer.findByPk(customerId, { attributes: ['id', 'name', 'email', 'contact'] });
+  const customer = await Customer.findByPk(customerId, {
+    attributes: ['id', 'name', 'email', 'contact'],
+  });
   const results = [];
   const smtp = await resolveSmtp();
   const mp = await resolveWechatMp();
@@ -257,7 +314,10 @@ async function dispatchToOne(customerId, category, eventType, payload) {
         if (!smtp) continue;
         const to = sub.email || (customer && customer.email) || '';
         if (!to) continue;
-        await sendEmail(smtp, to, { subject: `【货代系统】${buildTemplateData(eventType, payload).first}`, text: buildEmailText(eventType, payload) });
+        await sendEmail(smtp, to, {
+          subject: `【货代系统】${buildTemplateData(eventType, payload).first}`,
+          text: buildEmailText(eventType, payload),
+        });
         await record(category, customerId, eventType, 'email', 'sent', null, payload);
       } else if (sub.channel === 'wechat_mp') {
         if (!mp) continue;
@@ -268,7 +328,12 @@ async function dispatchToOne(customerId, category, eventType, payload) {
     } catch (e) {
       await record(category, customerId, eventType, sub.channel, 'failed', e.message, payload);
       logger.warn(`[CNOTIFY] ${sub.channel} 客户推送失败 ${eventType}`, { message: e.message });
-      results.push({ channel: sub.channel, category: sub.category, status: 'failed', error: e.message });
+      results.push({
+        channel: sub.channel,
+        category: sub.category,
+        status: 'failed',
+        error: e.message,
+      });
     }
   }
   return results;
@@ -301,6 +366,11 @@ function subscribe() {
 }
 
 module.exports = {
-  CATEGORIES, CUSTOMER_CHANNELS, subscribe, invalidateEnabledCache, dispatchToOne,
-  resolveCustomerId, enabledCategories,
+  CATEGORIES,
+  CUSTOMER_CHANNELS,
+  subscribe,
+  invalidateEnabledCache,
+  dispatchToOne,
+  resolveCustomerId,
+  enabledCategories,
 };

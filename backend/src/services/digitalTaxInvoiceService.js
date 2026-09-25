@@ -20,38 +20,52 @@
 
 const ExcelJS = require('exceljs');
 const { logger } = require('../utils/logger');
+const { resolveTaxRate } = require('./taxRateService');
 
 // ===== 税收分类编码映射（基于 FinanceRecord.category）=====
 // 19 位编码：首位 3=服务，301=交通运输服务，302=装卸搬运，304=现代服务
 const TAX_CODE_MAP = {
-  ocean_freight:   { code: '3010102010000000000', name: '*货物运输服务*国际海上货物运输', transport: '水路运输' },
-  air_freight:     { code: '3010103010000000000', name: '*货物运输服务*航空货物运输',    transport: '航空运输' },
-  transport_fee:   { code: '3010101010000000000', name: '*货物运输服务*陆路货物运输',    transport: '公路运输' },
-  local_charge:    { code: '3020100000000000000', name: '*物流辅助服务*装卸搬运',        transport: null },
-  customs_fee:     { code: '3040102000000000000', name: '*经纪代理服务*报关代理',        transport: null },
-  document_fee:    { code: '3040600000000000000', name: '*咨询服务*其他咨询服务',        transport: null },
-  warehouse_fee:   { code: '3040401000000000000', name: '*物流辅助服务*仓储服务',        transport: null },
-  other:           { code: '3049900000000000000', name: '*现代服务*其他现代服务',        transport: null },
+  ocean_freight: {
+    code: '3010102010000000000',
+    name: '*货物运输服务*国际海上货物运输',
+    transport: '水路运输',
+  },
+  air_freight: {
+    code: '3010103010000000000',
+    name: '*货物运输服务*航空货物运输',
+    transport: '航空运输',
+  },
+  transport_fee: {
+    code: '3010101010000000000',
+    name: '*货物运输服务*陆路货物运输',
+    transport: '公路运输',
+  },
+  local_charge: { code: '3020100000000000000', name: '*物流辅助服务*装卸搬运', transport: null },
+  customs_fee: { code: '3040102000000000000', name: '*经纪代理服务*报关代理', transport: null },
+  document_fee: { code: '3040600000000000000', name: '*咨询服务*其他咨询服务', transport: null },
+  warehouse_fee: { code: '3040401000000000000', name: '*物流辅助服务*仓储服务', transport: null },
+  port_fee: { code: '3020301000000000000', name: '*物流辅助服务*港口码头服务', transport: null },
+  other: { code: '3049900000000000000', name: '*现代服务*其他现代服务', transport: null },
 };
 
 // 运输方式 → 运输工具种类映射
 const TRANSPORT_MODE_MAP = {
-  sea:  '水路运输',
-  air:  '航空运输',
+  sea: '水路运输',
+  air: '航空运输',
   land: '公路运输',
   rail: '铁路运输',
 };
 
 // 发票类型代码
 const INVOICE_TYPE = {
-  DIGITAL_NORMAL: '82',    // 数电普票
-  DIGITAL_SPECIAL: '81',   // 数电专票
+  DIGITAL_NORMAL: '82', // 数电普票
+  DIGITAL_SPECIAL: '81', // 数电专票
 };
 
 // 含税标志
 const HS_FLAG = {
-  EXCLUDE: '0',  // 不含税
-  INCLUDE: '1',  // 含税
+  EXCLUDE: '0', // 不含税
+  INCLUDE: '1', // 含税
 };
 
 // ===== 工具函数 =====
@@ -132,8 +146,11 @@ function validateInvoice(inv) {
   if (inv.isFreight && inv.transport) {
     const t = inv.transport;
     const required = [
-      ['起运地', 'qyd'], ['到达地', 'ddd'],
-      ['运输工具种类', 'ysgjzl'], ['运输工具号牌', 'ysgjhp'], ['运输货物名称', 'yshwmc'],
+      ['起运地', 'qyd'],
+      ['到达地', 'ddd'],
+      ['运输工具种类', 'ysgjzl'],
+      ['运输工具号牌', 'ysgjhp'],
+      ['运输货物名称', 'yshwmc'],
     ];
     for (const [label, key] of required) {
       if (!t[key] || !String(t[key]).trim()) {
@@ -171,21 +188,21 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
   // === Sheet 1: 发票基本信息 ===
   const ws1 = wb.addWorksheet('发票基本信息');
   const sheet1Cols = [
-    { header: '发票流水号',     key: 'dklsh',   width: 22 },
-    { header: '发票类型',       key: 'fplxdm',  width: 10 },
-    { header: '自然人标志',     key: 'zrrbs',   width: 10 },
-    { header: '开票类型',       key: 'kplx',    width: 10 },
-    { header: '征税方式',       key: 'zsfs',    width: 10 },
-    { header: '是否含税',       key: 'hsbz',    width: 10 },
-    { header: '购方名称',       key: 'ghdwmc',  width: 30 },
+    { header: '发票流水号', key: 'dklsh', width: 22 },
+    { header: '发票类型', key: 'fplxdm', width: 10 },
+    { header: '自然人标志', key: 'zrrbs', width: 10 },
+    { header: '开票类型', key: 'kplx', width: 10 },
+    { header: '征税方式', key: 'zsfs', width: 10 },
+    { header: '是否含税', key: 'hsbz', width: 10 },
+    { header: '购方名称', key: 'ghdwmc', width: 30 },
     { header: '购方纳税识别号', key: 'ghdwsbh', width: 22 },
-    { header: '购方地址电话',   key: 'ghdwdzdh',width: 30 },
-    { header: '购方开户行及账号',key: 'ghdwyhzh',width: 30 },
-    { header: '收款人',         key: 'skr',     width: 12 },
-    { header: '复核人',         key: 'fhr',     width: 12 },
-    { header: '开票人',         key: 'kpr',     width: 12 },
-    { header: '备注',           key: 'bz',      width: 30 },
-    { header: '价税合计',       key: 'jshj',    width: 14 },
+    { header: '购方地址电话', key: 'ghdwdzdh', width: 30 },
+    { header: '购方开户行及账号', key: 'ghdwyhzh', width: 30 },
+    { header: '收款人', key: 'skr', width: 12 },
+    { header: '复核人', key: 'fhr', width: 12 },
+    { header: '开票人', key: 'kpr', width: 12 },
+    { header: '备注', key: 'bz', width: 30 },
+    { header: '价税合计', key: 'jshj', width: 14 },
   ];
   ws1.columns = sheet1Cols;
   ws1.getRow(1).font = { bold: true };
@@ -194,19 +211,19 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
   // === Sheet 2: 发票明细信息 ===
   const ws2 = wb.addWorksheet('发票明细信息');
   const sheet2Cols = [
-    { header: '发票流水号',   key: 'dklsh', width: 22 },
-    { header: '发票行性质',   key: 'fphxz', width: 10 },
-    { header: '项目名称',     key: 'spmc',  width: 36 },
-    { header: '税收分类编码', key: 'spbm',  width: 22 },
-    { header: '规格型号',     key: 'ggxh',  width: 14 },
-    { header: '单位',         key: 'dw',    width: 10 },
-    { header: '数量',         key: 'spsl',  width: 10 },
-    { header: '单价',         key: 'dj',    width: 16 },
-    { header: '金额',         key: 'je',    width: 14 },
-    { header: '税率',         key: 'sl',    width: 10 },
-    { header: '税额',         key: 'se',    width: 14 },
-    { header: '优惠政策',     key: 'yhzcbs',width: 10 },
-    { header: '免税类型',     key: 'lslbs', width: 10 },
+    { header: '发票流水号', key: 'dklsh', width: 22 },
+    { header: '发票行性质', key: 'fphxz', width: 10 },
+    { header: '项目名称', key: 'spmc', width: 36 },
+    { header: '税收分类编码', key: 'spbm', width: 22 },
+    { header: '规格型号', key: 'ggxh', width: 14 },
+    { header: '单位', key: 'dw', width: 10 },
+    { header: '数量', key: 'spsl', width: 10 },
+    { header: '单价', key: 'dj', width: 16 },
+    { header: '金额', key: 'je', width: 14 },
+    { header: '税率', key: 'sl', width: 10 },
+    { header: '税额', key: 'se', width: 14 },
+    { header: '优惠政策', key: 'yhzcbs', width: 10 },
+    { header: '免税类型', key: 'lslbs', width: 10 },
   ];
   ws2.columns = sheet2Cols;
   ws2.getRow(1).font = { bold: true };
@@ -215,13 +232,13 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
   // === Sheet 3: 特定业务信息 ===
   const ws3 = wb.addWorksheet('特定业务信息');
   const sheet3Cols = [
-    { header: '发票流水号',   key: 'dklsh',    width: 22 },
+    { header: '发票流水号', key: 'dklsh', width: 22 },
     { header: '特定业务类型', key: 'tdyslxdm', width: 18 },
-    { header: '起运地',       key: 'qyd',      width: 24 },
-    { header: '到达地',       key: 'ddd',      width: 24 },
-    { header: '运输工具种类', key: 'ysgjzl',   width: 14 },
-    { header: '运输工具号牌', key: 'ysgjhp',   width: 16 },
-    { header: '运输货物名称', key: 'yshwmc',   width: 20 },
+    { header: '起运地', key: 'qyd', width: 24 },
+    { header: '到达地', key: 'ddd', width: 24 },
+    { header: '运输工具种类', key: 'ysgjzl', width: 14 },
+    { header: '运输工具号牌', key: 'ysgjhp', width: 16 },
+    { header: '运输货物名称', key: 'yshwmc', width: 20 },
   ];
   ws3.columns = sheet3Cols;
   ws3.getRow(1).font = { bold: true };
@@ -230,10 +247,10 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
   // === Sheet 4: 附加要素信息 ===
   const ws4 = wb.addWorksheet('附加要素信息');
   const sheet4Cols = [
-    { header: '发票流水号',       key: 'dklsh',     width: 22 },
-    { header: '附加要素名称',     key: 'fjysmc',    width: 20 },
-    { header: '附加要素项目名称', key: 'fjysxmmc',  width: 20 },
-    { header: '附加要素项目内容', key: 'fjysxmnr',  width: 30 },
+    { header: '发票流水号', key: 'dklsh', width: 22 },
+    { header: '附加要素名称', key: 'fjysmc', width: 20 },
+    { header: '附加要素项目名称', key: 'fjysxmmc', width: 20 },
+    { header: '附加要素项目内容', key: 'fjysxmnr', width: 30 },
   ];
   ws4.columns = sheet4Cols;
   ws4.getRow(1).font = { bold: true };
@@ -269,7 +286,21 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
     const items = inv.items || [];
     for (const item of items) {
       const je = Number(item.je ?? item.amount ?? 0);
-      const slValue = Number(item.sl ?? inv.taxRate ?? 0) / 100;
+      // 税率(%）优先级：明细行显式 sl > 按类别+国内外标志解析 > 发票层税率 > 0
+      let slPercent;
+      if (item.sl != null && item.sl !== '') {
+        slPercent = Number(item.sl);
+      } else if (item.category) {
+        slPercent = resolveTaxRate(item.category, item.transportScope).rate;
+      } else {
+        slPercent = Number(inv.taxRate ?? 0);
+      }
+      // 免税（国际代理运输等）：税率 0 且填写免税类型。具体免税类型代码以主管税务机关确认为准。
+      const exempt =
+        item.exempt != null
+          ? !!item.exempt
+          : item.category && resolveTaxRate(item.category, item.transportScope).exempt;
+      const slValue = slPercent / 100;
       const se = Number((je * slValue).toFixed(2));
       const spsl = Number(item.spsl || 1);
       const dj = spsl ? Number((je / spsl).toFixed(8)) : 0;
@@ -285,8 +316,8 @@ async function buildDigitalTaxExcel(invoices, seller, options = {}) {
         je: je.toFixed(2),
         sl: slValue.toFixed(3),
         se: se.toFixed(2),
-        yhzcbs: '',
-        lslbs: '',
+        yhzcbs: exempt ? '免税' : item.yhzcbs || '',
+        lslbs: exempt ? '免税' : item.lslbs || '',
       });
     }
 

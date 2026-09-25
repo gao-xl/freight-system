@@ -6,7 +6,7 @@ module.exports = {
     // 检查是否已存在同类型默认模板
     const existing = await queryInterface.sequelize.query(
       `SELECT "docType" FROM "PrintTemplates" WHERE "isDefault" = true AND "docType" IN ($1, $2, $3, $4)`,
-      { bind: ['bl', 'debit_note', 'statement', 'packing_list'], type: Sequelize.QueryTypes.SELECT },
+      { bind: ['bl', 'debit_note', 'statement', 'packing_list'], type: Sequelize.QueryTypes.SELECT }
     );
 
     const existingDocTypes = new Set(existing.map((r) => r.docType));
@@ -21,7 +21,11 @@ module.exports = {
       pageSize: 'A4',
       content: JSON.stringify({
         blocks: [
-          { type: 'header', content: 'BILL OF LADING', style: { fontSize: 18, bold: true, align: 'center' } },
+          {
+            type: 'header',
+            content: 'BILL OF LADING',
+            style: { fontSize: 18, bold: true, align: 'center' },
+          },
           { type: 'line' },
           { type: 'field', label: '提单号', key: 'blNo', width: 33 },
           { type: 'field', label: '订舱号', key: 'bookingNo', width: 33 },
@@ -39,9 +43,17 @@ module.exports = {
           { type: 'field', label: '提单签发地', key: 'placeOfIssue', width: 50 },
           { type: 'field', label: '签发日期', key: 'issueDate', width: 50 },
           { type: 'line' },
-          { type: 'footer', content: '本提单一式两份，具有同等法律效力', style: { fontSize: 10, align: 'center' } },
+          {
+            type: 'footer',
+            content: '本提单一式两份，具有同等法律效力',
+            style: { fontSize: 10, align: 'center' },
+          },
         ],
-        page: { size: 'A4', orientation: 'portrait', margin: { top: 20, bottom: 20, left: 15, right: 15 } },
+        page: {
+          size: 'A4',
+          orientation: 'portrait',
+          margin: { top: 20, bottom: 20, left: 15, right: 15 },
+        },
       }),
       createdAt: now,
       updatedAt: now,
@@ -55,7 +67,11 @@ module.exports = {
       pageSize: 'A4',
       content: JSON.stringify({
         blocks: [
-          { type: 'header', content: 'DEBIT NOTE', style: { fontSize: 18, bold: true, align: 'center' } },
+          {
+            type: 'header',
+            content: 'DEBIT NOTE',
+            style: { fontSize: 18, bold: true, align: 'center' },
+          },
           { type: 'line' },
           { type: 'field', label: '编号', key: 'noteNo', width: 33 },
           { type: 'field', label: '日期', key: 'noteDate', width: 33 },
@@ -79,9 +95,17 @@ module.exports = {
           { type: 'field', label: '付款期限', key: 'paymentTerms', width: 50 },
           { type: 'field', label: '收款账户', key: 'bankAccount', width: 50 },
           { type: 'line' },
-          { type: 'footer', content: '请于付款期限内安排付款，逾期将按约定收取滞纳金', style: { fontSize: 10, align: 'center' } },
+          {
+            type: 'footer',
+            content: '请于付款期限内安排付款，逾期将按约定收取滞纳金',
+            style: { fontSize: 10, align: 'center' },
+          },
         ],
-        page: { size: 'A4', orientation: 'portrait', margin: { top: 20, bottom: 20, left: 15, right: 15 } },
+        page: {
+          size: 'A4',
+          orientation: 'portrait',
+          margin: { top: 20, bottom: 20, left: 15, right: 15 },
+        },
       }),
       createdAt: now,
       updatedAt: now,
@@ -95,7 +119,11 @@ module.exports = {
       pageSize: 'A4',
       content: JSON.stringify({
         blocks: [
-          { type: 'header', content: 'STATEMENT', style: { fontSize: 18, bold: true, align: 'center' } },
+          {
+            type: 'header',
+            content: 'STATEMENT',
+            style: { fontSize: 18, bold: true, align: 'center' },
+          },
           { type: 'line' },
           { type: 'field', label: '对账编号', key: 'statementNo', width: 33 },
           { type: 'field', label: '账期', key: 'period', width: 33 },
@@ -119,9 +147,17 @@ module.exports = {
           { type: 'field', label: '应付合计', key: 'totalPayable', width: 33 },
           { type: 'field', label: '余额', key: 'totalBalance', width: 34 },
           { type: 'line' },
-          { type: 'footer', content: '本对账单为双方财务核对依据，如有异议请于7日内联系财务部', style: { fontSize: 10, align: 'center' } },
+          {
+            type: 'footer',
+            content: '本对账单为双方财务核对依据，如有异议请于7日内联系财务部',
+            style: { fontSize: 10, align: 'center' },
+          },
         ],
-        page: { size: 'A4', orientation: 'landscape', margin: { top: 20, bottom: 20, left: 15, right: 15 } },
+        page: {
+          size: 'A4',
+          orientation: 'landscape',
+          margin: { top: 20, bottom: 20, left: 15, right: 15 },
+        },
       }),
       createdAt: now,
       updatedAt: now,
@@ -135,7 +171,11 @@ module.exports = {
       pageSize: 'A4',
       content: JSON.stringify({
         blocks: [
-          { type: 'header', content: 'PACKING LIST', style: { fontSize: 18, bold: true, align: 'center' } },
+          {
+            type: 'header',
+            content: 'PACKING LIST',
+            style: { fontSize: 18, bold: true, align: 'center' },
+          },
           { type: 'line' },
           { type: 'field', label: '装箱单号', key: 'packingListNo', width: 33 },
           { type: 'field', label: '日期', key: 'listDate', width: 33 },
@@ -161,7 +201,11 @@ module.exports = {
           { type: 'field', label: '总毛重(KG)', key: 'totalGrossWeight', width: 33 },
           { type: 'field', label: '总体积(CBM)', key: 'totalVolume', width: 34 },
         ],
-        page: { size: 'A4', orientation: 'portrait', margin: { top: 20, bottom: 20, left: 15, right: 15 } },
+        page: {
+          size: 'A4',
+          orientation: 'portrait',
+          margin: { top: 20, bottom: 20, left: 15, right: 15 },
+        },
       }),
       createdAt: now,
       updatedAt: now,
@@ -182,7 +226,7 @@ module.exports = {
   async down(queryInterface, Sequelize) {
     await queryInterface.sequelize.query(
       `DELETE FROM "PrintTemplates" WHERE "isDefault" = true AND "docType" IN ($1, $2, $3, $4)`,
-      { bind: ['bl', 'debit_note', 'statement', 'packing_list'] },
+      { bind: ['bl', 'debit_note', 'statement', 'packing_list'] }
     );
     console.log('[Migration] 已删除默认打印模板');
   },

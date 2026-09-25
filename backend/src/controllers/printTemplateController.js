@@ -6,13 +6,23 @@ const { PrintTemplate } = require('../services/dataAccess');
 const { FIELDS, defaultContent } = require('../data/printFields');
 const printService = require('../services/printService');
 
-const base = crudController({ model: PrintTemplate, searchFields: ['name'], order: [['id', 'DESC']] });
+const base = crudController({
+  model: PrintTemplate,
+  searchFields: ['name'],
+  order: [['id', 'DESC']],
+});
 
 // GET /print-templates?docType=bl  列表（按单据类型过滤）
 const list = asyncHandler(async (req, res) => {
   const where = {};
   if (req.query.docType) where.docType = req.query.docType;
-  const list = await PrintTemplate.findAll({ where, order: [['isDefault', 'DESC'], ['id', 'DESC']] });
+  const list = await PrintTemplate.findAll({
+    where,
+    order: [
+      ['isDefault', 'DESC'],
+      ['id', 'DESC'],
+    ],
+  });
   ok(res, list);
 });
 
@@ -89,7 +99,12 @@ const print = asyncHandler(async (req, res) => {
   }
   // 低配服务器可选项：PDF_RENDERER=off 时 PDF 生成关闭，返回 503 并给出清晰提示（HTML 预览不受影响）
   if (!pdf) {
-    res.status(503).json({ code: 1, message: 'PDF 功能已关闭（服务器低配可选项），请设置 PDF_RENDERER=chromium/pdfkit 或改用 HTML 预览', data: null });
+    res.status(503).json({
+      code: 1,
+      message:
+        'PDF 功能已关闭（服务器低配可选项），请设置 PDF_RENDERER=chromium/pdfkit 或改用 HTML 预览',
+      data: null,
+    });
     return;
   }
   res.setHeader('Content-Type', 'application/pdf');

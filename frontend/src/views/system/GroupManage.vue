@@ -1,64 +1,199 @@
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-button v-permission="'system:group'" type="primary" @click="openGroup()"><el-icon><Plus /></el-icon>新增小组</el-button>
-      <el-alert class="tip" type="info" :closable="false" show-icon
-        title="小组用于数据权限隔离：角色 dataScope 设为“本组”时，仅能查看本人/本组订单；订单创建时自动归属到当前用户所在组。" />
+      <el-button
+        v-permission="'system:group'"
+        type="primary"
+        @click="openGroup()"
+        ><el-icon><Plus /></el-icon>新增小组</el-button
+      >
+      <el-alert
+        class="tip"
+        type="info"
+        :closable="false"
+        show-icon
+        title="小组用于数据权限隔离：角色 dataScope 设为“本组”时，仅能查看本人/本组订单；订单创建时自动归属到当前用户所在组。"
+      />
     </div>
 
-    <el-table :data="groups" v-loading="loading" stripe>
-      <el-table-column prop="name" label="小组名称" width="150" />
-      <el-table-column prop="code" label="编码" width="120" />
-      <el-table-column prop="description" label="描述" min-width="180" />
-      <el-table-column prop="ownerName" label="组长" width="110" />
-      <el-table-column prop="memberCount" label="成员数" width="90" />
-      <el-table-column label="状态" width="90">
-        <template #default="{row}"><el-tag :type="row.status==='active'?'success':'danger'" size="small">{{ row.status==='active'?'启用':'禁用' }}</el-tag></template>
+    <el-table
+      :data="groups"
+      v-loading="loading"
+      stripe
+    >
+      <el-table-column
+        prop="name"
+        label="小组名称"
+        width="150"
+      />
+      <el-table-column
+        prop="code"
+        label="编码"
+        width="120"
+      />
+      <el-table-column
+        prop="description"
+        label="描述"
+        min-width="180"
+      />
+      <el-table-column
+        prop="ownerName"
+        label="组长"
+        width="110"
+      />
+      <el-table-column
+        prop="memberCount"
+        label="成员数"
+        width="90"
+      />
+      <el-table-column
+        label="状态"
+        width="90"
+      >
+        <template #default="{ row }"
+          ><el-tag
+            :type="row.status === 'active' ? 'success' : 'danger'"
+            size="small"
+            >{{ row.status === 'active' ? '启用' : '禁用' }}</el-tag
+          ></template
+        >
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column
+        label="操作"
+        width="220"
+        fixed="right"
+      >
         <template #default="{ row }">
-          <el-button link type="primary" @click="openMembers(row)">成员</el-button>
-          <el-button link type="primary" @click="openGroup(row)">编辑</el-button>
-          <el-button link type="danger" @click="removeGroup(row)">删除</el-button>
+          <el-button
+            link
+            type="primary"
+            @click="openMembers(row)"
+            >成员</el-button
+          >
+          <el-button
+            link
+            type="primary"
+            @click="openGroup(row)"
+            >编辑</el-button
+          >
+          <el-button
+            link
+            type="danger"
+            @click="removeGroup(row)"
+            >删除</el-button
+          >
         </template>
       </el-table-column>
     </el-table>
 
     <!-- 小组表单 -->
-    <el-dialog v-model="groupDlg" :title="groupForm.id ? '编辑小组' : '新增小组'" width="480px">
-      <el-form :model="groupForm" label-width="90px">
+    <el-dialog
+      v-model="groupDlg"
+      :title="groupForm.id ? '编辑小组' : '新增小组'"
+      width="480px"
+    >
+      <el-form
+        :model="groupForm"
+        label-width="90px"
+      >
         <el-form-item label="小组名称"><el-input v-model="groupForm.name" /></el-form-item>
-        <el-form-item label="编码"><el-input v-model="groupForm.code" :disabled="!!groupForm.id" placeholder="如 chukou-1" /></el-form-item>
+        <el-form-item label="编码"
+          ><el-input
+            v-model="groupForm.code"
+            :disabled="!!groupForm.id"
+            placeholder="如 chukou-1"
+        /></el-form-item>
         <el-form-item label="组长">
-          <el-select v-model="groupForm.ownerId" clearable filterable style="width:100%">
-            <el-option v-for="u in users" :key="u.id" :label="`${u.name}（${u.username}）`" :value="u.id" />
+          <el-select
+            v-model="groupForm.ownerId"
+            clearable
+            filterable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="u in users"
+              :key="u.id"
+              :label="`${u.name}（${u.username}）`"
+              :value="u.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item label="描述"><el-input v-model="groupForm.description" type="textarea" :rows="2" /></el-form-item>
+        <el-form-item label="描述"
+          ><el-input
+            v-model="groupForm.description"
+            type="textarea"
+            :rows="2"
+        /></el-form-item>
         <el-form-item label="状态">
-          <el-radio-group v-model="groupForm.status"><el-radio value="active">启用</el-radio><el-radio value="disabled">禁用</el-radio></el-radio-group>
+          <el-radio-group v-model="groupForm.status"
+            ><el-radio value="active">启用</el-radio
+            ><el-radio value="disabled">禁用</el-radio></el-radio-group
+          >
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="groupDlg=false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveGroup">保存</el-button>
+        <el-button @click="groupDlg = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="saveGroup"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 成员管理 -->
-    <el-dialog v-model="memberDlg" :title="`成员管理 - ${curGroup?.name}`" width="560px">
+    <el-dialog
+      v-model="memberDlg"
+      :title="`成员管理 - ${curGroup?.name}`"
+      width="560px"
+    >
       <div class="member-add">
-        <el-select v-model="newMemberId" filterable placeholder="选择用户添加到小组" style="flex:1">
-          <el-option v-for="u in users" :key="u.id" :label="`${u.name}（${u.username}）`" :value="u.id" />
+        <el-select
+          v-model="newMemberId"
+          filterable
+          placeholder="选择用户添加到小组"
+          style="flex: 1"
+        >
+          <el-option
+            v-for="u in users"
+            :key="u.id"
+            :label="`${u.name}（${u.username}）`"
+            :value="u.id"
+          />
         </el-select>
-        <el-button type="primary" @click="addMember">添加</el-button>
+        <el-button
+          type="primary"
+          @click="addMember"
+          >添加</el-button
+        >
       </div>
-      <el-table :data="curGroup?.userMembers || []" size="small" stripe>
-        <el-table-column prop="name" label="姓名" width="120" />
-        <el-table-column prop="username" label="用户名" width="140" />
-        <el-table-column label="操作" width="100">
+      <el-table
+        :data="curGroup?.userMembers || []"
+        size="small"
+        stripe
+      >
+        <el-table-column
+          prop="name"
+          label="姓名"
+          width="120"
+        />
+        <el-table-column
+          prop="username"
+          label="用户名"
+          width="140"
+        />
+        <el-table-column
+          label="操作"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-button link type="danger" @click="removeMember(row)">移除</el-button>
+            <el-button
+              link
+              type="danger"
+              @click="removeMember(row)"
+              >移除</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -91,7 +226,9 @@ async function saveGroup() {
     ElMessage.success('保存成功');
     groupDlg.value = false;
     loadGroups();
-  } finally { saving.value = false; }
+  } finally {
+    saving.value = false;
+  }
 }
 async function removeGroup(row) {
   await ElMessageBox.confirm(`确认删除小组「${row.name}」？`, '提示', { type: 'warning' });
@@ -125,7 +262,11 @@ async function removeMember(m) {
 
 async function loadGroups() {
   loading.value = true;
-  try { groups.value = await groupAPI.list(); } finally { loading.value = false; }
+  try {
+    groups.value = await groupAPI.list();
+  } finally {
+    loading.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -135,7 +276,21 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.toolbar { margin-bottom: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.tip { flex: 1; min-width: 200px; }
-.member-add { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar {
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tip {
+  flex: 1;
+  min-width: 200px;
+}
+.member-add {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
 </style>

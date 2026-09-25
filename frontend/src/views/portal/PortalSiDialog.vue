@@ -1,28 +1,86 @@
 <template>
-  <el-dialog v-model="visible" title="在线补料(SI)" width="min(560px, 92vw)" destroy-on-close @closed="reset">
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="92px" @submit.prevent>
-      <el-form-item label="发货人" prop="shipper">
-        <el-input v-model="form.shipper" placeholder="发货人名称与地址" />
+  <el-dialog
+    v-model="visible"
+    title="在线补料(SI)"
+    width="min(560px, 92vw)"
+    destroy-on-close
+    @closed="reset"
+  >
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      label-width="92px"
+      @submit.prevent
+    >
+      <el-form-item
+        label="发货人"
+        prop="shipper"
+      >
+        <el-input
+          v-model="form.shipper"
+          placeholder="发货人名称与地址"
+        />
       </el-form-item>
-      <el-form-item label="收货人" prop="consignee">
-        <el-input v-model="form.consignee" placeholder="收货人名称与地址" />
+      <el-form-item
+        label="收货人"
+        prop="consignee"
+      >
+        <el-input
+          v-model="form.consignee"
+          placeholder="收货人名称与地址"
+        />
       </el-form-item>
-      <el-form-item label="通知人" prop="notifyParty">
-        <el-input v-model="form.notifyParty" placeholder="通知方名称与地址" />
+      <el-form-item
+        label="通知人"
+        prop="notifyParty"
+      >
+        <el-input
+          v-model="form.notifyParty"
+          placeholder="通知方名称与地址"
+        />
       </el-form-item>
-      <el-form-item label="唛头/件数" prop="marksNumbers">
-        <el-input v-model="form.marksNumbers" type="textarea" :rows="3" placeholder="唛头与件数描述" />
+      <el-form-item
+        label="唛头/件数"
+        prop="marksNumbers"
+      >
+        <el-input
+          v-model="form.marksNumbers"
+          type="textarea"
+          :rows="3"
+          placeholder="唛头与件数描述"
+        />
       </el-form-item>
-      <el-form-item label="货描" prop="cargoDesc">
-        <el-input v-model="form.cargoDesc" type="textarea" :rows="2" placeholder="货物描述（选填）" />
+      <el-form-item
+        label="货描"
+        prop="cargoDesc"
+      >
+        <el-input
+          v-model="form.cargoDesc"
+          type="textarea"
+          :rows="2"
+          placeholder="货物描述（选填）"
+        />
       </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input v-model="form.remark" placeholder="其他补充说明（选填）" />
+      <el-form-item
+        label="备注"
+        prop="remark"
+      >
+        <el-input
+          v-model="form.remark"
+          placeholder="其他补充说明（选填）"
+        />
       </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" :icon="Promotion" @click="submit">提交补料</el-button>
+      <el-button
+        type="primary"
+        :loading="submitting"
+        :icon="Promotion"
+        @click="submit"
+        >提交补料</el-button
+      >
     </template>
   </el-dialog>
 </template>
@@ -46,7 +104,14 @@ const visible = computed({
 });
 const formRef = ref();
 const submitting = ref(false);
-const form = reactive({ shipper: '', consignee: '', notifyParty: '', marksNumbers: '', cargoDesc: '', remark: '' });
+const form = reactive({
+  shipper: '',
+  consignee: '',
+  notifyParty: '',
+  marksNumbers: '',
+  cargoDesc: '',
+  remark: '',
+});
 
 const rules = {
   shipper: [{ required: true, message: '请填写发货人', trigger: 'blur' }],
@@ -54,7 +119,14 @@ const rules = {
 };
 
 function reset() {
-  Object.assign(form, { shipper: '', consignee: '', notifyParty: '', marksNumbers: '', cargoDesc: '', remark: '' });
+  Object.assign(form, {
+    shipper: '',
+    consignee: '',
+    notifyParty: '',
+    marksNumbers: '',
+    cargoDesc: '',
+    remark: '',
+  });
   submitting.value = false;
 }
 

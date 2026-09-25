@@ -49,7 +49,12 @@ async function findValidSessionByToken(refreshToken) {
   if (!refreshToken) return null;
   const session = await Session.findOne({
     where: { tokenHash: hashToken(refreshToken) },
-    include: [{ association: 'user', attributes: ['id', 'status', 'tokenVersion', 'role', 'username', 'name'] }],
+    include: [
+      {
+        association: 'user',
+        attributes: ['id', 'status', 'tokenVersion', 'role', 'username', 'name'],
+      },
+    ],
   });
   if (!session) return null;
   if (session.revokedAt) return null;

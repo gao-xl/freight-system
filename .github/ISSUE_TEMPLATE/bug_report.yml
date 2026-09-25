@@ -1,7 +1,7 @@
-name: "🐛 Bug 报告"
-description: "报告一个缺陷或异常行为（中文 / English 均可）"
-title: "[Bug] 简要描述问题"
-labels: ["bug"]
+name: '🐛 Bug 报告'
+description: '报告一个缺陷或异常行为（中文 / English 均可）'
+title: '[Bug] 简要描述问题'
+labels: ['bug']
 body:
   - type: markdown
     attributes:
@@ -14,7 +14,7 @@ body:
     attributes:
       label: 版本信息
       description: 运行版本或 commit，如 `v2.0` 或 `main @ 8f3a2c1`
-      placeholder: "v2.0"
+      placeholder: 'v2.0'
     validations:
       required: true
   - type: dropdown
@@ -58,7 +58,7 @@ body:
     attributes:
       label: 环境信息
       description: 操作系统、浏览器、数据库版本、Node 版本等
-      placeholder: "Ubuntu 22.04 / Chrome 120 / PostgreSQL 16 / Node 22"
+      placeholder: 'Ubuntu 22.04 / Chrome 120 / PostgreSQL 16 / Node 22'
     validations:
       required: true
   - type: textarea

@@ -1,4 +1,7 @@
+'use strict';
+
 const crypto = require('crypto');
+
 require('dotenv').config();
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -17,7 +20,9 @@ if (isTest && !process.env.JWT_SECRET) {
 const jwtSecret = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 if (!process.env.JWT_SECRET && !isTest) {
   // eslint-disable-next-line no-console
-  console.warn('[CONFIG] 开发环境使用随机 JWT_SECRET（本次进程有效），生产环境请通过环境变量配置高强度密钥（参考 .env.example）');
+  console.warn(
+    '[CONFIG] 开发环境使用随机 JWT_SECRET（本次进程有效），生产环境请通过环境变量配置高强度密钥（参考 .env.example）'
+  );
 }
 
 module.exports = {
@@ -54,7 +59,9 @@ module.exports = {
   // CORS 白名单（逗号分隔），生产必填
   // D5 修复：过滤空串/纯空格项，避免 CORS_ORIGIN="" 时白名单混入空字符串
   corsOrigins: process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
+    ? process.env.CORS_ORIGIN.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
     : ['http://localhost:5173', 'http://127.0.0.1:5173'],
   // 限流参数
   rateLimit: {
@@ -105,7 +112,10 @@ module.exports = {
     wechatMpAppId: process.env.WECHAT_MP_APPID || '',
     wechatMpSecret: process.env.WECHAT_MP_SECRET || '',
     wechatMpTemplate: process.env.WECHAT_MP_TEMPLATE || '',
-    wechatMpOpenIds: String(process.env.WECHAT_MP_OPENIDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+    wechatMpOpenIds: String(process.env.WECHAT_MP_OPENIDS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
     wechatMpEnabled: process.env.NOTIFY_WECHAT_MP !== 'off', // NOTIFY_WECHAT_MP=off 关闭客户微信渠道
     // 可选订阅的关键业务事件（逗号分隔），默认只推送预警；如 order.created,order.transitioned
     businessEvents: process.env.NOTIFY_BUSINESS_EVENTS || '',

@@ -5,7 +5,7 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     const exists = await queryInterface.sequelize.query(
       `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename='DebitNotes'`,
-      { type: Sequelize.QueryTypes.SELECT },
+      { type: Sequelize.QueryTypes.SELECT }
     );
     if (exists.length > 0) return;
 
@@ -21,7 +21,10 @@ module.exports = {
       taxAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       items: { type: Sequelize.TEXT },
-      status: { type: Sequelize.ENUM('draft', 'issued', 'paid', 'cancelled'), defaultValue: 'draft' },
+      status: {
+        type: Sequelize.ENUM('draft', 'issued', 'paid', 'cancelled'),
+        defaultValue: 'draft',
+      },
       issuedAt: { type: Sequelize.DATE },
       remark: { type: Sequelize.TEXT },
       createdBy: { type: Sequelize.INTEGER },

@@ -48,7 +48,11 @@ async function resetWorker() {
   const w = workerPromise;
   workerPromise = null;
   if (w) {
-    try { await (await w).terminate(); } catch (e) { /* 已终止 */ }
+    try {
+      await (await w).terminate();
+    } catch (e) {
+      /* 已终止 */
+    }
   }
 }
 
@@ -57,7 +61,10 @@ async function recognizeImage(input) {
   const worker = await getWorker();
   try {
     const { data } = await withTimeout(worker.recognize(input));
-    return { text: (data.text || '').trim(), confidence: typeof data.confidence === 'number' ? data.confidence : 0 };
+    return {
+      text: (data.text || '').trim(),
+      confidence: typeof data.confidence === 'number' ? data.confidence : 0,
+    };
   } catch (e) {
     if (e.code === 'OCR_TIMEOUT') await resetWorker();
     throw e;
@@ -72,8 +79,14 @@ function hasPdftoppm() {
   return new Promise((resolve) => {
     const cmd = process.platform === 'win32' ? 'where' : 'which';
     const p = spawn(cmd, ['pdftoppm'], { stdio: 'ignore' });
-    p.on('close', (code) => { pdftoppmAvailable = code === 0; resolve(pdftoppmAvailable); });
-    p.on('error', () => { pdftoppmAvailable = false; resolve(false); });
+    p.on('close', (code) => {
+      pdftoppmAvailable = code === 0;
+      resolve(pdftoppmAvailable);
+    });
+    p.on('error', () => {
+      pdftoppmAvailable = false;
+      resolve(false);
+    });
   });
 }
 
@@ -82,7 +95,9 @@ function rasterizePdf(pdfPath) {
   const prefix = path.join(outDir, 'page');
   return new Promise((resolve, reject) => {
     const p = spawn('pdftoppm', ['-png', '-r', '150', pdfPath, prefix], { stdio: 'ignore' });
-    p.on('close', (code) => (code === 0 ? resolve(outDir) : reject(new Error(`pdftoppm 退出码 ${code}`))));
+    p.on('close', (code) =>
+      code === 0 ? resolve(outDir) : reject(new Error(`pdftoppm 退出码 ${code}`))
+    );
     p.on('error', reject);
   });
 }
@@ -96,7 +111,8 @@ async function recognizePdf(pdfPath) {
   }
   const outDir = await rasterizePdf(pdfPath);
   try {
-    const pages = fs.readdirSync(outDir)
+    const pages = fs
+      .readdirSync(outDir)
       .filter((f) => f.startsWith('page') && f.endsWith('.png'))
       .sort()
       .map((f) => path.join(outDir, f));
@@ -107,7 +123,10 @@ async function recognizePdf(pdfPath) {
       if (r.text) texts.push(r.text);
       confSum += r.confidence;
     }
-    return { text: texts.join('\n\n'), confidence: pages.length ? Math.round(confSum / pages.length) : 0 };
+    return {
+      text: texts.join('\n\n'),
+      confidence: pages.length ? Math.round(confSum / pages.length) : 0,
+    };
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
@@ -118,7 +137,11 @@ async function terminate() {
   const w = workerPromise;
   workerPromise = null;
   if (w) {
-    try { await (await w).terminate(); } catch (e) { /* 已终止 */ }
+    try {
+      await (await w).terminate();
+    } catch (e) {
+      /* 已终止 */
+    }
   }
   logger.info('[OCR] tesseract worker 已终止');
 }

@@ -18,11 +18,15 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('MessageRecords', ['userId', 'isRead'], { name: 'message_records_user_read' });
-    await queryInterface.addIndex('MessageRecords', ['userId', 'createdAt'], { name: 'message_records_user_created' });
+    await queryInterface.addIndex('MessageRecords', ['userId', 'isRead'], {
+      name: 'message_records_user_read',
+    });
+    await queryInterface.addIndex('MessageRecords', ['userId', 'createdAt'], {
+      name: 'message_records_user_created',
+    });
   },
   async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('MessageRecords');
     await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_MessageRecords_level"');
-  }
+  },
 };

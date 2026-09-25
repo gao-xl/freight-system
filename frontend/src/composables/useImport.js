@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { ElMessageBox, ElMessage } from 'element-plus';
+import { ElMessage } from 'element-plus';
 
 // 通用 Excel 批量导入逻辑
 // opts: { importAPI: (fd)=>Promise, templateAPI: ()=>Promise(blob), refresh: ()=>void, fileName: string }
@@ -23,7 +23,9 @@ export function useImport(opts) {
   async function downloadTemplate() {
     try {
       const resp = await opts.templateAPI();
-      const blob = new Blob([resp.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const blob = new Blob([resp.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

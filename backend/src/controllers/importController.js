@@ -21,7 +21,8 @@ const {
 function importGuard(action) {
   return (req, res, next) => {
     const cfg = BIZ_CONFIG[req.params.biz];
-    if (!cfg) return res.status(400).json({ code: 1, message: `不支持的导入类型：${req.params.biz}` });
+    if (!cfg)
+      return res.status(400).json({ code: 1, message: `不支持的导入类型：${req.params.biz}` });
     return requirePermission(cfg.module, action)(req, res, next);
   };
 }
@@ -62,7 +63,10 @@ const template = asyncHandler(async (req, res) => {
   const cfg = BIZ_CONFIG[req.params.biz];
   if (!cfg) return fail(res, `不支持的导入类型：${req.params.biz}`, 1, 400);
   const buf = buildTemplateBuffer(cfg);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', `attachment; filename="${cfg.biz}-import-template.xlsx"`);
   res.send(Buffer.from(buf));
 });
@@ -160,9 +164,14 @@ const importFile = asyncHandler(async (req, res) => {
   }
 
   // 一次性取回库中已存在的唯一字段值集合
-  const inFileValues = [...new Set(rows.map((r) => cleanValue(pick(r, cfg.uniqueColumn))).filter(Boolean))];
+  const inFileValues = [
+    ...new Set(rows.map((r) => cleanValue(pick(r, cfg.uniqueColumn))).filter(Boolean)),
+  ];
   const existing = inFileValues.length
-    ? await cfg.model.findAll({ where: { [cfg.uniqueField]: { [Op.in]: inFileValues } }, attributes: [cfg.uniqueField] })
+    ? await cfg.model.findAll({
+        where: { [cfg.uniqueField]: { [Op.in]: inFileValues } },
+        attributes: [cfg.uniqueField],
+      })
     : [];
   const existingSet = new Set(existing.map((x) => String(x[cfg.uniqueField])));
 

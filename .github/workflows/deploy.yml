@@ -19,7 +19,7 @@
 name: Deploy
 
 on:
-  workflow_dispatch:        # 手动触发
+  workflow_dispatch: # 手动触发
     inputs:
       env:
         description: 部署环境

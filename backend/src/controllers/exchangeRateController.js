@@ -2,7 +2,12 @@
 // 数据源 ExchangeRate 表（月固定汇率，rateDate 存当月首日）+ 外部适配器 + 内置兜底
 const { Op } = require('sequelize');
 const { ExchangeRate } = require('../services/dataAccess');
-const { getRate, refreshExchangeRates, periodOf, monthRange } = require('../services/externalService');
+const {
+  getRate,
+  refreshExchangeRates,
+  periodOf,
+  monthRange,
+} = require('../services/externalService');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logger } = require('../utils/logger');
 
@@ -44,7 +49,7 @@ async function effectiveRates(base = 'USD', period) {
       rate: row ? Number(row.rate) : (fallback ?? null),
       rateDate: row ? row.rateDate : null,
       period: row ? row.rateDate.slice(0, 7) : null,
-      source: inMonth ? 'db' : (latest ? 'latest' : 'fallback'),
+      source: inMonth ? 'db' : latest ? 'latest' : 'fallback',
       isCurrent: !!inMonth,
       fallbackRate: fallback ?? null,
     };
@@ -55,7 +60,8 @@ async function effectiveRates(base = 'USD', period) {
 // 查询汇率列表（GET /exchange-rates?base=USD&period=YYYY-MM，兼容 rateDate=YYYY-MM-DD）
 const list = asyncHandler(async (req, res) => {
   const base = String(req.query.base || process.env.FX_BASE || 'USD').toUpperCase();
-  const period = req.query.period || (req.query.rateDate ? periodOf(req.query.rateDate) : undefined);
+  const period =
+    req.query.period || (req.query.rateDate ? periodOf(req.query.rateDate) : undefined);
   const data = await effectiveRates(base, period);
   ok(res, data);
 });
@@ -67,25 +73,38 @@ const update = asyncHandler(async (req, res) => {
   const row = await ExchangeRate.findByPk(req.params.id);
   if (!row) return fail(res, '汇率记录不存在', 1, 404);
   await row.update({ rate: Number(rate.toFixed(6)) });
-  logger.info(`[EXCHANGE] 手动修改汇率 ${row.baseCurrency}/${row.targetCurrency} → ${rate}（${row.rateDate}）`);
+  logger.info(
+    `[EXCHANGE] 手动修改汇率 ${row.baseCurrency}/${row.targetCurrency} → ${rate}（${row.rateDate}）`
+  );
   ok(res, row, '汇率已更新');
 });
 
 // 新增/覆盖某会计期间汇率（POST /exchange-rates { baseCurrency, targetCurrency, rate, period|rateDate }）
 // 每币种每月一条：写入前清理同月旧行，保证月内固定
 const upsert = asyncHandler(async (req, res) => {
-  const base = String(req.body.baseCurrency || 'USD').toUpperCase().slice(0, 10);
-  const target = String(req.body.targetCurrency || '').toUpperCase().slice(0, 10);
+  const base = String(req.body.baseCurrency || 'USD')
+    .toUpperCase()
+    .slice(0, 10);
+  const target = String(req.body.targetCurrency || '')
+    .toUpperCase()
+    .slice(0, 10);
   const rate = Number(req.body.rate);
   const period = periodOf(req.body.period || req.body.rateDate);
   if (!target) return fail(res, '缺少目标币种', 1, 400);
   if (!Number.isFinite(rate) || rate <= 0) return fail(res, '汇率必须为正数', 1, 400);
   const { start, next } = monthRange(period);
   await ExchangeRate.destroy({
-    where: { baseCurrency: base, targetCurrency: target, rateDate: { [Op.gte]: start, [Op.lt]: next } },
+    where: {
+      baseCurrency: base,
+      targetCurrency: target,
+      rateDate: { [Op.gte]: start, [Op.lt]: next },
+    },
   });
   const row = await ExchangeRate.create({
-    baseCurrency: base, targetCurrency: target, rate: Number(rate.toFixed(6)), rateDate: start,
+    baseCurrency: base,
+    targetCurrency: target,
+    rate: Number(rate.toFixed(6)),
+    rateDate: start,
   });
   ok(res, row, '汇率已保存');
 });
@@ -105,7 +124,13 @@ const convert = asyncHandler(async (req, res) => {
   if (from === to) return ok(res, { from, to, amount: Number(amount.toFixed(2)), rate: 1 });
   const rate = await getRate(from, to, req.body?.period);
   if (rate == null) return fail(res, `暂无 ${from}→${to} 汇率，请先维护或启用汇率对接`, 1, 404);
-  ok(res, { from, to, amount: Number(amount.toFixed(2)), rate: Number(rate), result: Number((amount * rate).toFixed(2)) });
+  ok(res, {
+    from,
+    to,
+    amount: Number(amount.toFixed(2)),
+    rate: Number(rate),
+    result: Number((amount * rate).toFixed(2)),
+  });
 });
 
 module.exports = { list, update, upsert, refresh, convert };

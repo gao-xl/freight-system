@@ -15,7 +15,14 @@ process.env.DB_USER = process.env.TEST_DB_USER || 'freight';
 process.env.DB_PASSWORD = process.env.TEST_DB_PASSWORD || '';
 
 const config = require('../src/config');
-const { sequelize, Customer, Order, ShipmentTrack, AlertRecord, IntegrationConfig } = require('../src/models');
+const {
+  sequelize,
+  Customer,
+  Order,
+  ShipmentTrack,
+  AlertRecord,
+  IntegrationConfig,
+} = require('../src/models');
 const { adapters } = require('../src/integrations');
 const { runTrackingAutoPull } = require('../src/services/trackingAutoPull');
 
@@ -51,7 +58,12 @@ describe('外部跟踪自动拉取（E1）', () => {
       status: 'in_progress',
       customFields: JSON.stringify({ mmsi: '412000123' }),
     });
-    await ShipmentTrack.create({ orderId: order.id, stage: 'loaded', description: '测试在途', auto: true });
+    await ShipmentTrack.create({
+      orderId: order.id,
+      stage: 'loaded',
+      description: '测试在途',
+      auto: true,
+    });
     // 草稿订单：不应被拉取
     draftOrder = await Order.create({
       orderNo: 'SO-E1-DRAFT',
@@ -63,9 +75,21 @@ describe('外部跟踪自动拉取（E1）', () => {
     });
     // 启用三个跟踪相关适配器
     await IntegrationConfig.bulkCreate([
-      { code: 'ship_schedule', name: '船期查询', baseUrl: 'http://mock-schedule', apiKey: 'k', enabled: true },
+      {
+        code: 'ship_schedule',
+        name: '船期查询',
+        baseUrl: 'http://mock-schedule',
+        apiKey: 'k',
+        enabled: true,
+      },
       { code: 'ais_tracking', name: 'AIS 船舶追踪', apiKey: 'k', enabled: true },
-      { code: 'yard_qingdao', name: '青岛港场站', baseUrl: 'http://mock-yard', apiKey: 'k', enabled: true },
+      {
+        code: 'yard_qingdao',
+        name: '青岛港场站',
+        baseUrl: 'http://mock-yard',
+        apiKey: 'k',
+        enabled: true,
+      },
     ]);
   });
 
@@ -95,20 +119,31 @@ describe('外部跟踪自动拉取（E1）', () => {
 
     // 船期节点：auto 标记 + remark 来源 dedupKey
     const sched = await ShipmentTrack.findOne({
-      where: { orderId: order.id, auto: true, remark: `auto:ship_schedule:${order.id}:eta:${SCHEDULE_ETA}` },
+      where: {
+        orderId: order.id,
+        auto: true,
+        remark: `auto:ship_schedule:${order.id}:eta:${SCHEDULE_ETA}`,
+      },
     });
     assert.ok(sched, '应写入船期同步节点');
     assert.equal(sched.operator, 'SYSTEM(自动拉取)');
 
     // ETA 预警（船期变更）
     const alert = await AlertRecord.findOne({
-      where: { orderId: order.id, type: 'vessel_change', dedupKey: `vessel_change:${order.id}:${SCHEDULE_ETA}` },
+      where: {
+        orderId: order.id,
+        type: 'vessel_change',
+        dedupKey: `vessel_change:${order.id}:${SCHEDULE_ETA}`,
+      },
     });
     assert.ok(alert, '应产生船期变更预警');
 
     // 场站节点
     const yard = await ShipmentTrack.findOne({
-      where: { orderId: order.id, remark: `auto:yard_qingdao:${order.id}:${order.containerNo}:在场:${Date.parse(YARD_EVENT)}` },
+      where: {
+        orderId: order.id,
+        remark: `auto:yard_qingdao:${order.id}:${order.containerNo}:在场:${Date.parse(YARD_EVENT)}`,
+      },
     });
     assert.ok(yard, '应写入场站同步节点');
   });
@@ -130,7 +165,9 @@ describe('外部跟踪自动拉取（E1）', () => {
     // 场站未启用（缺 key 场景）
     await IntegrationConfig.update({ enabled: false }, { where: { code: 'yard_qingdao' } });
     // 船期上游失败（模拟超时/网络异常）
-    adapters['ship_schedule'].query = async () => { throw new Error('模拟上游超时'); };
+    adapters['ship_schedule'].query = async () => {
+      throw new Error('模拟上游超时');
+    };
     // AIS 返回新船位 → 应正常写入
     adapters['ais_tracking'].query = async () => ({ rows: [AIS_POS_2] });
 
@@ -139,13 +176,18 @@ describe('外部跟踪自动拉取（E1）', () => {
     assert.equal(result.created, 1, '仅 AIS 新增（船期失败、场站未启用）');
 
     const ais2 = await ShipmentTrack.findOne({
-      where: { orderId: order.id, remark: `auto:ais_tracking:${order.id}:${AIS_POS_2.LAT.toFixed(3)},${AIS_POS_2.LON.toFixed(3)}` },
+      where: {
+        orderId: order.id,
+        remark: `auto:ais_tracking:${order.id}:${AIS_POS_2.LAT.toFixed(3)},${AIS_POS_2.LON.toFixed(3)}`,
+      },
     });
     assert.ok(ais2, 'AIS 拉取不受船期失败影响');
   });
 
   test('仅在途订单被拉取：草稿订单不产生自动节点', async () => {
-    const draftTracks = await ShipmentTrack.count({ where: { orderId: draftOrder.id, auto: true } });
+    const draftTracks = await ShipmentTrack.count({
+      where: { orderId: draftOrder.id, auto: true },
+    });
     assert.equal(draftTracks, 0, '草稿订单不应被拉取');
   });
 

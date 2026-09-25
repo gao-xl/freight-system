@@ -7,7 +7,11 @@ const code = 'finance';
 async function call(cfg, payload, action) {
   if (!cfg.baseUrl) {
     // 优雅降级：模拟成功并打印日志
-    console.log(`\n=== 财务系统凭证推流 (Mock ${action}) ===\n[Payload]:`, JSON.stringify(payload, null, 2), '\n============================================\n');
+    console.log(
+      `\n=== 财务系统凭证推流 (Mock ${action}) ===\n[Payload]:`,
+      JSON.stringify(payload, null, 2),
+      '\n============================================\n'
+    );
     return { success: true, mock: true, message: 'Simulated success because baseUrl is empty' };
   }
   const url = `${cfg.baseUrl}/api/${action}`;

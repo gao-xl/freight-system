@@ -43,8 +43,13 @@ backupScript.pgDumpAvailable = () => false;
 // 让 listServerBackups 基于真实目录 + 我们注入的 fakeBackups 返回
 restoreSvc.backupDir = () => path.join(TMP, 'backups');
 restoreSvc.listServerBackups = () => [...fakeBackups];
-notifSvc.push = async (data) => { calls.push.push(data); return { ok: true }; };
-eventBus.emit = (name, payload) => { calls.emit.push({ name, payload }); };
+notifSvc.push = async (data) => {
+  calls.push.push(data);
+  return { ok: true };
+};
+eventBus.emit = (name, payload) => {
+  calls.emit.push({ name, payload });
+};
 
 // ── 被测模块（在 mock 之后加载）────────────────────────────
 const scheduler = require('../src/services/backupScheduler');
@@ -75,7 +80,9 @@ describe('备份调度服务', () => {
   });
 
   test('checkBackupFreshness：未超期 → 跳过，不提醒不补备', async () => {
-    calls.emit.length = 0; calls.push.length = 0; calls.create.length = 0;
+    calls.emit.length = 0;
+    calls.push.length = 0;
+    calls.create.length = 0;
     fakeBackups = [{ kind: 'backup', mtime: new Date().toISOString() }];
     const r = await scheduler.checkBackupFreshness({ forceBackup: true });
     assert.strictEqual(r.skipped, true);
@@ -84,31 +91,52 @@ describe('备份调度服务', () => {
   });
 
   test('checkBackupFreshness：超期 → 提醒 + 强制补备', async () => {
-    calls.emit.length = 0; calls.push.length = 0; calls.create.length = 0;
+    calls.emit.length = 0;
+    calls.push.length = 0;
+    calls.create.length = 0;
     fakeBackups = [{ kind: 'backup', mtime: new Date(Date.now() - 40 * 86400000).toISOString() }];
     const r = await scheduler.checkBackupFreshness({ forceBackup: true });
     assert.strictEqual(r.backedUp, true, '应完成补备');
-    assert.ok(calls.emit.some((c) => c.name === 'backup.overdue'), '应发 backup.overdue');
-    assert.ok(calls.push.some((c) => c.eventType === 'backup.overdue'), '应外发超期提醒');
+    assert.ok(
+      calls.emit.some((c) => c.name === 'backup.overdue'),
+      '应发 backup.overdue'
+    );
+    assert.ok(
+      calls.push.some((c) => c.eventType === 'backup.overdue'),
+      '应外发超期提醒'
+    );
     assert.ok(calls.create.length >= 1, '应执行一次备份');
   });
 
   test('checkBackupFreshness：超期但不强制 → 仅提醒不补备', async () => {
-    calls.emit.length = 0; calls.push.length = 0; calls.create.length = 0;
+    calls.emit.length = 0;
+    calls.push.length = 0;
+    calls.create.length = 0;
     fakeBackups = [{ kind: 'backup', mtime: new Date(Date.now() - 40 * 86400000).toISOString() }];
     const r = await scheduler.checkBackupFreshness({ forceBackup: false });
     assert.strictEqual(r.backedUp, false, '非强制不应补备');
-    assert.ok(calls.emit.some((c) => c.name === 'backup.overdue'), '仍应提醒');
+    assert.ok(
+      calls.emit.some((c) => c.name === 'backup.overdue'),
+      '仍应提醒'
+    );
     assert.strictEqual(calls.create.length, 0, '不应执行备份');
   });
 
   test('performBackup：备份成功 → 发 backup.completed + 外发提醒', async () => {
-    calls.emit.length = 0; calls.push.length = 0; calls.create.length = 0;
+    calls.emit.length = 0;
+    calls.push.length = 0;
+    calls.create.length = 0;
     const meta = await scheduler.performBackup('monthly');
     assert.ok(meta.filename && meta.filename.endsWith('.tar.gz'), '应生成备份文件名');
     assert.strictEqual(meta.reason, 'monthly');
-    assert.ok(calls.emit.some((c) => c.name === 'backup.completed'), '应发 backup.completed');
-    assert.ok(calls.push.some((c) => c.eventType === 'backup.completed'), '应外发备份完成提醒');
+    assert.ok(
+      calls.emit.some((c) => c.name === 'backup.completed'),
+      '应发 backup.completed'
+    );
+    assert.ok(
+      calls.push.some((c) => c.eventType === 'backup.completed'),
+      '应外发备份完成提醒'
+    );
   });
 
   test('startBackupScheduler：默认挂载月度 + 超期检查任务', () => {

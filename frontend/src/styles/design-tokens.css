@@ -8,72 +8,82 @@
    ============================================================ */
 :root {
   /* ==========================================================
-     一、品牌色（集装箱蓝）
+     一、品牌色（精工冷钛深海蓝 + 电光青点缀）
      ========================================================== */
-  --brand: #1f5fbf;
-  --brand-hover: #2a6fd6;
-  --brand-dark: #174a96;
-  --brand-light: #eaf1fb;
-  --brand-bg: #f4f8fe;
+  --brand: #0f52ba;
+  --brand-hover: #1a62d6;
+  --brand-dark: #0a3c8a;
+  --brand-light: #e8f0fe;
+  --brand-bg: #f2f6fd;
+
+  --accent-cyan: #0ea5e9;
+  --accent-cyan-light: #e0f2fe;
+  --accent-cyan-dark: #0284c7;
 
   /* ==========================================================
-     二、语义色
+     二、语义色（高可读性企业级）
      ========================================================== */
-  --success: #16a34a;
-  --success-light: #e7f6ec;
+  --success: #059669;
+  --success-light: #ecfdf5;
   --warning: #d97706;
-  --warning-light: #fdf3e3;
-  --danger: #dc2626;
-  --danger-light: #fdecec;
-  --info: #64748b;
-  --info-light: #eef1f5;
+  --warning-light: #fffbeb;
+  --danger: #e11d48;
+  --danger-light: #fff1f2;
+  --info: #475569;
+  --info-light: #f1f5f9;
 
   /* ==========================================================
-     三、中性色
+     三、中性色（冷钛金属调）
      ========================================================== */
-  --text-main: #172033;
-  --text-sub: #5b6b7b;
-  --text-muted: #98a2b3;
-  --border: #e6ebf2;
-  --border-strong: #d3dbe6;
-  --bg-page: #f6f8fb;
+  --text-main: #0f172a;
+  --text-sub: #475569;
+  --text-muted: #94a3b8;
+  --border: #e2e8f0;
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-strong: #cbd5e1;
+  --border-focus: rgba(15, 82, 186, 0.35);
+  --bg-page: #f8fafc;
   --bg-card: #ffffff;
-  --bg-subtle: #f2f5fa;
+  --bg-subtle: #f1f5f9;
 
   /* ==========================================================
-     四、侧边栏（轻盈浅色）
+     四、侧边栏（企业级精密导航）
      ========================================================== */
   --sidebar-bg: #ffffff;
-  --sidebar-bg-2: #f8fafd;
-  --sidebar-border: #e6ebf2;
-  --sidebar-bg-hover: #f2f6fc;
-  --sidebar-active-bg: #eaf1fb;
-  --sidebar-active: #174a96;
-  --sidebar-text: #5b6b7b;
-  --sidebar-text-active: #174a96;
+  --sidebar-bg-2: #f8fafc;
+  --sidebar-border: #e2e8f0;
+  --sidebar-bg-hover: #f1f5f9;
+  --sidebar-active-bg: #e8f0fe;
+  --sidebar-active: #0f52ba;
+  --sidebar-text: #475569;
+  --sidebar-text-active: #0f52ba;
 
   /* ==========================================================
-     五、几何（圆角）
+     五、几何（圆角规范）
      ========================================================== */
   --radius-sm: 6px;
   --radius: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 9999px;
 
   /* ==========================================================
-     六、阴影（分层）
+     六、阴影（分层与环境光）
      ========================================================== */
-  --shadow-xs: 0 1px 2px rgba(23, 32, 51, 0.04);
-  --shadow-sm: 0 1px 2px rgba(23, 32, 51, 0.05), 0 1px 3px rgba(23, 32, 51, 0.03);
-  --shadow-md: 0 2px 6px rgba(23, 32, 51, 0.06), 0 1px 2px rgba(23, 32, 51, 0.03);
-  --shadow-lg: 0 10px 28px rgba(23, 32, 51, 0.10), 0 3px 8px rgba(23, 32, 51, 0.05);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -1px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 4px 8px -2px rgba(15, 23, 42, 0.04);
+  --shadow-glow: 0 0 16px rgba(14, 165, 233, 0.16);
 
   /* ==========================================================
-     七、字体
+     七、字体与等宽排版
      ========================================================== */
-  --font-sans: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
-  --font-num: 'SF Pro Display', 'Segoe UI', Inter, 'PingFang SC', sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, Monaco, monospace;
+  --font-num: 'JetBrains Mono', 'SF Pro Display', 'Segoe UI', Inter, sans-serif;
   --font-size-xs: 12px;
   --font-size-sm: 13px;
   --font-size-base: 14px;
@@ -112,36 +122,36 @@
      ========================================================== */
 
   /* ---- Onboarding（向导 / Checklist / 空状态）---- */
-  --onboard-bg: var(--brand-bg);            /* #f4f8fe 引导卡片底色 */
-  --onboard-border: var(--brand-light);     /* #eaf1fb */
-  --onboard-step-done: var(--success);      /* 步骤已完成 */
-  --onboard-step-current: var(--brand);     /* 当前步骤 */
-  --onboard-step-todo: var(--text-muted);   /* 待做步骤 */
-  --onboard-progress-track: var(--border);  /* 进度条轨道 */
+  --onboard-bg: var(--brand-bg); /* #f4f8fe 引导卡片底色 */
+  --onboard-border: var(--brand-light); /* #eaf1fb */
+  --onboard-step-done: var(--success); /* 步骤已完成 */
+  --onboard-step-current: var(--brand); /* 当前步骤 */
+  --onboard-step-todo: var(--text-muted); /* 待做步骤 */
+  --onboard-progress-track: var(--border); /* 进度条轨道 */
 
   /* ---- Health（三态健康页）---- */
-  --health-ok: var(--success);              /* 绿：通过 */
-  --health-warn: var(--warning);            /* 黄：警告 */
-  --health-fail: var(--danger);             /* 红：失败 */
+  --health-ok: var(--success); /* 绿：通过 */
+  --health-warn: var(--warning); /* 黄：警告 */
+  --health-fail: var(--danger); /* 红：失败 */
 
   /* ---- Help（帮助抽屉）---- */
-  --help-panel-width: 640px;                /* 抽屉宽度（iframe 内容需宽） */
-  --help-bg: #fbfcfe;                        /* 抽屉内容底色 */
+  --help-panel-width: 640px; /* 抽屉宽度（iframe 内容需宽） */
+  --help-bg: #fbfcfe; /* 抽屉内容底色 */
 
   /* ---- Tour（Driver.js 带跑气泡，EP 主题适配）---- */
-  --tour-bubble-bg: var(--bg-card);         /* 白底 */
-  --tour-bubble-radius: var(--radius);      /* 10px 圆角 */
-  --tour-bubble-border: var(--border);      /* 1px 边框 */
-  --tour-bubble-shadow: var(--shadow-sm);   /* 轻阴影 */
+  --tour-bubble-bg: var(--bg-card); /* 白底 */
+  --tour-bubble-radius: var(--radius); /* 10px 圆角 */
+  --tour-bubble-border: var(--border); /* 1px 边框 */
+  --tour-bubble-shadow: var(--shadow-sm); /* 轻阴影 */
   --tour-bubble-max-width: 360px;
-  --tour-highlight: var(--brand);           /* 高亮边框 */
+  --tour-highlight: var(--brand); /* 高亮边框 */
   --tour-highlight-ring: rgba(31, 95, 191, 0.25); /* 高亮外发光 */
-  --tour-overlay: rgba(16, 24, 40, 0.45);   /* 遮罩 */
+  --tour-overlay: rgba(16, 24, 40, 0.45); /* 遮罩 */
 
   /* ---- 图标尺寸规范（全项目统一，禁 emoji）---- */
-  --icon-inline: 16px;      /* 行内图标（字段小问号等） */
-  --icon-button: 20px;      /* 按钮内图标 */
-  --icon-standalone: 24px;  /* 独立图标（浮标等） */
+  --icon-inline: 16px; /* 行内图标（字段小问号等） */
+  --icon-button: 20px; /* 按钮内图标 */
+  --icon-standalone: 24px; /* 独立图标（浮标等） */
 
   /* ---- 动效 ---- */
   --motion-fast: 150ms;

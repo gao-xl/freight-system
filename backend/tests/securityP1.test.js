@@ -29,7 +29,9 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '12345678',
   PORT,
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 for (const k of ['DB_DIALECT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) {
   process.env[k] = env[k];
@@ -43,14 +45,19 @@ let isoGroupId;
 async function waitForHealth(timeoutMs = 20000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch { /* 未就绪 */ }
+    try {
+      if ((await fetch(`${BASE}/api/health`)).ok) return;
+    } catch {
+      /* 未就绪 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。stderr:\n${serverStderr.slice(-2000)}`);
 }
 async function login(username) {
   const r = await fetch(`${BASE}/api/auth/login`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password: '123456' }),
   });
   const j = await r.json();
@@ -60,12 +67,17 @@ async function login(username) {
 const authH = (t) => ({ Authorization: `Bearer ${t}` });
 async function api(method, p, token, body) {
   const r = await fetch(`${BASE}${p}`, {
-    method, headers: { 'Content-Type': 'application/json', ...(token ? authH(token) : {}) },
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? authH(token) : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
   let j = null;
-  try { j = JSON.parse(text); } catch { /* 非 JSON */ }
+  try {
+    j = JSON.parse(text);
+  } catch {
+    /* 非 JSON */
+  }
   return { status: r.status, text, j };
 }
 
@@ -73,11 +85,15 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
   before(async () => {
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'inherit' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env, stdio: 'pipe' });
     serverProc.stdout.on('data', () => {});
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
     // 种子账号 mustChangePassword=true 会触发 forcePasswordChange 拦截业务路由；测试用原密码清除全部测试账号该标记后重登
     const { User } = require('../src/models');
@@ -97,8 +113,19 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
   });
 
   after(async () => {
-    if (serverProc) { try { serverProc.kill('SIGTERM'); } catch { /* ignore */ } }
-    try { const { sequelize } = require('../src/models'); await sequelize.close(); } catch { /* ignore */ }
+    if (serverProc) {
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      const { sequelize } = require('../src/models');
+      await sequelize.close();
+    } catch {
+      /* ignore */
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -115,11 +142,15 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
     assert.equal(opRead.status, 404, `operator 读他组流程应 404, got=${opRead.status}`);
 
     // 反控：operator 改写他组订单流程状态 → 404（跨组写核心订单状态机）
-    const opWrite = await api('PUT', '/api/orders/1/nodes/booking', operatorToken, { status: 'done' });
+    const opWrite = await api('PUT', '/api/orders/1/nodes/booking', operatorToken, {
+      status: 'done',
+    });
     assert.equal(opWrite.status, 404, `operator 改写他组流程应 404, got=${opWrite.status}`);
 
     // 正控：admin 可正常改写（写回 pending，避免污染）
-    const adminWrite = await api('PUT', '/api/orders/1/nodes/booking', adminToken, { status: 'pending' });
+    const adminWrite = await api('PUT', '/api/orders/1/nodes/booking', adminToken, {
+      status: 'pending',
+    });
     assert.equal(adminWrite.status, 200, `admin 改写他组流程应成功: ${adminWrite.text}`);
   });
 
@@ -130,8 +161,17 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
     const { FeeTemplate } = require('../src/models');
     const tpl = await FeeTemplate.create({
       name: 'P1隔离模板-' + Date.now(),
-      items: JSON.stringify([{ direction: 'receivable', category: 'ocean_freight', description: '海运费', amount: 1000, currency: 'USD' }]),
-      groupId: isoGroupId, ownerId: 1,
+      items: JSON.stringify([
+        {
+          direction: 'receivable',
+          category: 'ocean_freight',
+          description: '海运费',
+          amount: 1000,
+          currency: 'USD',
+        },
+      ]),
+      groupId: isoGroupId,
+      ownerId: 1,
     });
 
     // 反控：operator(group, finance:read) 读取他组模板 → 404
@@ -139,7 +179,9 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
     assert.equal(opGet.status, 404, `operator 读他组模板应 404, got=${opGet.status}`);
 
     // 反控：operator 更新他组模板被权限守卫拦截（finance:update 未授）
-    const opUpd = await api('PUT', `/api/fee-templates/${tpl.id}`, operatorToken, { name: 'hacked' });
+    const opUpd = await api('PUT', `/api/fee-templates/${tpl.id}`, operatorToken, {
+      name: 'hacked',
+    });
     assert.equal(opUpd.status, 403, `operator 更新他组模板应被守卫拦截 403, got=${opUpd.status}`);
 
     // 正控：admin(all) 可读
@@ -156,19 +198,31 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
   test('P1-C 号段正控：admin 可创建并回卷 currentSeq，operator 被守卫 403 拦截', async () => {
     const prefix = 'P1N' + Math.floor(Math.random() * 100000);
     const create = await api('POST', '/api/number-segments', adminToken, {
-      bizType: 'invoice_ar', prefix, startSeq: 1, endSeq: 999, digit: 8, enabled: true,
+      bizType: 'invoice_ar',
+      prefix,
+      startSeq: 1,
+      endSeq: 999,
+      digit: 8,
+      enabled: true,
     });
     assert.equal(create.status, 200, `admin 创建号段应成功: ${create.text}`);
     const id = create.j.data.id;
     assert.equal(create.j.data.currentSeq, 0, '初始 currentSeq 应为 0');
 
     // 正控：admin 可回卷 currentSeq（本应允许的运维操作不被误伤）
-    const upd = await api('PUT', `/api/number-segments/${id}`, adminToken, { currentSeq: 5, enabled: false });
+    const upd = await api('PUT', `/api/number-segments/${id}`, adminToken, {
+      currentSeq: 5,
+      enabled: false,
+    });
     assert.equal(upd.status, 200, `admin 更新号段应成功: ${upd.text}`);
     assert.equal(upd.j.data.currentSeq, 5, 'currentSeq 应被更新为 5');
 
     // 反控：operator 无 system:finance 权限 → 403
-    const opCreate = await api('POST', '/api/number-segments', operatorToken, { bizType: 'invoice_ar', prefix: 'XP1', digit: 8 });
+    const opCreate = await api('POST', '/api/number-segments', operatorToken, {
+      bizType: 'invoice_ar',
+      prefix: 'XP1',
+      digit: 8,
+    });
     assert.equal(opCreate.status, 403, `operator 创建号段应 403, got=${opCreate.status}`);
 
     // 清理
@@ -183,9 +237,15 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
     const TAG = 'P1ISO-OVERDUE-' + Date.now();
     const AMT = '1234.5';
     const rec = await FinanceRecord.create({
-      orderId: 1, groupId: isoGroupId, ownerId: 1,
-      direction: 'receivable', category: 'ocean_freight', description: TAG,
-      amount: Number(AMT), currency: 'USD', status: 'unpaid',
+      orderId: 1,
+      groupId: isoGroupId,
+      ownerId: 1,
+      direction: 'receivable',
+      category: 'ocean_freight',
+      description: TAG,
+      amount: Number(AMT),
+      currency: 'USD',
+      status: 'unpaid',
       dueDate: new Date(Date.now() - 10 * 24 * 3600 * 1000),
     });
 
@@ -213,10 +273,24 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
     const { User } = require('../src/models');
     const apiKeyService = require('../src/services/apiKeyService');
     const pwd = await bcrypt.hash('tmp-pass-12345', 10);
-    const u = await User.create({ username: 'p1_apikey' + Date.now(), name: '密钥测试', role: 'operator', password: pwd, status: 'active' });
+    const u = await User.create({
+      username: 'p1_apikey' + Date.now(),
+      name: '密钥测试',
+      role: 'operator',
+      password: pwd,
+      status: 'active',
+    });
 
-    const { plainKey } = await apiKeyService.createKey({ name: 'p1-key', role: 'operator', userId: u.id });
-    assert.equal((await apiKeyService.verifyPlainKey(plainKey))?.userId, u.id, '用户 active 时密钥应有效');
+    const { plainKey } = await apiKeyService.createKey({
+      name: 'p1-key',
+      role: 'operator',
+      userId: u.id,
+    });
+    assert.equal(
+      (await apiKeyService.verifyPlainKey(plainKey))?.userId,
+      u.id,
+      '用户 active 时密钥应有效'
+    );
 
     // 模拟离职/禁用：置为非 active
     await u.update({ status: 'disabled' });

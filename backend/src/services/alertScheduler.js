@@ -23,7 +23,11 @@ function track(promise) {
 
 function stopAlertScheduler() {
   for (const j of jobs) {
-    try { j.stop(); } catch { /* 忽略已停止/无效任务 */ }
+    try {
+      j.stop();
+    } catch {
+      /* 忽略已停止/无效任务 */
+    }
   }
   jobs.length = 0;
   logger.info('[SCHEDULER] 定时任务已停止');
@@ -36,36 +40,44 @@ function startAlertScheduler() {
   const job = cron.schedule('*/30 * * * *', () => {
     if (running) return; // 防重入
     running = true;
-    track((async () => {
-      try {
-        await runAllRules();
-        await runAutomations();
-        await trackJobResult('scheduler:rules+automation', null);
-      } catch (e) {
-        logger.error('[SCHEDULER] 预警/自动化任务失败', { message: e.message });
-        await trackJobResult('scheduler:rules+automation', e);
-      } finally {
-        running = false;
-      }
-    })());
+    track(
+      (async () => {
+        try {
+          await runAllRules();
+          await runAutomations();
+          await trackJobResult('scheduler:rules+automation', null);
+        } catch (e) {
+          logger.error('[SCHEDULER] 预警/自动化任务失败', { message: e.message });
+          await trackJobResult('scheduler:rules+automation', e);
+        } finally {
+          running = false;
+        }
+      })()
+    );
   });
   jobs.push(job);
   // 首次执行（同样纳入在途追踪，停机时等待其完成）
   track(runAllRules().catch((e) => logger.error('[ALERT] 首次扫描失败', { message: e.message })));
-  track(runAutomations().catch((e) => logger.error('[AUTOMATION] 首次执行失败', { message: e.message })));
+  track(
+    runAutomations().catch((e) => logger.error('[AUTOMATION] 首次执行失败', { message: e.message }))
+  );
   // E1 外部跟踪自动拉取（船期 6h / AIS 2h / 场站 4h，复用本调度入口注册）
   jobs.push(...startTrackingAutoPull());
   // P3 汇率自动同步：每日 01:00 检查当月固定汇率，缺失才补录（月内固定，不覆盖已调整的当期汇率）
   const fxJob = cron.schedule('0 1 * * *', () => {
-    track((async () => {
-      try {
-        const n = await refreshExchangeRates(undefined, undefined, undefined, { overwrite: false });
-        logger.info(`[EXTERNAL] 汇率同步完成，补录 ${n} 条`);
-      } catch (e) {
-        logger.error('[EXTERNAL] 汇率同步失败', { message: e.message });
-        await trackJobResult('scheduler:exchange-rate', e);
-      }
-    })());
+    track(
+      (async () => {
+        try {
+          const n = await refreshExchangeRates(undefined, undefined, undefined, {
+            overwrite: false,
+          });
+          logger.info(`[EXTERNAL] 汇率同步完成，补录 ${n} 条`);
+        } catch (e) {
+          logger.error('[EXTERNAL] 汇率同步失败', { message: e.message });
+          await trackJobResult('scheduler:exchange-rate', e);
+        }
+      })()
+    );
   });
   jobs.push(fxJob);
   logger.info('[SCHEDULER] 预警+自动化+汇率同步任务已注册');

@@ -1,4 +1,14 @@
-const { Customer, Order, FinanceRecord, CustomerFollow, User, Invoice, Quotation, Contact, sequelize } = require('../services/dataAccess');
+const {
+  Customer,
+  Order,
+  FinanceRecord,
+  CustomerFollow,
+  User,
+  Invoice,
+  Quotation,
+  Contact,
+  sequelize,
+} = require('../services/dataAccess');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler, genCode } = require('../utils/response');
 const { Op } = require('sequelize');
@@ -22,8 +32,12 @@ const stats = asyncHandler(async (req, res) => {
   const customers = await Customer.findAll({ where: finalWhere });
   const result = [];
   for (const c of customers) {
-    const orderIds = (await Order.findAll({ where: { customerId: c.id }, attributes: ['id'] })).map(o => o.id);
-    const orderCount = await Order.count({ where: { customerId: c.id, status: { [Op.ne]: 'cancelled' } } });
+    const orderIds = (await Order.findAll({ where: { customerId: c.id }, attributes: ['id'] })).map(
+      (o) => o.id
+    );
+    const orderCount = await Order.count({
+      where: { customerId: c.id, status: { [Op.ne]: 'cancelled' } },
+    });
     let receivable = 0;
     if (orderIds.length) {
       const records = await FinanceRecord.findAll({
@@ -42,40 +56,69 @@ const overview = asyncHandler(async (req, res) => {
   const cid = Number(req.params.id);
   const customer = await scopedFindOne(req, Customer, { id: cid });
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
-  const orderIds = (await Order.findAll({ where: { customerId: cid }, attributes: ['id'] })).map((o) => o.id);
+  const orderIds = (await Order.findAll({ where: { customerId: cid }, attributes: ['id'] })).map(
+    (o) => o.id
+  );
   const orderStats = {
     total: orderIds.length,
-    inProgress: await Order.count({ where: { customerId: cid, status: { [Op.in]: ['confirmed', 'in_progress'] } } }),
+    inProgress: await Order.count({
+      where: { customerId: cid, status: { [Op.in]: ['confirmed', 'in_progress'] } },
+    }),
     completed: await Order.count({ where: { customerId: cid, status: 'completed' } }),
     cancelled: await Order.count({ where: { customerId: cid, status: 'cancelled' } }),
   };
-  let receivable = 0, received = 0, receivableBalance = 0;
+  let receivable = 0,
+    received = 0,
+    receivableBalance = 0;
   const finance = orderIds.length
-    ? await FinanceRecord.findAll({ where: { direction: 'receivable', orderId: { [Op.in]: orderIds } } })
+    ? await FinanceRecord.findAll({
+        where: { direction: 'receivable', orderId: { [Op.in]: orderIds } },
+      })
     : [];
   for (const f of finance) {
-    const amt = Number(f.amount), paid = Number(f.paidAmount);
-    receivable += amt; received += paid; receivableBalance += amt - paid;
+    const amt = Number(f.amount),
+      paid = Number(f.paidAmount);
+    receivable += amt;
+    received += paid;
+    receivableBalance += amt - paid;
   }
   const limit = Number(customer.creditLimit) || 0;
   const credit = {
-    limit, used: Number(receivableBalance.toFixed(2)),
+    limit,
+    used: Number(receivableBalance.toFixed(2)),
     remaining: Math.max(0, Number((limit - receivableBalance).toFixed(2))),
     overLimit: limit > 0 && receivableBalance > limit + 0.001,
   };
   const invoices = await Invoice.findAll({
-    where: { customerId: cid }, order: [['id', 'DESC']], limit: 5,
-    attributes: ['id', 'invoiceNo', 'amount', 'currency', 'totalAmount', 'status', 'issuedAt', 'createdAt'],
+    where: { customerId: cid },
+    order: [['id', 'DESC']],
+    limit: 5,
+    attributes: [
+      'id',
+      'invoiceNo',
+      'amount',
+      'currency',
+      'totalAmount',
+      'status',
+      'issuedAt',
+      'createdAt',
+    ],
   });
   const quotes = await Quotation.findAll({
-    where: { customerId: cid }, order: [['id', 'DESC']], limit: 5,
+    where: { customerId: cid },
+    order: [['id', 'DESC']],
+    limit: 5,
     attributes: ['id', 'quoteNo', 'totalAmount', 'currency', 'status', 'createdAt'],
   });
   const followCount = await CustomerFollow.count({ where: { customerId: cid } });
   ok(res, {
-    customer, orderStats,
+    customer,
+    orderStats,
     finance: { receivable, received, receivableBalance: Number(receivableBalance.toFixed(2)) },
-    credit, invoices, quotes, followCount,
+    credit,
+    invoices,
+    quotes,
+    followCount,
   });
 });
 
@@ -101,7 +144,10 @@ const createFollow = asyncHandler(async (req, res) => {
   if (!content) return fail(res, '请填写跟进内容', 1, 400);
   const operatorId = req.user.id;
   const follow = await CustomerFollow.create({
-    customerId, operatorId, type, content,
+    customerId,
+    operatorId,
+    type,
+    content,
     nextFollowAt: nextFollowAt || null,
     status: status || 'done',
   });
@@ -161,7 +207,9 @@ const pendingFollows = asyncHandler(async (req, res) => {
   });
   // 仅保留最近一条待跟进（同客户去重）
   const seen = new Set();
-  const list = rows.filter((r) => (seen.has(r.customerId) ? false : (seen.add(r.customerId), true)));
+  const list = rows.filter((r) =>
+    seen.has(r.customerId) ? false : (seen.add(r.customerId), true)
+  );
   ok(res, list);
 });
 
@@ -186,14 +234,18 @@ const importExcel = asyncHandler(async (req, res) => {
   if (!req.file) return fail(res, '请上传 Excel 文件', 1, 400);
   const rows = parseExcel(req.file.buffer);
   if (!rows.length) return fail(res, '文件中没有数据', 1, 400);
-  const created = [], errors = [];
+  const created = [],
+    errors = [];
   // 归属：导入的客户统一归属到当前用户默认组/本人
   const me = await User.findByPk(req.user.id);
   const defaultGroupId = me?.groupId || null;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const name = cleanStr(r['客户名称']);
-    if (!name) { errors.push(`第 ${i + 2} 行：缺少客户名称`); continue; }
+    if (!name) {
+      errors.push(`第 ${i + 2} 行：缺少客户名称`);
+      continue;
+    }
     const type = cleanStr(r['类型(shipper/consignee/forwarder/other)']);
     const level = cleanStr(r['等级(A/B/C/D)']);
     try {
@@ -220,13 +272,20 @@ const importExcel = asyncHandler(async (req, res) => {
       errors.push(`第 ${i + 2} 行：${e.message}`);
     }
   }
-  ok(res, { created: created.length, failed: errors.length, errors }, `成功导入 ${created.length} 条，失败 ${errors.length} 条`);
+  ok(
+    res,
+    { created: created.length, failed: errors.length, errors },
+    `成功导入 ${created.length} 条，失败 ${errors.length} 条`
+  );
 });
 
 // 下载客户导入模板：GET /customers/import-template
 const importTemplate = asyncHandler(async (req, res) => {
   const buf = buildTemplate(CUSTOMER_HEADERS, '客户导入');
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', 'attachment; filename="customer-import-template.xlsx"');
   res.send(Buffer.from(buf));
 });
@@ -239,7 +298,10 @@ const listContacts = asyncHandler(async (req, res) => {
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
   const rows = await Contact.findAll({
     where: { customerId: customer.id },
-    order: [['isPrimary', 'DESC'], ['id', 'ASC']],
+    order: [
+      ['isPrimary', 'DESC'],
+      ['id', 'ASC'],
+    ],
   });
   ok(res, rows);
 });
@@ -248,19 +310,36 @@ const listContacts = asyncHandler(async (req, res) => {
 const createContact = asyncHandler(async (req, res) => {
   const customer = await scopedFindOne(req, Customer, { id: req.params.id });
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
-  const { name, position, department, phone, mobile, email, wechat, isPrimary, language, remark } = req.body;
+  const { name, position, department, phone, mobile, email, wechat, isPrimary, language, remark } =
+    req.body;
   if (!name) return fail(res, '请填写联系人姓名', 1, 400);
   const t = await sequelize.transaction();
   try {
     if (isPrimary) {
       // 同一客户仅允许一个主联系人，先取消现有主联系人
-      await Contact.update({ isPrimary: false }, { where: { customerId: customer.id, isPrimary: true }, transaction: t });
+      await Contact.update(
+        { isPrimary: false },
+        { where: { customerId: customer.id, isPrimary: true }, transaction: t }
+      );
     }
-    const contact = await Contact.create({
-      customerId: customer.id, name, position, department, phone, mobile, email,
-      wechat, isPrimary: !!isPrimary, language: language || 'cn', remark,
-      groupId: customer.groupId, ownerId: customer.ownerId,
-    }, { transaction: t });
+    const contact = await Contact.create(
+      {
+        customerId: customer.id,
+        name,
+        position,
+        department,
+        phone,
+        mobile,
+        email,
+        wechat,
+        isPrimary: !!isPrimary,
+        language: language || 'cn',
+        remark,
+        groupId: customer.groupId,
+        ownerId: customer.ownerId,
+      },
+      { transaction: t }
+    );
     await t.commit();
     ok(res, contact, '联系人已添加');
   } catch (e) {
@@ -275,13 +354,34 @@ const updateContact = asyncHandler(async (req, res) => {
   if (!contact) return fail(res, '联系人不存在', 1, 404);
   const customer = await scopedFindOne(req, Customer, { id: contact.customerId });
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
-  const { name, position, department, phone, mobile, email, wechat, isPrimary, language, remark } = req.body;
+  const { name, position, department, phone, mobile, email, wechat, isPrimary, language, remark } =
+    req.body;
   const t = await sequelize.transaction();
   try {
     if (isPrimary) {
-      await Contact.update({ isPrimary: false }, { where: { customerId: customer.id, isPrimary: true, id: { [Op.ne]: contact.id } }, transaction: t });
+      await Contact.update(
+        { isPrimary: false },
+        {
+          where: { customerId: customer.id, isPrimary: true, id: { [Op.ne]: contact.id } },
+          transaction: t,
+        }
+      );
     }
-    await contact.update({ name, position, department, phone, mobile, email, wechat, isPrimary: !!isPrimary, language, remark }, { transaction: t });
+    await contact.update(
+      {
+        name,
+        position,
+        department,
+        phone,
+        mobile,
+        email,
+        wechat,
+        isPrimary: !!isPrimary,
+        language,
+        remark,
+      },
+      { transaction: t }
+    );
     await t.commit();
     ok(res, contact, '联系人已更新');
   } catch (e) {

@@ -22,18 +22,27 @@ function createLocalProvider() {
       // 账号锁定中直接拒绝并返回剩余分钟数（423，避免走前端 401 刷新流程）
       if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > now) {
         const remainMin = Math.ceil((new Date(user.lockedUntil).getTime() - now) / 60000);
-        return { ok: false, reason: `登录失败次数过多，账号已锁定，请 ${remainMin} 分钟后再试`, statusCode: 423 };
+        return {
+          ok: false,
+          reason: `登录失败次数过多，账号已锁定，请 ${remainMin} 分钟后再试`,
+          statusCode: 423,
+        };
       }
 
       const validUser = !!user && user.status === 'active';
       // 恒定时间比较：无论用户是否存在/禁用都执行 bcrypt
-      const passwordValid = validUser ? await bcrypt.compare(password, user.password) : await bcrypt.compare(password, DUMMY_HASH);
+      const passwordValid = validUser
+        ? await bcrypt.compare(password, user.password)
+        : await bcrypt.compare(password, DUMMY_HASH);
       if (!validUser || !passwordValid) {
         // 仅对真实存在的活动账号累计失败（不存在的账号不产生可枚举副作用）
         if (validUser) {
           const fails = (user.loginFails || 0) + 1;
           if (fails >= maxFails) {
-            await user.update({ loginFails: 0, lockedUntil: new Date(now + lockoutMinutes * 60000) });
+            await user.update({
+              loginFails: 0,
+              lockedUntil: new Date(now + lockoutMinutes * 60000),
+            });
           } else {
             await user.update({ loginFails: fails });
           }
@@ -43,7 +52,11 @@ function createLocalProvider() {
 
       // 登录成功：清除失败计数与锁定
       await user.update({ lastLoginAt: new Date(), loginFails: 0, lockedUntil: null });
-      return { ok: true, user, identity: { provider: 'local', externalId: null, attributes: { username } } };
+      return {
+        ok: true,
+        user,
+        identity: { provider: 'local', externalId: null, attributes: { username } },
+      };
     },
   };
 }

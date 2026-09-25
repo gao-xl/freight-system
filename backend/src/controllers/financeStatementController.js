@@ -21,10 +21,14 @@ const statement = asyncHandler(async (req, res) => {
   const finalWhere = await scopedWhere(req, { createdAt: { [Op.gte]: start, [Op.lt]: end } });
   const rows = await FinanceRecord.findAll({
     where: finalWhere,
-    include: [{
-      model: Order, as: 'order', attributes: ['id', 'orderNo', 'customerId'],
-      include: [{ model: Customer, as: 'customer', attributes: ['id', 'name'] }],
-    }],
+    include: [
+      {
+        model: Order,
+        as: 'order',
+        attributes: ['id', 'orderNo', 'customerId'],
+        include: [{ model: Customer, as: 'customer', attributes: ['id', 'name'] }],
+      },
+    ],
     order: [['id', 'ASC']],
   });
 
@@ -56,15 +60,26 @@ const statement = asyncHandler(async (req, res) => {
   const customerIdNum = customerId ? Number(customerId) : null;
   if (customerIdNum) {
     const filtered = rows.filter((r) => resolveCustomer(r).id === customerIdNum);
-    const customer = customers.find((c) => c.id === customerIdNum) || { id: customerIdNum, name: `客户#${customerIdNum}` };
-    let receivable = 0, payable = 0;
+    const customer = customers.find((c) => c.id === customerIdNum) || {
+      id: customerIdNum,
+      name: `客户#${customerIdNum}`,
+    };
+    let receivable = 0,
+      payable = 0;
     const records = filtered.map((r) => {
       const amt = Number(r.amount);
       if (r.direction === 'receivable') receivable += amt;
       else payable += amt;
       return toRecord(r);
     });
-    return ok(res, { customer, month, receivable: round2(receivable), payable: round2(payable), balance: round2(receivable - payable), records });
+    return ok(res, {
+      customer,
+      month,
+      receivable: round2(receivable),
+      payable: round2(payable),
+      balance: round2(receivable - payable),
+      records,
+    });
   }
 
   // 未传 customerId：按客户分组
@@ -78,7 +93,12 @@ const statement = asyncHandler(async (req, res) => {
     else g.payable += amt;
     groups.set(key, g);
   }
-  const list = [...groups.values()].map((g) => ({ ...g, receivable: round2(g.receivable), payable: round2(g.payable), balance: round2(g.receivable - g.payable) }));
+  const list = [...groups.values()].map((g) => ({
+    ...g,
+    receivable: round2(g.receivable),
+    payable: round2(g.payable),
+    balance: round2(g.receivable - g.payable),
+  }));
   ok(res, { month, list });
 });
 

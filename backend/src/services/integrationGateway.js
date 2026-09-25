@@ -23,9 +23,9 @@ const cache = require('./cacheService');
 const { EdiMessage, IntegrationConfig } = require('../services/dataAccess');
 
 const DEFAULTS = {
-  rps: 5,              // 每对接每秒请求上限
-  retryAttempts: 3,    // 含首次的总尝试次数
-  backoffMs: 500,      // 指数退避基数
+  rps: 5, // 每对接每秒请求上限
+  retryAttempts: 3, // 含首次的总尝试次数
+  backoffMs: 500, // 指数退避基数
   timeoutMs: 8000,
 };
 
@@ -35,7 +35,9 @@ function readPolicy(cfg) {
   try {
     const parsed = JSON.parse(cfg.config || '{}');
     g = (parsed && parsed.gateway) || {};
-  } catch { /* 忽略坏 JSON */ }
+  } catch {
+    /* 忽略坏 JSON */
+  }
   return {
     rps: Math.max(parseInt(g.rps) || DEFAULTS.rps, 1),
     retryAttempts: Math.min(Math.max(parseInt(g.retryAttempts) || DEFAULTS.retryAttempts, 1), 6),
@@ -51,7 +53,9 @@ function readCreds(cfg) {
   try {
     const parsed = JSON.parse(cfg.config || '{}');
     return parsed || {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 
 // ── 认证头构造 ──
@@ -82,7 +86,8 @@ async function buildHeaders(cfg) {
 // OAuth2 client_credentials：token 结果按剩余有效期缓存，减少平台往返
 async function fetchOAuthToken(cfg, meta) {
   const oauth = meta.oauth || {};
-  const tokenUrl = oauth.tokenUrl || (cfg.baseUrl ? `${cfg.baseUrl.replace(/\/$/, '')}/oauth/token` : '');
+  const tokenUrl =
+    oauth.tokenUrl || (cfg.baseUrl ? `${cfg.baseUrl.replace(/\/$/, '')}/oauth/token` : '');
   const clientId = oauth.clientId || oauth.user;
   const clientSecret = oauth.clientSecret || oauth.pass || cfg.apiKey;
   if (!tokenUrl || !clientId || !clientSecret) {
@@ -94,7 +99,9 @@ async function fetchOAuthToken(cfg, meta) {
     const metaPolicy = readPolicy(cfg);
     await assertSafeUrl(tokenUrl, { allowPrivate: metaPolicy.allowPrivateTargets });
   } catch (e) {
-    logger.warn(`[GW:${cfg.code}] oauth tokenUrl 命中 SSRF 拦截，已跳过 Bearer 认证`, { message: e.message });
+    logger.warn(`[GW:${cfg.code}] oauth tokenUrl 命中 SSRF 拦截，已跳过 Bearer 认证`, {
+      message: e.message,
+    });
     return null;
   }
   const cacheKey = `gw:oauth:${cfg.code}`;
@@ -173,7 +180,11 @@ async function request(code, direction, payload = {}, opts = {}) {
 
   const requestId = opts.idemKey || `gw-${uuid.v4()}`;
   const gwHeaders = await buildHeaders(cfg);
-  const decoratedCfg = { ...cfg.toJSON ? cfg.toJSON() : cfg, gatewayHeaders: gwHeaders, gatewayTimeout: policy.timeoutMs };
+  const decoratedCfg = {
+    ...(cfg.toJSON ? cfg.toJSON() : cfg),
+    gatewayHeaders: gwHeaders,
+    gatewayTimeout: policy.timeoutMs,
+  };
 
   let lastErr = null;
   let lastResult = null;
@@ -185,21 +196,27 @@ async function request(code, direction, payload = {}, opts = {}) {
       lastResult = await fn(payload);
       // 成功→ 落成功日志
       await writeLog({
-        code, requestId, direction,
+        code,
+        requestId,
+        direction,
         messageType: opts.messageType,
         role: opts.role,
         roleId: opts.roleId,
         refNo: opts.refNo,
         success: true,
         attempt,
-        payload, result: lastResult,
+        payload,
+        result: lastResult,
       });
       return { requestId, attempt, data: lastResult };
     } catch (e) {
       lastErr = e;
       const retryable = isRetryableError(e);
       const shouldRetry = retryable && attempt < policy.retryAttempts;
-      logger.warn(`[GW:${code}] 第 ${attempt}/${policy.retryAttempts} 次尝试失败${shouldRetry ? '，准备重试' : ''}`, { message: e.message });
+      logger.warn(
+        `[GW:${code}] 第 ${attempt}/${policy.retryAttempts} 次尝试失败${shouldRetry ? '，准备重试' : ''}`,
+        { message: e.message }
+      );
       if (!shouldRetry) break;
       await sleep(policy.backoffMs * Math.pow(2, attempt - 1));
     }
@@ -207,7 +224,9 @@ async function request(code, direction, payload = {}, opts = {}) {
 
   // 全部失败 → 落失败日志
   await writeLog({
-    code, requestId, direction,
+    code,
+    requestId,
+    direction,
     messageType: opts.messageType,
     role: opts.role,
     roleId: opts.roleId,
@@ -223,7 +242,20 @@ async function request(code, direction, payload = {}, opts = {}) {
 }
 
 // 落 EdiMessage 日志（direction=out）。日志失败不阻断主流程。
-async function writeLog({ code, requestId, direction, messageType, role, roleId, refNo, success, attempt, payload, result, error }) {
+async function writeLog({
+  code,
+  requestId,
+  direction,
+  messageType,
+  role,
+  roleId,
+  refNo,
+  success,
+  attempt,
+  payload,
+  result,
+  error,
+}) {
   const payloadPlain = payload && payload.payload ? payload.payload : payload;
   const record = {
     direction: 'out',
@@ -234,7 +266,11 @@ async function writeLog({ code, requestId, direction, messageType, role, roleId,
     referenceNo: refNo || requestId || '',
     rawContent: JSON.stringify({ requestId, attempt, payload: payloadPlain }).slice(0, 8000),
     status: success ? 'sent' : 'failed',
-    error: error ? String((error && error.response && error.response.data) || (error && error.message) || error).slice(0, 2000) : null,
+    error: error
+      ? String(
+          (error && error.response && error.response.data) || (error && error.message) || error
+        ).slice(0, 2000)
+      : null,
     sentAt: new Date(),
   };
   try {
@@ -258,7 +294,12 @@ async function query(code, payload, opts = {}) {
 async function overview() {
   const rows = await IntegrationConfig.findAll({ where: { enabled: true } });
   logger.info('[GW] 运行态概览注入占位');
-  return rows.map((r) => ({ code: r.code, name: r.name, authType: r.authType, enabled: r.enabled }));
+  return rows.map((r) => ({
+    code: r.code,
+    name: r.name,
+    authType: r.authType,
+    enabled: r.enabled,
+  }));
 }
 
 module.exports = { request, send, query, buildHeaders, overview, DEFAULTS };

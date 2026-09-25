@@ -12,5 +12,9 @@ const crud = (resource) => ({
 });
 
 export const supplierAPI = crud('suppliers');
-export const supplierImportAPI = (formData) => request.post('/suppliers/import', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-export const supplierImportTemplateAPI = () => request.get('/suppliers/import-template', { responseType: 'blob' });
+export const supplierImportAPI = (formData) =>
+  request.post('/suppliers/import', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+export const supplierImportTemplateAPI = () =>
+  request.get('/suppliers/import-template', { responseType: 'blob' });

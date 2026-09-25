@@ -27,7 +27,14 @@ const search = asyncHandler(async (req, res) => {
   const { originPort, destPort, carrier, keyword } = req.query;
   // 缓存指纹：仅取影响结果的查询参数，稳定且隔离不同检索
   const containerTypeRaw = String(req.query.containerType || '').toUpperCase();
-  const seed = ['search', originPort || '', destPort || '', carrier || '', containerTypeRaw, keyword || ''].join('|');
+  const seed = [
+    'search',
+    originPort || '',
+    destPort || '',
+    carrier || '',
+    containerTypeRaw,
+    keyword || '',
+  ].join('|');
   const data = await readThrough(req, 'rate', seed, config.cache.rateTtl, async () => {
     const where = {};
     const conds = [];
@@ -47,7 +54,9 @@ const search = asyncHandler(async (req, res) => {
     conds.push({ [Op.or]: [{ validTo: null }, { validTo: { [Op.gte]: today } }] });
     if (keyword) {
       conds.push({
-        [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({ [f]: { [Op.like]: `%${keyword}%` } })),
+        [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({
+          [f]: { [Op.like]: `%${keyword}%` },
+        })),
       });
     }
     where[Op.and] = conds;
@@ -91,8 +100,21 @@ const compare = asyncHandler(async (req, res) => {
     const finalWhere = await scopedWhere(req, where);
     const rows = await FreightRate.findAll({
       where: finalWhere,
-      order: [['carrier', 'ASC'], ['rate', 'ASC']],
-      attributes: ['id', 'carrier', 'containerType', 'rate', 'currency', 'validFrom', 'validTo', 'route', 'remark'],
+      order: [
+        ['carrier', 'ASC'],
+        ['rate', 'ASC'],
+      ],
+      attributes: [
+        'id',
+        'carrier',
+        'containerType',
+        'rate',
+        'currency',
+        'validFrom',
+        'validTo',
+        'route',
+        'remark',
+      ],
     });
     // 按 承运商+箱型 分组，每组取价格最低的一条
     const bestByKey = new Map();
@@ -123,7 +145,11 @@ const recommend = asyncHandler(async (req, res) => {
   const { originPort, destPort, containerType } = req.query;
   const rateScopeWhere = await scopedWhere(req, {});
   const quoteScopeWhere = await scopedWhere(req, {});
-  const result = await recommendService({ originPort, destPort, containerType }, rateScopeWhere, quoteScopeWhere);
+  const result = await recommendService(
+    { originPort, destPort, containerType },
+    rateScopeWhere,
+    quoteScopeWhere
+  );
   if (result.error) return fail(res, result.error, 1, 400);
   ok(res, result);
 });
@@ -139,4 +165,11 @@ const batchUpdateWrapped = asyncHandler(async (req, res) => {
   await invalidateNamespace('rate').catch(() => {});
 });
 
-module.exports = { ...base, search, compare, recommend, batchRemove: batchRemoveWrapped, batchUpdate: batchUpdateWrapped };
+module.exports = {
+  ...base,
+  search,
+  compare,
+  recommend,
+  batchRemove: batchRemoveWrapped,
+  batchUpdate: batchUpdateWrapped,
+};

@@ -9,7 +9,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  escapeHtml, safeUrl, formatValue, getByPath, resolveFields, renderHTML,
+  escapeHtml,
+  safeUrl,
+  formatValue,
+  getByPath,
+  resolveFields,
+  renderHTML,
 } = require('../src/services/printService');
 
 // ---------------------------------------------------------------------------
@@ -124,7 +129,9 @@ test('resolveFields: 可见字段用业务数据填充', () => {
 });
 
 test('resolveFields: 隐藏字段强制置空', () => {
-  const blocks = [{ type: 'fields', fields: [{ key: 'order.orderNo', show: false, type: 'text' }] }];
+  const blocks = [
+    { type: 'fields', fields: [{ key: 'order.orderNo', show: false, type: 'text' }] },
+  ];
   resolveFields(blocks, { order: { orderNo: 'DEMO-O-1' } });
   assert.equal(blocks[0].fields[0].value, '');
 });
@@ -133,13 +140,15 @@ test('resolveFields: 隐藏字段强制置空', () => {
 // 风险 6：renderHTML 端到端 —— 恶意业务数据在最终 HTML 中已被转义
 // ---------------------------------------------------------------------------
 test('renderHTML: 恶意标题被转义，不产生可执行脚本', () => {
-  const blocks = [{
-    type: 'header',
-    title: 'SEA <script>document.body.innerHTML="x"</script> NOTE',
-    align: 'center',
-    fontSize: 18,
-    bold: false,
-  }];
+  const blocks = [
+    {
+      type: 'header',
+      title: 'SEA <script>document.body.innerHTML="x"</script> NOTE',
+      align: 'center',
+      fontSize: 18,
+      bold: false,
+    },
+  ];
   const html = renderHTML({}, blocks, '', '');
   assert.ok(!html.includes('<script>'), '最终 HTML 不应含 <script>');
   assert.ok(html.includes('&lt;script&gt;'), '应包含转义后的脚本文本');
@@ -158,13 +167,13 @@ test('renderHTML: header bold=false 时不误加粗，值为空白时兜底 cent
 });
 
 test('renderHTML: fields 区块的 label 与 value 均被转义', () => {
-  const blocks = [{
-    type: 'fields',
-    columns: 1,
-    fields: [
-      { label: '收货人 <b>', value: '<img src=x onerror=alert(1)>', show: true },
-    ],
-  }];
+  const blocks = [
+    {
+      type: 'fields',
+      columns: 1,
+      fields: [{ label: '收货人 <b>', value: '<img src=x onerror=alert(1)>', show: true }],
+    },
+  ];
   const html = renderHTML({}, blocks, '', '');
   // 业务字段原始可执行标签必须被转义，不能以可执行形式出现
   assert.ok(!html.includes('<img'), 'img 不应以可执行标签出现');
@@ -187,11 +196,13 @@ test('renderHTML: 正常 logo URL 正常渲染', () => {
 });
 
 test('renderHTML: table 单元格数据被转义', () => {
-  const blocks = [{
-    type: 'table',
-    columns: [{ key: 'name', label: '名称' }],
-    data: [{ name: '<script>alert(3)</script>' }],
-  }];
+  const blocks = [
+    {
+      type: 'table',
+      columns: [{ key: 'name', label: '名称' }],
+      data: [{ name: '<script>alert(3)</script>' }],
+    },
+  ];
   const html = renderHTML({}, blocks, '', '');
   assert.ok(!html.includes('<script>'), '表格数据不应含可执行脚本');
   assert.ok(html.includes('&lt;script&gt;'), '表格数据应被转义');

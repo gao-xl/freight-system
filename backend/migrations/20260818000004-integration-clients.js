@@ -11,7 +11,7 @@ module.exports = {
     const tableExists = async (name) => {
       const r = await queryInterface.sequelize.query(
         `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename='${name}'`,
-        { type: Sequelize.QueryTypes.SELECT },
+        { type: Sequelize.QueryTypes.SELECT }
       );
       return r.length > 0;
     };

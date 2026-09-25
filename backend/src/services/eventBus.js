@@ -64,7 +64,10 @@ const EVENT_TYPES = {
 
 function emit(eventName, payload) {
   const envelope = { event: eventName, payload, time: new Date().toISOString() };
-  logger.info(`[EVENT] ${eventName}`, payload && typeof payload === 'object' ? payload : { payload });
+  logger.info(
+    `[EVENT] ${eventName}`,
+    payload && typeof payload === 'object' ? payload : { payload }
+  );
   // F8 业务事件计数（prometheus 指标）
   metricsService.recordEvent(eventName);
   emitter.emit(eventName, envelope);
@@ -79,8 +82,11 @@ function on(eventName, handler) {
 // 异步监听：捕获异常避免影响主流程
 function onAsync(eventName, handler) {
   emitter.on(eventName, async (env) => {
-    try { await handler(env); }
-    catch (e) { logger.error(`[EVENT] ${eventName} 处理失败`, { message: e.message }); }
+    try {
+      await handler(env);
+    } catch (e) {
+      logger.error(`[EVENT] ${eventName} 处理失败`, { message: e.message });
+    }
   });
 }
 

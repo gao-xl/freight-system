@@ -12,7 +12,10 @@
       :label="type"
       :value="type"
     />
-    <el-option label="自定义" :value="CUSTOM_TYPE" />
+    <el-option
+      label="自定义"
+      :value="CUSTOM_TYPE"
+    />
   </el-select>
   <el-input
     v-if="selectedType === CUSTOM_TYPE"
@@ -50,7 +53,7 @@ function syncFromModelValue(value) {
 }
 
 function handleTypeChange(type) {
-  emit('update:modelValue', type === CUSTOM_TYPE ? customType.value : (type || ''));
+  emit('update:modelValue', type === CUSTOM_TYPE ? customType.value : type || '');
 }
 
 function handleCustomTypeChange(type) {

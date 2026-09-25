@@ -12,7 +12,19 @@ const UPLOAD_DIR = path.resolve(__dirname, '../../uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // 允许上传的扩展名白名单（防上传可执行文件/任意类型）
-const ALLOWED_EXT = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.gif', '.doc', '.docx', '.xls', '.xlsx', '.txt', '.csv']);
+const ALLOWED_EXT = new Set([
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.txt',
+  '.csv',
+]);
 function fileFilter(req, file, cb) {
   const ext = path.extname(file.originalname || '').toLowerCase();
   if (ALLOWED_EXT.has(ext)) return cb(null, true);
@@ -42,7 +54,18 @@ const list = asyncHandler(async (req, res) => {
   const rows = await CustomerAttachment.findAll({
     where: { customerId: customer.id },
     order: [['id', 'DESC']],
-    attributes: ['id', 'customerId', 'category', 'title', 'originalName', 'mimeType', 'size', 'remark', 'uploadedBy', 'createdAt'],
+    attributes: [
+      'id',
+      'customerId',
+      'category',
+      'title',
+      'originalName',
+      'mimeType',
+      'size',
+      'remark',
+      'uploadedBy',
+      'createdAt',
+    ],
   });
   ok(res, rows);
 });
@@ -67,7 +90,11 @@ const create = asyncHandler(async (req, res) => {
     groupId: customer.groupId,
     ownerId: customer.ownerId,
   });
-  ok(res, { id: att.id, category: att.category, title: att.title, originalName, size: att.size }, '上传成功');
+  ok(
+    res,
+    { id: att.id, category: att.category, title: att.title, originalName, size: att.size },
+    '上传成功'
+  );
 });
 
 // 下载：GET /customers/attachments/:id/download

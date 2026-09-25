@@ -8,7 +8,9 @@ export const backupConfigAPI = {
 export const createBackup = () => request.post('/system/backup').then((r) => r.data || r);
 
 export const downloadBackup = async (filename) => {
-  const res = await request.get(`/system/backup/download/${encodeURIComponent(filename)}`, { responseType: 'blob' });
+  const res = await request.get(`/system/backup/download/${encodeURIComponent(filename)}`, {
+    responseType: 'blob',
+  });
   return { blob: res.data, filename };
 };
 
@@ -18,13 +20,15 @@ export const restoreBackup = (payload) => {
   if (payload.file) fd.append('file', payload.file);
   fd.append('scope', payload.scope || 'full');
   if (payload.tables) fd.append('tables', JSON.stringify(payload.tables));
-  if (payload.includeUploads !== undefined) fd.append('includeUploads', payload.includeUploads ? '1' : '0');
+  if (payload.includeUploads !== undefined)
+    fd.append('includeUploads', payload.includeUploads ? '1' : '0');
   return request.post('/system/restore', fd).then((r) => r.data || r);
 };
 
 export const listBackups = () => request.get('/system/backup/list').then((r) => r.data || r);
 
-export const deleteBackup = (filename) => request.delete(`/system/backup/${encodeURIComponent(filename)}`);
+export const deleteBackup = (filename) =>
+  request.delete(`/system/backup/${encodeURIComponent(filename)}`);
 
 export const inspectBackup = (payload) => {
   const fd = new FormData();

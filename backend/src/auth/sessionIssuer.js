@@ -26,7 +26,12 @@ function setRefreshCookie(res, refreshToken) {
 }
 
 function clearRefreshCookie(res) {
-  res.clearCookie(REFRESH_COOKIE, { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/' });
+  res.clearCookie(REFRESH_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.isProd,
+    path: '/',
+  });
 }
 
 // 签发 access token；携带 sid（会话 id），供端线下线时精确定位撤销
@@ -42,7 +47,12 @@ function signAccessToken(user, sessionId) {
       jti: crypto.randomUUID(),
     },
     config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn, algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE }
+    {
+      expiresIn: config.jwtExpiresIn,
+      algorithm: 'HS256',
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    }
   );
 }
 
@@ -50,7 +60,8 @@ function signAccessToken(user, sessionId) {
 function deviceInfo(req) {
   const ua = req.headers['user-agent'] || '';
   const label = ua ? ua.slice(0, 60) : '未知设备';
-  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || '';
+  const ip =
+    req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || '';
   return { deviceLabel: label, ip, userAgent: ua };
 }
 

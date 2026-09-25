@@ -1,9 +1,10 @@
 const { Op } = require('sequelize');
-const {
-  Order, Booking, CustomsDeclaration, ShipmentTrack,
-} = require('../models');
+const { Order, Booking, CustomsDeclaration, ShipmentTrack } = require('../models');
 const { advanceOne, computeReached } = require('./orderService');
-const { autoCreateReceivable: financeAutoCreateReceivable, findRecord } = require('../domains/finance/financeService');
+const {
+  autoCreateReceivable: financeAutoCreateReceivable,
+  findRecord,
+} = require('../domains/finance/financeService');
 const { record: auditRecord } = require('../core/auditService');
 const { logger } = require('../utils/logger');
 
@@ -56,7 +57,11 @@ async function autoAdvanceFromBooking() {
     const r = await advanceOne(order, 'loaded', OPERATOR, { strict: false });
     if (r.ok) {
       count += 1;
-      await logAudit('auto_advance', order.id, `订舱${b.bookingNo}已装船/发船，自动推进至「装船」节点`);
+      await logAudit(
+        'auto_advance',
+        order.id,
+        `订舱${b.bookingNo}已装船/发船，自动推进至「装船」节点`
+      );
     }
   }
   return count;
@@ -77,7 +82,11 @@ async function autoAdvanceFromCustoms() {
     const r = await advanceOne(order, 'cleared', OPERATOR, { strict: false });
     if (r.ok) {
       count += 1;
-      await logAudit('auto_advance', order.id, `报关${c.customsNo || c.id}已放行，自动推进至「清关」节点`);
+      await logAudit(
+        'auto_advance',
+        order.id,
+        `报关${c.customsNo || c.id}已放行，自动推进至「清关」节点`
+      );
     }
   }
   return count;
@@ -96,10 +105,16 @@ async function autoCreateReceivable() {
   });
   for (const o of orders) {
     const exist = await findRecord({
-      orderId: o.id, direction: 'receivable', description: { [Op.like]: `%#auto%` },
+      orderId: o.id,
+      direction: 'receivable',
+      description: { [Op.like]: `%#auto%` },
     });
     if (!exist) continue;
-    await logAudit('auto_finance', o.id, `订单${o.orderNo}确认，自动生成应收 ${o.currency || 'USD'} ${o.totalAmount}`);
+    await logAudit(
+      'auto_finance',
+      o.id,
+      `订单${o.orderNo}确认，自动生成应收 ${o.currency || 'USD'} ${o.totalAmount}`
+    );
   }
   return created;
 }

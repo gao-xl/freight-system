@@ -58,10 +58,14 @@ const create = asyncHandler(async (req, res) => {
     ownerId: owner,
   });
 
-  ok(res, {
-    ...apiKeyService.toSafeJson(record),
-    key: plainKey,
-  }, '密钥已生成，明文仅本次返回，请立即保存');
+  ok(
+    res,
+    {
+      ...apiKeyService.toSafeJson(record),
+      key: plainKey,
+    },
+    '密钥已生成，明文仅本次返回，请立即保存'
+  );
 });
 
 // 列表：只返回元信息与掩码，不含明文，也不含摘要全文

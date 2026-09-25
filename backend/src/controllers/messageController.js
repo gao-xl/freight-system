@@ -63,7 +63,9 @@ const updatePrefs = asyncHandler(async (req, res) => {
   const disabled = CATEGORIES.filter((c) => body[c] === false || body[c] === 'false');
   await MessagePreference.destroy({ where: { userId: req.user.id } });
   if (disabled.length) {
-    await MessagePreference.bulkCreate(disabled.map((type) => ({ userId: req.user.id, type, enabled: false })));
+    await MessagePreference.bulkCreate(
+      disabled.map((type) => ({ userId: req.user.id, type, enabled: false }))
+    );
   }
   const prefs = {};
   for (const c of CATEGORIES) prefs[c] = !disabled.includes(c);

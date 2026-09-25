@@ -8,7 +8,11 @@ export function parseContentDisposition(disposition, fallback) {
   if (!disposition) return fallback;
   const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   if (star) {
-    try { return decodeURIComponent(star[1].replace(/"/g, '')); } catch { /* 转码失败走下方兜底 */ }
+    try {
+      return decodeURIComponent(star[1].replace(/"/g, ''));
+    } catch {
+      /* 转码失败走下方兜底 */
+    }
   }
   const plain = /filename="?([^";]+)"?/i.exec(disposition);
   return plain ? plain[1].replace(/"/g, '') : fallback;

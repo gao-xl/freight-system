@@ -39,7 +39,14 @@ const listFlowNodes = asyncHandler(async (req, res) => {
   const { bizType } = req.query;
   const where = bizType ? { bizType } : {};
   if (bizType) await ensureFlow(bizType);
-  const rows = await FlowNode.findAll({ where, order: [['bizType', 'ASC'], ['sort', 'ASC'], ['id', 'ASC']] });
+  const rows = await FlowNode.findAll({
+    where,
+    order: [
+      ['bizType', 'ASC'],
+      ['sort', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   ok(res, rows);
 });
 
@@ -59,7 +66,13 @@ const orderNodes = asyncHandler(async (req, res) => {
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
   const bizType = order.type === 'import' ? 'import' : 'export';
   await ensureFlow(bizType);
-  const template = await FlowNode.findAll({ where: { bizType, enabled: true }, order: [['sort', 'ASC'], ['id', 'ASC']] });
+  const template = await FlowNode.findAll({
+    where: { bizType, enabled: true },
+    order: [
+      ['sort', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   const instances = await OrderNode.findAll({ where: { orderId: order.id } });
   const instByCode = Object.fromEntries(instances.map((n) => [n.nodeCode, n]));
   const nodes = template.map((t) => {
@@ -89,9 +102,19 @@ const updateOrderNode = asyncHandler(async (req, res) => {
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
   let inst = await OrderNode.findOne({ where: { orderId: order.id, nodeCode } });
   if (!inst) {
-    inst = await OrderNode.create({ orderId: order.id, nodeCode, status, doneAt: status === 'done' ? new Date() : null, remark });
+    inst = await OrderNode.create({
+      orderId: order.id,
+      nodeCode,
+      status,
+      doneAt: status === 'done' ? new Date() : null,
+      remark,
+    });
   } else {
-    await inst.update({ status, doneAt: status === 'done' ? new Date() : (status === 'pending' ? null : inst.doneAt), remark: remark || inst.remark });
+    await inst.update({
+      status,
+      doneAt: status === 'done' ? new Date() : status === 'pending' ? null : inst.doneAt,
+      remark: remark || inst.remark,
+    });
   }
   ok(res, inst, '节点已更新');
 });
@@ -102,7 +125,19 @@ const flowStats = asyncHandler(async (req, res) => {
     Order.count({ where: await scopedWhere(req, { type: 'export' }) }),
     Order.count({ where: await scopedWhere(req, { type: 'import' }) }),
   ]);
-  ok(res, { export: exp, import: imp, transit: await Order.count({ where: await scopedWhere(req, { type: 'transit' }) }) });
+  ok(res, {
+    export: exp,
+    import: imp,
+    transit: await Order.count({ where: await scopedWhere(req, { type: 'transit' }) }),
+  });
 });
 
-module.exports = { listFlowNodes, updateFlowNode, orderNodes, updateOrderNode, flowStats, DEFAULT_FLOW, ensureFlow };
+module.exports = {
+  listFlowNodes,
+  updateFlowNode,
+  orderNodes,
+  updateOrderNode,
+  flowStats,
+  DEFAULT_FLOW,
+  ensureFlow,
+};

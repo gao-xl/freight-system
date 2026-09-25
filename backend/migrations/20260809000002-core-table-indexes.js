@@ -22,31 +22,48 @@ module.exports = {
     await queryInterface.addIndex('Users', ['status'], { name: 'Users_status' });
 
     // FinanceRecords（应收/应付视图 + 账龄预警 + 订单归属）
-    await queryInterface.addIndex('FinanceRecords', ['orderId'], { name: 'FinanceRecords_orderId' });
-    await queryInterface.addIndex('FinanceRecords', ['direction', 'status'], { name: 'FinanceRecords_direction_status' });
-    await queryInterface.addIndex('FinanceRecords', ['dueDate'], { name: 'FinanceRecords_dueDate' });
+    await queryInterface.addIndex('FinanceRecords', ['orderId'], {
+      name: 'FinanceRecords_orderId',
+    });
+    await queryInterface.addIndex('FinanceRecords', ['direction', 'status'], {
+      name: 'FinanceRecords_direction_status',
+    });
+    await queryInterface.addIndex('FinanceRecords', ['dueDate'], {
+      name: 'FinanceRecords_dueDate',
+    });
 
     // 子表归属过滤（belongsTo Order）
     await queryInterface.addIndex('Bookings', ['orderId'], { name: 'Bookings_orderId' });
     await queryInterface.addIndex('Bookings', ['status'], { name: 'Bookings_status' });
-    await queryInterface.addIndex('CustomsDeclarations', ['orderId'], { name: 'CustomsDeclarations_orderId' });
-    await queryInterface.addIndex('CustomsDeclarations', ['status'], { name: 'CustomsDeclarations_status' });
-    await queryInterface.addIndex('ShipmentTracks', ['orderId'], { name: 'ShipmentTracks_orderId' });
+    await queryInterface.addIndex('CustomsDeclarations', ['orderId'], {
+      name: 'CustomsDeclarations_orderId',
+    });
+    await queryInterface.addIndex('CustomsDeclarations', ['status'], {
+      name: 'CustomsDeclarations_status',
+    });
+    await queryInterface.addIndex('ShipmentTracks', ['orderId'], {
+      name: 'ShipmentTracks_orderId',
+    });
     await queryInterface.addIndex('Documents', ['orderId'], { name: 'Documents_orderId' });
   },
   async down(queryInterface) {
     const indexes = [
-      ['Orders', 'Orders_customerId'], ['Orders', 'Orders_status'],
-      ['Orders', 'Orders_createdAt'], ['Orders', 'Orders_salesId'],
-      ['Customers', 'Customers_status'], ['Customers', 'Customers_name'],
+      ['Orders', 'Orders_customerId'],
+      ['Orders', 'Orders_status'],
+      ['Orders', 'Orders_createdAt'],
+      ['Orders', 'Orders_salesId'],
+      ['Customers', 'Customers_status'],
+      ['Customers', 'Customers_name'],
       ['Users', 'Users_status'],
       ['FinanceRecords', 'FinanceRecords_orderId'],
       ['FinanceRecords', 'FinanceRecords_direction_status'],
       ['FinanceRecords', 'FinanceRecords_dueDate'],
-      ['Bookings', 'Bookings_orderId'], ['Bookings', 'Bookings_status'],
+      ['Bookings', 'Bookings_orderId'],
+      ['Bookings', 'Bookings_status'],
       ['CustomsDeclarations', 'CustomsDeclarations_orderId'],
       ['CustomsDeclarations', 'CustomsDeclarations_status'],
-      ['ShipmentTracks', 'ShipmentTracks_orderId'], ['Documents', 'Documents_orderId'],
+      ['ShipmentTracks', 'ShipmentTracks_orderId'],
+      ['Documents', 'Documents_orderId'],
     ];
     for (const [table, name] of indexes) {
       await queryInterface.removeIndex(table, name).catch(() => {});

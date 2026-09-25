@@ -41,7 +41,9 @@ module.exports = {
     }
     const indexes = await queryInterface.showIndex('FinanceRecords');
     if (!indexes.some((i) => i.name === 'finance_records_settle_month')) {
-      await queryInterface.addIndex('FinanceRecords', ['settleMonth'], { name: 'finance_records_settle_month' });
+      await queryInterface.addIndex('FinanceRecords', ['settleMonth'], {
+        name: 'finance_records_settle_month',
+      });
     }
   },
 

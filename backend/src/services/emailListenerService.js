@@ -13,27 +13,57 @@ const { genCode } = require('../utils/response');
 // 邮件附件落盘目录（与单证上传同级的 uploads/email/ 子目录，uuid 命名保留扩展名）
 const UPLOAD_DIR = path.resolve(__dirname, '../../uploads/email');
 // 附件扩展名白名单（与 documentController 一致，防存可执行文件）
-const ALLOWED_EXT = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.gif', '.doc', '.docx', '.xls', '.xlsx', '.txt', '.csv']);
+const ALLOWED_EXT = new Set([
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.txt',
+  '.csv',
+]);
 
 // 订单字段组中至少一项有值才视为"具备建单信号"
 function hasOrderSignal(order = {}) {
-  return ['originPort', 'destPort', 'cargoDesc', 'containerNo', 'packageCount', 'shipperName', 'consigneeName']
-    .some((k) => order[k] != null && order[k] !== '');
+  return [
+    'originPort',
+    'destPort',
+    'cargoDesc',
+    'containerNo',
+    'packageCount',
+    'shipperName',
+    'consigneeName',
+  ].some((k) => order[k] != null && order[k] !== '');
 }
 
 // 只取 AI 抽取里合法的订单字段（防字段注入/脏数据进订单）
 function pickOrderFields(order = {}) {
   const out = {};
-  const strFields = ['originPort', 'destPort', 'shipperName', 'consigneeName', 'cargoDesc', 'containerNo'];
+  const strFields = [
+    'originPort',
+    'destPort',
+    'shipperName',
+    'consigneeName',
+    'cargoDesc',
+    'containerNo',
+  ];
   for (const k of strFields) {
     const v = order[k];
     if (typeof v === 'string' && v.trim()) out[k] = v.trim();
   }
-  const numFields = { cargoWeight: Number(order.cargoWeight), cargoVolume: Number(order.cargoVolume) };
+  const numFields = {
+    cargoWeight: Number(order.cargoWeight),
+    cargoVolume: Number(order.cargoVolume),
+  };
   for (const [k, v] of Object.entries(numFields)) {
     if (Number.isFinite(v) && v > 0) out[k] = v;
   }
-  if (Number.isInteger(order.packageCount) && order.packageCount > 0) out.packageCount = order.packageCount;
+  if (Number.isInteger(order.packageCount) && order.packageCount > 0)
+    out.packageCount = order.packageCount;
   for (const k of ['type', 'mode', 'serviceType']) {
     if (typeof order[k] === 'string' && order[k]) out[k] = order[k];
   }
@@ -94,7 +124,7 @@ class EmailListenerService {
       port,
       secure: true,
       auth: { user, pass },
-      logger: false
+      logger: false,
     });
 
     try {
@@ -119,7 +149,14 @@ class EmailListenerService {
     const fromEmail = (from.address || 'unknown@unknown').toLowerCase();
     const fromName = from.name || '';
     const subject = mail.subject || '(无主题)';
-    const bodyText = mail.text || (mail.html ? String(mail.html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '');
+    const bodyText =
+      mail.text ||
+      (mail.html
+        ? String(mail.html)
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : '');
     const receivedAt = mail.date || new Date();
 
     const ai = await aiService.parseIncomingEmail(subject, bodyText);
@@ -137,8 +174,16 @@ class EmailListenerService {
         const r = await orderService.advanceOne(order, 'booked', '邮件系统', { strict: false });
         logger.info(`[Email] 订舱确认推进订单 ${order.orderNo}: ${r.ok ? '成功' : r.message}`);
         await this.saveTask({
-          messageId, fromEmail, fromName, subject, bodyText, receivedAt,
-          ai, customer, status: 'converted', orderId: order.id,
+          messageId,
+          fromEmail,
+          fromName,
+          subject,
+          bodyText,
+          receivedAt,
+          ai,
+          customer,
+          status: 'converted',
+          orderId: order.id,
           attachmentsMeta: this.saveAttachments(mail.attachments),
         });
         await this.client.messageFlagsAdd(msg.uid, ['\\Seen'], { uid: true });
@@ -149,21 +194,25 @@ class EmailListenerService {
 
     // 自动建单：置信度达标 + 匹配到客户 + 有建单信号 → 建 draft 订单
     const orderFields = pickOrderFields(ai.order);
-    const canAutoCreate = ai.confidence >= this.autoCreateThreshold && customer && hasOrderSignal(orderFields);
+    const canAutoCreate =
+      ai.confidence >= this.autoCreateThreshold && customer && hasOrderSignal(orderFields);
 
     let status = 'pending';
     let orderId = null;
     if (canAutoCreate) {
       const t = await sequelize.transaction();
       try {
-        const order = await Order.create({
-          ...orderFields,
-          customerId: customer.id,
-          orderNo: genCode('SO'),
-          status: 'draft',
-          groupId: customer.groupId,
-          remark: `邮件自动建单：${subject}`,
-        }, { transaction: t });
+        const order = await Order.create(
+          {
+            ...orderFields,
+            customerId: customer.id,
+            orderNo: genCode('SO'),
+            status: 'draft',
+            groupId: customer.groupId,
+            remark: `邮件自动建单：${subject}`,
+          },
+          { transaction: t }
+        );
         orderId = order.id;
         status = 'auto_created';
         await t.commit();
@@ -177,8 +226,16 @@ class EmailListenerService {
     }
 
     await this.saveTask({
-      messageId, fromEmail, fromName, subject, bodyText, receivedAt,
-      ai, customer, status, orderId,
+      messageId,
+      fromEmail,
+      fromName,
+      subject,
+      bodyText,
+      receivedAt,
+      ai,
+      customer,
+      status,
+      orderId,
       attachmentsMeta: this.saveAttachments(mail.attachments),
     });
     await this.client.messageFlagsAdd(msg.uid, ['\\Seen'], { uid: true });
@@ -196,7 +253,12 @@ class EmailListenerService {
         if (!ALLOWED_EXT.has(ext)) continue;
         const filename = `${uuidv4()}${ext || '.bin'}`;
         fs.writeFileSync(path.join(UPLOAD_DIR, filename), att.content);
-        meta.push({ filename: att.filename || filename, size: att.size || att.content.length, path: path.join(UPLOAD_DIR, filename), contentType: att.contentType || '' });
+        meta.push({
+          filename: att.filename || filename,
+          size: att.size || att.content.length,
+          path: path.join(UPLOAD_DIR, filename),
+          contentType: att.contentType || '',
+        });
       }
     } catch (e) {
       logger.error('[Email] 附件保存失败', e);
@@ -204,7 +266,19 @@ class EmailListenerService {
     return meta.length ? JSON.stringify(meta) : null;
   }
 
-  async saveTask({ messageId, fromEmail, fromName, subject, bodyText, receivedAt, ai, customer, status, orderId, attachmentsMeta }) {
+  async saveTask({
+    messageId,
+    fromEmail,
+    fromName,
+    subject,
+    bodyText,
+    receivedAt,
+    ai,
+    customer,
+    status,
+    orderId,
+    attachmentsMeta,
+  }) {
     try {
       const task = await EmailTask.create({
         messageId,
@@ -266,7 +340,11 @@ class EmailListenerService {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     if (this.client) {
-      try { await this.client.logout(); } catch (e) { /* 连接已断开时忽略 */ }
+      try {
+        await this.client.logout();
+      } catch (e) {
+        /* 连接已断开时忽略 */
+      }
       this.client = null;
     }
   }

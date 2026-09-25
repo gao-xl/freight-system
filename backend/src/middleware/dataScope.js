@@ -1,4 +1,7 @@
+'use strict';
+
 const { Op } = require('sequelize');
+
 const { getPermissions } = require('../services/permissionService');
 const { User, UserGroup, Group } = require('../models');
 
@@ -42,7 +45,8 @@ function narrowScopeByApiKey(scope, apiKey) {
   if (!apiKey) return scope;
   let result = scope;
   if (apiKey.groupId != null) {
-    const allowed = result.scope === 'all' || !result.groupIds || result.groupIds.includes(apiKey.groupId);
+    const allowed =
+      result.scope === 'all' || !result.groupIds || result.groupIds.includes(apiKey.groupId);
     // 密钥指定的小组不在用户可见范围内时，给出空集合而不是放行
     result = { scope: 'group', groupIds: allowed ? [apiKey.groupId] : [] };
   }
@@ -132,4 +136,15 @@ async function buildOrderScopeWhere(req, baseWhere = {}) {
 const scoped = (module, action) => [dataScope];
 // 注意：dataScope 需在 query 前运行，且 authRequired 在前
 
-module.exports = { resolveDataScope, narrowScopeByApiKey, dataScope, getScope, scopedWhere, scopedFindOne, attachOwnership, hasScopeColumns, buildOrderScopeWhere, scoped };
+module.exports = {
+  resolveDataScope,
+  narrowScopeByApiKey,
+  dataScope,
+  getScope,
+  scopedWhere,
+  scopedFindOne,
+  attachOwnership,
+  hasScopeColumns,
+  buildOrderScopeWhere,
+  scoped,
+};

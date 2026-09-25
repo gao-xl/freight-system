@@ -23,7 +23,10 @@ const pdfCache = new Map();
 // 否则高权限用户（如 admin，scope=all）先渲染并缓存后，
 // 低权限用户（group/self）打印同单据时会命中该缓存，导致跨组/跨用户数据泄漏（H-01）。
 function cacheKey(templateId, docType, bizId, opts, scopeSig) {
-  return crypto.createHash('md5').update(JSON.stringify({ templateId, docType, bizId, opts, scope: scopeSig })).digest('hex');
+  return crypto
+    .createHash('md5')
+    .update(JSON.stringify({ templateId, docType, bizId, opts, scope: scopeSig }))
+    .digest('hex');
 }
 
 // 生成稳定的数据范围签名（用于缓存键隔离）。req 为空（模板预览等无请求场景）时退化为 'default'。
@@ -36,7 +39,10 @@ function scopeSignature(req) {
 function cacheGet(key) {
   const hit = pdfCache.get(key);
   if (!hit) return null;
-  if (Date.now() > hit.expireAt) { pdfCache.delete(key); return null; }
+  if (Date.now() > hit.expireAt) {
+    pdfCache.delete(key);
+    return null;
+  }
   return hit.value;
 }
 function cacheSet(key, value, ttlMs) {
@@ -74,7 +80,11 @@ function findCjkFont() {
       if (!fonts.length) continue;
       // 优先简体中文风格（CJKsc / Sans CJK SC 等明确标识；yahei/wqy/hei 为文泉驿/雅黑等简体字体）。
       // 注意：不能用裸 /sc/ 匹配——"Sans CJK" 里的 s+C 会误命中，必须用含前后缀的精确写法。
-      const target = fonts.find((f) => /CJKsc|Sans CJK SC|sc-Regular|simp|yahei|wqy|hei|zh/i.test(`${f.postscriptName || ''} ${f.fullName || ''}`));
+      const target = fonts.find((f) =>
+        /CJKsc|Sans CJK SC|sc-Regular|simp|yahei|wqy|hei|zh/i.test(
+          `${f.postscriptName || ''} ${f.fullName || ''}`
+        )
+      );
       const font = target || fonts[0];
       return { path: p, postscriptName: font.postscriptName };
     } catch (e) {
@@ -104,7 +114,8 @@ function escapeHtml(value) {
 function safeUrl(value) {
   if (value == null) return '';
   const s = String(value).trim();
-  if (/^(https?:)?\/\//i.test(s) || /^\/(?!\/)/.test(s) || /^[^/\\:]+$/.test(s)) return escapeHtml(s);
+  if (/^(https?:)?\/\//i.test(s) || /^\/(?!\/)/.test(s) || /^[^/\\:]+$/.test(s))
+    return escapeHtml(s);
   return '';
 }
 
@@ -118,7 +129,9 @@ function formatValue(value, type) {
   }
   if (type === 'money') {
     const n = Number(value);
-    return isNaN(n) ? value : n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return isNaN(n)
+      ? value
+      : n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   return String(value);
 }
@@ -128,7 +141,10 @@ function resolveFields(blocks, bizData) {
   for (const block of blocks) {
     if (block.type === 'fields' && Array.isArray(block.fields)) {
       for (const f of block.fields) {
-        if (!f.show) { f.value = ''; continue; }
+        if (!f.show) {
+          f.value = '';
+          continue;
+        }
         const raw = getByPath(bizData, f.key);
         f.value = formatValue(raw, f.type);
       }
@@ -145,15 +161,22 @@ function blockToHtml(block) {
       const fontWeight = block.bold === true ? 'bold' : 'normal';
       return `<div class="blk-header" style="text-align:${escapeHtml(block.align) || 'center'};font-size:${escapeHtml(block.fontSize) || 18}px;font-weight:${fontWeight};">${escapeHtml(block.title)}</div>`;
     case 'logo':
-      return safeUrl(block.url) ? `<div class="blk-logo"><img src="${safeUrl(block.url)}" style="width:${escapeHtml(block.width) || 160}px"/></div>` : '';
+      return safeUrl(block.url)
+        ? `<div class="blk-logo"><img src="${safeUrl(block.url)}" style="width:${escapeHtml(block.width) || 160}px"/></div>`
+        : '';
     case 'fields': {
       const rows = [];
       const cols = block.columns || 2;
       let row = [];
       for (const f of block.fields || []) {
         if (!f.show) continue;
-        row.push(`<div class="field" style="flex:${100 / cols}%;"><span class="label">${escapeHtml(f.label)}：</span><span class="val">${escapeHtml(f.value)}</span></div>`);
-        if (row.length >= cols) { rows.push(row); row = []; }
+        row.push(
+          `<div class="field" style="flex:${100 / cols}%;"><span class="label">${escapeHtml(f.label)}：</span><span class="val">${escapeHtml(f.value)}</span></div>`
+        );
+        if (row.length >= cols) {
+          rows.push(row);
+          row = [];
+        }
       }
       if (row.length) rows.push(row);
       return `<div class="blk-fields">${rows.map((r) => `<div class="field-row">${r.join('')}</div>`).join('')}</div>`;
@@ -163,7 +186,12 @@ function blockToHtml(block) {
       const head = cols.map((c) => `<th>${escapeHtml(c.label || c.key)}</th>`).join('');
       // 从 bizData 聚合取行（quotation.items）
       const rowsData = block.data || [];
-      const body = rowsData.map((r) => `<tr>${cols.map((c) => `<td>${escapeHtml(getByPath(r, c.key) ?? '-')}</td>`).join('')}</tr>`).join('');
+      const body = rowsData
+        .map(
+          (r) =>
+            `<tr>${cols.map((c) => `<td>${escapeHtml(getByPath(r, c.key) ?? '-')}</td>`).join('')}</tr>`
+        )
+        .join('');
       return `<div class="blk-table"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     }
     case 'sign':
@@ -185,18 +213,49 @@ function sanitizeTemplateHtml(html) {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')
     .replace(/<script\b[^>]*\/?>/gi, '')
     .replace(/<\/script\s*>/gi, '')
-    .replace(/<\s*(iframe|object|embed|link|meta|base|form|svg|math)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(
+      /<\s*(iframe|object|embed|link|meta|base|form|svg|math)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+      ''
+    )
     .replace(/<\s*\/?\s*(iframe|object|embed|link|meta|base|form|svg|math)\b[^>]*>/gi, '')
     .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src|action)\s*=\s*(["']?)\s*(?:javascript|data):[^"'>]*/gi, (m, attr, q) => `${attr}=${q || ''}'#'`)
+    .replace(
+      /(href|src|action)\s*=\s*(["']?)\s*(?:javascript|data):[^"'>]*/gi,
+      (m, attr, q) => `${attr}=${q || ''}'#'`
+    )
     .replace(/<([a-z][a-z0-9]*)\b[^>]*(?:\/?)>/gi, (m, tag) => (ALLOWED_TAGS.has(tag) ? m : ''));
 }
 
 // 允许保留下来的基础排版标签（自上而下逐个校验）
 const ALLOWED_TAGS = new Set([
-  'div', 'span', 'br', 'p', 'strong', 'b', 'em', 'i', 'u', 's',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'caption',
-  'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'small',
+  'div',
+  'span',
+  'br',
+  'p',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  's',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+  'caption',
+  'ul',
+  'ol',
+  'li',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'hr',
+  'small',
 ]);
 
 // 渲染 HTML
@@ -243,8 +302,22 @@ ${safeFooter ? `<div class="page-footer">${safeFooter}</div>` : ''}
 // H1 修复：req 为当前请求（含 req.dataScope），所有业务取数统一叠加数据范围过滤，
 // 阻断通过枚举 bizId/customerId 越权读取其它小组业务数据的 IDOR 漏洞。
 async function loadBizData(docType, bizId, opts = {}, req = null) {
-  const { Order, Booking, Customer, Quotation, QuotationItem, CustomsDeclaration, Supplier, Invoice, DebitNote, BillOfLading } = require('../models');
-  const { findRecordsByOrderId, findRecordsByOrderIds } = require('../domains/finance/financeService');
+  const {
+    Order,
+    Booking,
+    Customer,
+    Quotation,
+    QuotationItem,
+    CustomsDeclaration,
+    Supplier,
+    Invoice,
+    DebitNote,
+    BillOfLading,
+  } = require('../models');
+  const {
+    findRecordsByOrderId,
+    findRecordsByOrderIds,
+  } = require('../domains/finance/financeService');
   const biz = {};
   // 在既有 where 上叠加数据范围约束（req 为空时退化为不限制，供无请求场景的模板预览使用）
   const scoped = async (where) => (req ? scopedWhere(req, where) : where);
@@ -254,7 +327,19 @@ async function loadBizData(docType, bizId, opts = {}, req = null) {
     return model.findOne({ where, include });
   };
   // D3：debit_note 加入订单取数（DN 基于订单 + 费用明细）
-  if (['bl', 'order', 'packing_list', 'customs', 'statement', 'settlement', 'debit_note', 'gate_in_notice', 'booking_confirmation'].includes(docType)) {
+  if (
+    [
+      'bl',
+      'order',
+      'packing_list',
+      'customs',
+      'statement',
+      'settlement',
+      'debit_note',
+      'gate_in_notice',
+      'booking_confirmation',
+    ].includes(docType)
+  ) {
     const order = await scopedPk(Order, bizId, [
       { model: Customer, as: 'customer' },
       { model: Booking, include: [{ model: Supplier, as: 'supplier' }] },
@@ -300,7 +385,10 @@ async function loadBizData(docType, bizId, opts = {}, req = null) {
     ]);
     if (q) {
       const j = q.toJSON();
-      biz.quotation = { ...j, items: (j.items || []).map((i) => ({ ...i, amount: String(i.amount) })) };
+      biz.quotation = {
+        ...j,
+        items: (j.items || []).map((i) => ({ ...i, amount: String(i.amount) })),
+      };
     }
   }
   if (docType === 'customs') {
@@ -311,34 +399,48 @@ async function loadBizData(docType, bizId, opts = {}, req = null) {
     if (docType === 'statement' && opts.customerId && opts.from) {
       // D4 对账单：按客户 + 期间聚合多票（期初/本期/已收已付/未结余额 + 账单号）
       // H1 修复：customerId 由请求参数控制，必须叠加数据范围约束，防止指定任意客户聚合其账单
-      const orders = await Order.findAll({ where: await scoped({ customerId: opts.customerId }), attributes: ['id'] });
+      const orders = await Order.findAll({
+        where: await scoped({ customerId: opts.customerId }),
+        attributes: ['id'],
+      });
       const orderIds = orders.map((o) => o.id);
       const from = new Date(opts.from);
       const to = opts.to ? new Date(`${opts.to}T23:59:59.999`) : new Date();
-      const fin = orderIds.length
-        ? await findRecordsByOrderIds(orderIds)
-        : [];
-      const period = fin.filter((f) => { const d = new Date(f.createdAt); return d >= from && d <= to; });
-      let openingReceivable = 0, openingPayable = 0; // 期初未结（本期前发生且未收/未付）
-      let periodReceivable = 0, periodPayable = 0;   // 本期发生
-      let received = 0, paid = 0;                    // 本期实收实付（paidAt 落在期间）
-      let receivableBalance = 0, payableBalance = 0; // 截至期末未结余额
+      const fin = orderIds.length ? await findRecordsByOrderIds(orderIds) : [];
+      const period = fin.filter((f) => {
+        const d = new Date(f.createdAt);
+        return d >= from && d <= to;
+      });
+      let openingReceivable = 0,
+        openingPayable = 0; // 期初未结（本期前发生且未收/未付）
+      let periodReceivable = 0,
+        periodPayable = 0; // 本期发生
+      let received = 0,
+        paid = 0; // 本期实收实付（paidAt 落在期间）
+      let receivableBalance = 0,
+        payableBalance = 0; // 截至期末未结余额
       for (const f of fin) {
         const d = new Date(f.createdAt);
-        const amt = Number(f.amount), paidAmt = Number(f.paidAmount);
+        const amt = Number(f.amount),
+          paidAmt = Number(f.paidAmount);
         const payDate = f.paidAt ? new Date(f.paidAt) : null;
         const inPayRange = payDate && payDate >= from && payDate <= to;
         const isRecv = f.direction === 'receivable';
         if (d <= to) {
           if (d < from) {
-            if (isRecv) openingReceivable += amt - paidAmt; else openingPayable += amt - paidAmt;
+            if (isRecv) openingReceivable += amt - paidAmt;
+            else openingPayable += amt - paidAmt;
           } else {
-            if (isRecv) periodReceivable += amt; else periodPayable += amt;
+            if (isRecv) periodReceivable += amt;
+            else periodPayable += amt;
           }
         }
-        if (isRecv) receivableBalance += (d <= to ? amt - paidAmt : 0);
-        else payableBalance += (d <= to ? amt - paidAmt : 0);
-        if (inPayRange) { if (isRecv) received += paidAmt; else paid += paidAmt; }
+        if (isRecv) receivableBalance += d <= to ? amt - paidAmt : 0;
+        else payableBalance += d <= to ? amt - paidAmt : 0;
+        if (inPayRange) {
+          if (isRecv) received += paidAmt;
+          else paid += paidAmt;
+        }
       }
       biz.finance = period.map((f) => f.toJSON());
       biz.statementSummary = {
@@ -445,7 +547,13 @@ async function render(templateId, docType, bizId, opts = {}, req = null) {
     }
     if (!tpl && docType) {
       // 无模板时用默认内容
-      tpl = { docType, content: JSON.stringify(defaultContent(docType)), pageSize: 'A4', header: '', footer: '' };
+      tpl = {
+        docType,
+        content: JSON.stringify(defaultContent(docType)),
+        pageSize: 'A4',
+        header: '',
+        footer: '',
+      };
     }
     const bizData = await loadBizData(tpl.docType || docType, bizId, opts, req);
     const content = typeof tpl.content === 'string' ? JSON.parse(tpl.content) : tpl.content;
@@ -466,4 +574,13 @@ async function render(templateId, docType, bizId, opts = {}, req = null) {
   });
 }
 
-module.exports = { render, resolveFields, renderHTML, loadBizData, getByPath, formatValue, escapeHtml, safeUrl };
+module.exports = {
+  render,
+  resolveFields,
+  renderHTML,
+  loadBizData,
+  getByPath,
+  formatValue,
+  escapeHtml,
+  safeUrl,
+};

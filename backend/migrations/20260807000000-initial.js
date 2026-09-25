@@ -233,9 +233,19 @@ module.exports = {
 
   async down(queryInterface) {
     const tables = [
-      'FinanceRecords', 'ShipmentTracks', 'Documents', 'CustomsDeclarations',
-      'Bookings', 'Orders', 'Suppliers', 'Customers',
-      'RolePermissions', 'UserRoles', 'Permissions', 'Roles', 'Users',
+      'FinanceRecords',
+      'ShipmentTracks',
+      'Documents',
+      'CustomsDeclarations',
+      'Bookings',
+      'Orders',
+      'Suppliers',
+      'Customers',
+      'RolePermissions',
+      'UserRoles',
+      'Permissions',
+      'Roles',
+      'Users',
     ];
     for (const t of tables) await queryInterface.dropTable(t);
   },

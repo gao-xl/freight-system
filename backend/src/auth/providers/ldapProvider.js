@@ -28,7 +28,7 @@ function createLdapProvider(config) {
   const emailField = cfg.emailField || 'mail';
   const displayNameField = cfg.displayNameField || 'cn';
   const autoProvision = !!cfg.autoProvision;
-  const defaultRole = (cfg.defaultRole) || 'operator';
+  const defaultRole = cfg.defaultRole || 'operator';
 
   function buildFilter(username) {
     const tmpl = cfg.searchFilter || `(${usernameField}={{username}})`;
@@ -67,7 +67,11 @@ function createLdapProvider(config) {
 
   function close(client) {
     return new Promise((r) => {
-      try { client.unbind(() => r()); } catch { r(); }
+      try {
+        client.unbind(() => r());
+      } catch {
+        r();
+      }
     });
   }
 

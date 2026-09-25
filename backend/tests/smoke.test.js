@@ -23,7 +23,9 @@ const env = {
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
   // 测试环境关闭外部对接默认地址，避免启动时网络等待
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 
 let serverProc;
@@ -36,7 +38,9 @@ async function waitForHealth(timeoutMs = 20000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -61,19 +65,27 @@ describe('冒烟测试', () => {
     // 1. 种子数据（force sync + 演示数据，写入 PostgreSQL 测试库）
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'inherit' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
 
     // 2. 启动后端
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
     token = await login();
   });
 
   after(async () => {
     if (serverProc) {
-      try { serverProc.kill('SIGTERM'); } catch { /* ignore */ }
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
     }
   });
 

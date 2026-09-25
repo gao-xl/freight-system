@@ -14,10 +14,25 @@ const STATUS_VALUES = ['pending', 'auto_created', 'converted', 'ignored'];
 
 // 可写入订单的字段白名单（与 Order 模型字段对应，防越权写 system 字段）
 const ORDER_FIELDS = [
-  'type', 'mode', 'serviceType', 'originPort', 'destPort',
-  'originPlace', 'destPlace', 'shipperName', 'consigneeName', 'notifyParty',
-  'cargoDesc', 'cargoWeight', 'cargoVolume', 'packageCount', 'containerNo',
-  'etd', 'eta', 'terminal', 'remark',
+  'type',
+  'mode',
+  'serviceType',
+  'originPort',
+  'destPort',
+  'originPlace',
+  'destPlace',
+  'shipperName',
+  'consigneeName',
+  'notifyParty',
+  'cargoDesc',
+  'cargoWeight',
+  'cargoVolume',
+  'packageCount',
+  'containerNo',
+  'etd',
+  'eta',
+  'terminal',
+  'remark',
 ];
 
 function pickOrderBody(body = {}) {
@@ -30,7 +45,11 @@ function pickOrderBody(body = {}) {
 
 function safeJson(str) {
   if (!str) return null;
-  try { return JSON.parse(str); } catch { return null; }
+  try {
+    return JSON.parse(str);
+  } catch {
+    return null;
+  }
 }
 
 // GET /emails/tasks?status=&intent=&page=&pageSize=&keyword=
@@ -55,7 +74,10 @@ const list = asyncHandler(async (req, res) => {
       { model: Order, as: 'order', attributes: ['id', 'orderNo', 'status'] },
       { model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] },
     ],
-    order: [['receivedAt', 'DESC'], ['id', 'DESC']],
+    order: [
+      ['receivedAt', 'DESC'],
+      ['id', 'DESC'],
+    ],
     limit,
     offset,
     distinct: true,
@@ -101,45 +123,59 @@ const confirm = asyncHandler(async (req, res) => {
       if (!order) throw new Error('关联订单不存在，请忽略本条后重新确认');
       await order.update({ ...orderBody, customerId }, { transaction: t });
     } else {
-      order = await Order.create({
-        ...orderBody,
-        customerId,
-        orderNo: genCode('SO'),
-        status: 'draft',
-        groupId: task.groupId || customer.groupId || null,
-        ownerId: req.user.id,
-        remark: orderBody.remark || `邮件建单：${task.subject || ''}`.slice(0, 255),
-      }, { transaction: t });
+      order = await Order.create(
+        {
+          ...orderBody,
+          customerId,
+          orderNo: genCode('SO'),
+          status: 'draft',
+          groupId: task.groupId || customer.groupId || null,
+          ownerId: req.user.id,
+          remark: orderBody.remark || `邮件建单：${task.subject || ''}`.slice(0, 255),
+        },
+        { transaction: t }
+      );
     }
 
     // 附件转单证记录（docType=other，文件已由监听服务落盘）
     const atts = safeJson(task.attachments) || [];
     for (const att of atts) {
       if (!att.path || !fs.existsSync(att.path)) continue;
-      await Document.create({
-        orderId: order.id,
-        docType: 'other',
-        title: (att.filename || '邮件附件').slice(0, 100),
-        filePath: att.path,
-        originalName: (att.filename || '').slice(0, 200),
-        mimeType: (att.contentType || '').slice(0, 100),
-        status: 'draft',
-        groupId: order.groupId,
-        ownerId: req.user.id,
-      }, { transaction: t });
+      await Document.create(
+        {
+          orderId: order.id,
+          docType: 'other',
+          title: (att.filename || '邮件附件').slice(0, 100),
+          filePath: att.path,
+          originalName: (att.filename || '').slice(0, 200),
+          mimeType: (att.contentType || '').slice(0, 100),
+          status: 'draft',
+          groupId: order.groupId,
+          ownerId: req.user.id,
+        },
+        { transaction: t }
+      );
     }
 
-    await task.update({
-      status: 'converted',
-      customerId,
-      orderId: order.id,
-      processedAt: new Date(),
-      processedBy: req.user.id,
-      processedByName: (req.user.username || '').slice(0, 50),
-    }, { transaction: t });
+    await task.update(
+      {
+        status: 'converted',
+        customerId,
+        orderId: order.id,
+        processedAt: new Date(),
+        processedBy: req.user.id,
+        processedByName: (req.user.username || '').slice(0, 50),
+      },
+      { transaction: t }
+    );
 
     await t.commit();
-    eventBus.emit('email.task_created', { emailTaskId: task.id, intent: task.intent, status: 'converted', orderId: order.id });
+    eventBus.emit('email.task_created', {
+      emailTaskId: task.id,
+      intent: task.intent,
+      status: 'converted',
+      orderId: order.id,
+    });
     ok(res, { orderId: order.id, orderNo: order.orderNo }, '建单成功');
   } catch (e) {
     await t.rollback();

@@ -51,7 +51,9 @@ export const useAuthStore = defineStore('auth', {
     // 加载能力开关（PDF 渲染模式等），PDF 关闭时前端据此隐藏/禁用打印按钮
     async loadCapabilities() {
       try {
-        const res = await fetch('/api/system/capabilities', { headers: { Authorization: `Bearer ${this.token}` } });
+        const res = await fetch('/api/system/capabilities', {
+          headers: { Authorization: `Bearer ${this.token}` },
+        });
         if (!res.ok) return;
         const json = await res.json();
         if (json?.data?.pdf?.renderer) this.pdfRenderer = json.data.pdf.renderer;

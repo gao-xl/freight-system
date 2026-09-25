@@ -16,7 +16,12 @@ let subscribed = false;
 function subscribe() {
   if (subscribed) return;
   const events = require('./eventBus');
-  const RATE_EVENTS = ['freightRate.created', 'freightRate.updated', 'freightRate.deleted', 'freightRate.restored'];
+  const RATE_EVENTS = [
+    'freightRate.created',
+    'freightRate.updated',
+    'freightRate.deleted',
+    'freightRate.restored',
+  ];
   for (const name of RATE_EVENTS) {
     events.onAsync(name, async () => {
       try {

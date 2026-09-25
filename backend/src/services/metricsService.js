@@ -53,7 +53,10 @@ const securityEvents = new client.Counter({
 const cacheHits = new client.Counter({ name: 'cache_hits_total', help: '缓存命中次数' });
 const cacheMisses = new client.Counter({ name: 'cache_misses_total', help: '缓存未命中次数' });
 const cacheWrites = new client.Counter({ name: 'cache_writes_total', help: '缓存写入次数' });
-const cacheFallbacks = new client.Counter({ name: 'cache_fallback_total', help: '缓存降级（Redis->内存/源）次数' });
+const cacheFallbacks = new client.Counter({
+  name: 'cache_fallback_total',
+  help: '缓存降级（Redis->内存/源）次数',
+});
 
 // ── DB 连接池 / 事件循环延迟 ──
 const dbPoolGauge = new client.Gauge({
@@ -91,7 +94,9 @@ function recordHttp({ method, route, status, durationMs }) {
     b.total += 1;
     if (status >= 500) b.errors5xx += 1;
     if (bucketsGrew++ % 32 === 0) pruneBuckets();
-  } catch (e) { /* 指标容错 */ }
+  } catch (e) {
+    /* 指标容错 */
+  }
 }
 let bucketsGrew = 0;
 
@@ -102,7 +107,10 @@ function windowCounts(windowSec = 60) {
   let total = 0;
   let errors = 0;
   for (const [sec, b] of secBuckets) {
-    if (sec > from) { total += b.total; errors += b.errors5xx; }
+    if (sec > from) {
+      total += b.total;
+      errors += b.errors5xx;
+    }
   }
   return { total, errors };
 }
@@ -126,7 +134,9 @@ function latencyQuantiles(quantiles = [0.5, 0.95]) {
     if (!hist || !hist.get) return {};
     const { values } = hist.get();
     if (!Array.isArray(values) || !values.length) return {};
-    const bucketStarts = values.map((v) => v.labels && v.labels.le !== undefined ? v.labels.le : null).filter((x) => x !== null);
+    const bucketStarts = values
+      .map((v) => (v.labels && v.labels.le !== undefined ? v.labels.le : null))
+      .filter((x) => x !== null);
     const rawBuckets = values.filter((v) => v.labels && v.labels.le !== undefined);
     const total = rawBuckets.reduce((s, v) => s + (v.value || 0), 0);
     const out = {};
@@ -135,12 +145,17 @@ function latencyQuantiles(quantiles = [0.5, 0.95]) {
       let acc = 0;
       for (const v of rawBuckets) {
         acc += v.value || 0;
-        if (acc >= target) { out[`p${q * 100}`] = Number(v.labels.le); break; }
+        if (acc >= target) {
+          out[`p${q * 100}`] = Number(v.labels.le);
+          break;
+        }
       }
       if (!(`p${q * 100}` in out)) out[`p${q * 100}`] = bucketStarts[bucketStarts.length - 1] || 0;
     }
     return out;
-  } catch (e) { return {}; }
+  } catch (e) {
+    return {};
+  }
 }
 
 // 汇总快照（供监控仪表盘与告警规则复用）
@@ -157,15 +172,22 @@ function snapshot({ dbPool, dbPingMs, cacheHitRate, activeAlerts } = {}) {
     process: {
       rssMB: Math.round((process.memoryUsage().rss || 0) / 1024 / 1024),
       heapMB: Math.round((process.memoryUsage().heapUsed || 0) / 1024 / 1024),
-      cpuPercent: process.cpuUsage ? Math.round(((process.cpuUsage().user + process.cpuUsage().system) / 1000000 / 60) * 100) : 0,
+      cpuPercent: process.cpuUsage
+        ? Math.round(((process.cpuUsage().user + process.cpuUsage().system) / 1000000 / 60) * 100)
+        : 0,
       eventLoopLagMs: Math.round((eventLoopLag.get() || 0) * 10) / 10,
       nodeVersion: process.version,
     },
-    db: dbPool ? {
-      used: dbPool.used, idle: dbPool.idle, available: dbPool.available, maxTotal: dbPool.maxTotal,
-      usedPct: dbPool.maxTotal ? Math.round((dbPool.used / dbPool.maxTotal) * 1000) / 10 : 0,
-      pingMs: dbPingMs != null ? dbPingMs : null,
-    } : null,
+    db: dbPool
+      ? {
+          used: dbPool.used,
+          idle: dbPool.idle,
+          available: dbPool.available,
+          maxTotal: dbPool.maxTotal,
+          usedPct: dbPool.maxTotal ? Math.round((dbPool.used / dbPool.maxTotal) * 1000) / 10 : 0,
+          pingMs: dbPingMs != null ? dbPingMs : null,
+        }
+      : null,
     cache: cacheHitRate != null ? { hitRate: Math.round(cacheHitRate * 10000) / 100 } : null,
     alerts: activeAlerts != null ? { active: activeAlerts } : null,
   };
@@ -173,17 +195,29 @@ function snapshot({ dbPool, dbPingMs, cacheHitRate, activeAlerts } = {}) {
 
 // 记录一次慢请求
 function recordSlow({ method, route }) {
-  try { slowRequests.inc({ method, route }, 1); } catch (e) { /* 容错 */ }
+  try {
+    slowRequests.inc({ method, route }, 1);
+  } catch (e) {
+    /* 容错 */
+  }
 }
 
 // 业务事件计数（由 eventBus 订阅调用）
 function recordEvent(eventName) {
-  try { businessEvents.inc({ event: eventName || 'unknown' }, 1); } catch (e) { /* 容错 */ }
+  try {
+    businessEvents.inc({ event: eventName || 'unknown' }, 1);
+  } catch (e) {
+    /* 容错 */
+  }
 }
 
 // 安全事件计数（A4 加固：auth_fail / permission_denied）
 function recordSecurityEvent(type) {
-  try { securityEvents.inc({ type: type || 'unknown' }, 1); } catch (e) { /* 容错 */ }
+  try {
+    securityEvents.inc({ type: type || 'unknown' }, 1);
+  } catch (e) {
+    /* 容错 */
+  }
 }
 
 // 同步缓存指标（从 cacheService 读取增量）
@@ -196,7 +230,9 @@ function sampleCache(cacheService) {
     cacheWrites.inc(s.writes - lastCacheStats.writes);
     cacheFallbacks.inc(s.fallbacks - lastCacheStats.fallbacks);
     lastCacheStats = { hits: s.hits, misses: s.misses, writes: s.writes, fallbacks: s.fallbacks };
-  } catch (e) { /* 容错 */ }
+  } catch (e) {
+    /* 容错 */
+  }
 }
 
 // 采样 DB 连接池（sequelize 实例）
@@ -207,12 +243,16 @@ function sampleDbPool(sequelize) {
     // pg Pool 的统计入口（不同 pg 版本属性名/初始化时机有差异，全部安全兜底，避免 NaN 污染指标）
     const total = Number.isFinite(pool.totalCount) ? pool.totalCount : 0;
     const idle = Number.isFinite(pool.idleCount) ? pool.idleCount : 0;
-    const available = Number.isFinite(pool.availableCount) ? pool.availableCount : Math.max(total - idle, 0);
+    const available = Number.isFinite(pool.availableCount)
+      ? pool.availableCount
+      : Math.max(total - idle, 0);
     const used = Math.max(total - idle, 0);
     dbPoolGauge.set({ state: 'used' }, used);
     dbPoolGauge.set({ state: 'idle' }, idle);
     dbPoolGauge.set({ state: 'available' }, available);
-  } catch (e) { /* 容错 */ }
+  } catch (e) {
+    /* 容错 */
+  }
 }
 
 // 采样事件循环延迟
@@ -220,7 +260,11 @@ function sampleEventLoop() {
   const start = process.hrtime.bigint();
   setImmediate(() => {
     const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
-    try { eventLoopLag.set(elapsed); } catch (e) { /* 容错 */ }
+    try {
+      eventLoopLag.set(elapsed);
+    } catch (e) {
+      /* 容错 */
+    }
   });
 }
 
@@ -235,13 +279,18 @@ function startSampler(sequelize, cacheService) {
       sampleDbPool(sequelize);
       sampleCache(cacheService);
       sampleEventLoop();
-    } catch (e) { /* 容错 */ }
+    } catch (e) {
+      /* 容错 */
+    }
   }, 10000);
   samplerTimer.unref?.();
 }
 
 function stopSampler() {
-  if (samplerTimer) { clearInterval(samplerTimer); samplerTimer = null; }
+  if (samplerTimer) {
+    clearInterval(samplerTimer);
+    samplerTimer = null;
+  }
 }
 
 // 生成 Prometheus 文本格式
@@ -253,6 +302,19 @@ async function registry() {
 const contentType = client.register.contentType;
 
 module.exports = {
-  recordHttp, recordSlow, recordEvent, recordSecurityEvent, sampleCache, sampleDbPool, startSampler, stopSampler, registry, contentType,
-  qps, errorRate5xx, windowCounts, snapshot, latencyQuantiles,
+  recordHttp,
+  recordSlow,
+  recordEvent,
+  recordSecurityEvent,
+  sampleCache,
+  sampleDbPool,
+  startSampler,
+  stopSampler,
+  registry,
+  contentType,
+  qps,
+  errorRate5xx,
+  windowCounts,
+  snapshot,
+  latencyQuantiles,
 };

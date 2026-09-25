@@ -66,11 +66,20 @@ async function recordsOfPeriod(periodCode, extraWhere = {}) {
 
 // 汇总应收/应付/已收/已付/余额/毛利
 function summarize(rows) {
-  let receivable = 0, payable = 0, received = 0, paid = 0;
+  let receivable = 0,
+    payable = 0,
+    received = 0,
+    paid = 0;
   for (const r of rows) {
-    const amt = Number(r.amount), paidAmt = Number(r.paidAmount);
-    if (r.direction === 'receivable') { receivable += amt; received += paidAmt; }
-    else { payable += amt; paid += paidAmt; }
+    const amt = Number(r.amount),
+      paidAmt = Number(r.paidAmount);
+    if (r.direction === 'receivable') {
+      receivable += amt;
+      received += paidAmt;
+    } else {
+      payable += amt;
+      paid += paidAmt;
+    }
   }
   return {
     receivable,

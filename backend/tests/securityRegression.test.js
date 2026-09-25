@@ -28,7 +28,9 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 
 // 让本测试进程复用同一套库连接（H-01 需直接落库把订单归属到指定小组做隔离场景）
@@ -46,7 +48,9 @@ async function waitForHealth(timeoutMs = 20000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -74,7 +78,11 @@ async function api(method, p, token, body) {
   });
   const text = await r.text();
   let j = null;
-  try { j = JSON.parse(text); } catch { /* 非 JSON（如打印 HTML/PDF） */ }
+  try {
+    j = JSON.parse(text);
+  } catch {
+    /* 非 JSON（如打印 HTML/PDF） */
+  }
   return { status: r.status, text, j };
 }
 
@@ -83,12 +91,16 @@ describe('安全修复回归测试', () => {
     // 1. 种子数据（force sync + 演示数据，写入 PostgreSQL 测试库）
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'inherit' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
 
     // 2. 启动后端
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
     adminToken = await login('admin');
     operatorToken = await login('operator');
@@ -96,12 +108,20 @@ describe('安全修复回归测试', () => {
   });
 
   after(async () => {
-    if (serverProc) { try { serverProc.kill('SIGTERM'); } catch { /* ignore */ } }
+    if (serverProc) {
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+    }
     // 关闭本测试进程单独建立的 sequelize 连接，避免进程挂起
     try {
       const { sequelize } = require('../src/models');
       await sequelize.close();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -109,7 +129,10 @@ describe('安全修复回归测试', () => {
   // ---------------------------------------------------------------------------
   test('H-01 跨组打印越权：group 用户无法经打印渲染读取他组订单数据', async () => {
     // 1) 管理员创建独立小组（用于承载一张"他组"订单）
-    const g = await api('POST', '/api/groups', adminToken, { name: '越权隔离测试组', code: 'sec_iso' });
+    const g = await api('POST', '/api/groups', adminToken, {
+      name: '越权隔离测试组',
+      code: 'sec_iso',
+    });
     assert.equal(g.status, 200, `创建小组失败: ${g.text}`);
     assert.equal(g.j.code, 0);
     const grpId = g.j.data.id;
@@ -121,11 +144,13 @@ describe('安全修复回归测试', () => {
       docType: 'bl',
       isDefault: false,
       content: JSON.stringify({
-        blocks: [{
-          type: 'fields',
-          columns: 2,
-          fields: [{ key: 'order.orderNo', label: '订单号', show: true, type: 'text' }],
-        }],
+        blocks: [
+          {
+            type: 'fields',
+            columns: 2,
+            fields: [{ key: 'order.orderNo', label: '订单号', show: true, type: 'text' }],
+          },
+        ],
       }),
     });
     assert.equal(tpl.status, 200, `创建打印模板失败: ${tpl.text}`);
@@ -138,12 +163,20 @@ describe('安全修复回归测试', () => {
     await Order.update({ groupId: grpId }, { where: { id: 1 } });
 
     // 4) 正控：admin(dataScope=all) 可读取该订单打印数据
-    const adminPrint = await api('GET', `/api/print/bl/1?format=html&template=${tplId}`, adminToken);
+    const adminPrint = await api(
+      'GET',
+      `/api/print/bl/1?format=html&template=${tplId}`,
+      adminToken
+    );
     assert.equal(adminPrint.status, 200, 'admin 打印应返回 200');
     assert.ok(adminPrint.text.includes('SO20260801001'), 'admin 应能打印出该订单单号');
 
     // 5) 反控：operator(dataScope=group，未加入该组) 打印同一订单 → 不得泄漏订单单号
-    const opPrint = await api('GET', `/api/print/bl/1?format=html&template=${tplId}`, operatorToken);
+    const opPrint = await api(
+      'GET',
+      `/api/print/bl/1?format=html&template=${tplId}`,
+      operatorToken
+    );
     assert.equal(opPrint.status, 200, '跨组操作打印应返回 200（空数据）而非泄漏');
     assert.ok(!opPrint.text.includes('SO20260801001'), '跨组操作的打印 HTML 不应包含他组订单单号');
   });
@@ -156,7 +189,9 @@ describe('安全修复回归测试', () => {
     const read = await api('GET', '/api/orders/1/custom-fields', financeToken);
     assert.equal(read.status, 200, '只读用户应可读取订单自定义字段');
 
-    const write = await api('PUT', '/api/orders/1/custom-fields', financeToken, { values: { secret: 'x' } });
+    const write = await api('PUT', '/api/orders/1/custom-fields', financeToken, {
+      values: { secret: 'x' },
+    });
     assert.equal(write.status, 403, '只读用户写订单自定义字段应返回 403');
     assert.equal(write.j.code, 403);
   });

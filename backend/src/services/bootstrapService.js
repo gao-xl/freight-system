@@ -86,7 +86,12 @@ async function seedBaseRate() {
     where: { baseCurrency: 'USD', targetCurrency: 'CNY', rateDate: today },
   });
   if (exists) return false;
-  await ExchangeRate.create({ baseCurrency: 'USD', targetCurrency: 'CNY', rate: 7.2, rateDate: today });
+  await ExchangeRate.create({
+    baseCurrency: 'USD',
+    targetCurrency: 'CNY',
+    rate: 7.2,
+    rateDate: today,
+  });
   logger.info('[BOOTSTRAP] 预置 USD→CNY 基准汇率 7.2');
   return true;
 }

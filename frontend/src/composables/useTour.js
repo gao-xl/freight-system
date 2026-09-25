@@ -29,7 +29,11 @@ export function useTour() {
   }
   function destroy() {
     if (instance) {
-      try { instance.destroy(); } catch { /* 已销毁 */ }
+      try {
+        instance.destroy();
+      } catch {
+        /* 已销毁 */
+      }
       instance = null;
     }
   }

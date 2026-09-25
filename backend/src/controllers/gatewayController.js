@@ -16,7 +16,9 @@ async function resolveCallbackSecret(clientCode, fallbackCfgCode) {
     const cfg = await IntegrationConfig.findOne({ where: { code: fallbackCfgCode } });
     if (cfg && cfg.enabled && cfg.apiKey) return { secret: cfg.apiKey, clientId: null };
   } catch (e) {
-    logger.warn(`[CALLBACK] 读取 IntegrationConfig(${fallbackCfgCode}) 失败`, { message: e.message });
+    logger.warn(`[CALLBACK] 读取 IntegrationConfig(${fallbackCfgCode}) 失败`, {
+      message: e.message,
+    });
   }
   return { secret: null, clientId: null };
 }
@@ -47,7 +49,11 @@ const logs = asyncHandler(async (req, res) => {
   if (status) where.status = status;
   if (messageType) where.messageType = messageType;
   const { rows, count } = await EdiMessage.findAndCountAll({
-    where, order: [['id', 'DESC']], limit, offset, distinct: true,
+    where,
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+    distinct: true,
   });
   ok(res, { list: rows, total: count, page, pageSize });
 });
@@ -59,11 +65,20 @@ const status = asyncHandler(async (req, res) => {
   const list = rows.map((r) => {
     let policy = null;
     let parsed;
-    try { parsed = JSON.parse(r.config || '{}'); } catch { parsed = {}; }
+    try {
+      parsed = JSON.parse(r.config || '{}');
+    } catch {
+      parsed = {};
+    }
     if (parsed && parsed.gateway) policy = parsed.gateway;
     return {
-      id: r.id, code: r.code, name: r.name, baseUrl: r.baseUrl,
-      authType: r.authType, enabled: r.enabled, lastSyncAt: r.lastSyncAt,
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      baseUrl: r.baseUrl,
+      authType: r.authType,
+      enabled: r.enabled,
+      lastSyncAt: r.lastSyncAt,
       gatewayPolicy: policy,
     };
   });
@@ -82,9 +97,14 @@ const customsCallback = asyncHandler(async (req, res) => {
   const signature = req.headers['x-gw-sign'] || '';
   // 密钥优先来自 IntegrationClient（client 维度），未注册时回退 IntegrationConfig，防伪造且兼容存量
   const { secret, clientId } = await resolveCallbackSecret('customs', 'customs');
-  const expected = secret ? crypto.createHmac('sha256', secret).update(rawBody).digest('hex') : null;
-  const verified = !!expected && !!signature && signature.length === expected.length
-    && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  const expected = secret
+    ? crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
+    : null;
+  const verified =
+    !!expected &&
+    !!signature &&
+    signature.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
 
   // 报文落 EdiMessage（direction=in）
   const declNo = req.body.declNo || req.body.customsNo || '';
@@ -107,19 +127,31 @@ const customsCallback = asyncHandler(async (req, res) => {
   // 有注册的 client 时，无论校验是否通过都累计调用量（审计维度）
   if (clientId != null) {
     IntegrationClient.increment('callCount', { where: { id: clientId } }).catch((e) =>
-      logger.warn('[CALLBACK:customs] 更新调用计数失败', { message: e.message }));
+      logger.warn('[CALLBACK:customs] 更新调用计数失败', { message: e.message })
+    );
     IntegrationClient.update({ lastCallAt: new Date() }, { where: { id: clientId } }).catch((e) =>
-      logger.warn('[CALLBACK:customs] 更新调用时间失败', { message: e.message }));
+      logger.warn('[CALLBACK:customs] 更新调用时间失败', { message: e.message })
+    );
   }
 
   if (!verified) {
-    logger.warn('[CALLBACK:customs] 签名校验失败或未启用对接，报文已留存，不更新业务状态', { declNo });
-    return ok(res, { accepted: false, reason: 'signature_invalid_or_disabled', ediId }, '已接收（未通过校验，未处理）');
+    logger.warn('[CALLBACK:customs] 签名校验失败或未启用对接，报文已留存，不更新业务状态', {
+      declNo,
+    });
+    return ok(
+      res,
+      { accepted: false, reason: 'signature_invalid_or_disabled', ediId },
+      '已接收（未通过校验，未处理）'
+    );
   }
 
   const sync = require('../services/customsSyncService');
   const result = await sync.applyReceipt(req.body).catch((e) => ({ error: e.message }));
-  return ok(res, { accepted: true, ediId, result }, result.error ? '已接收，但业务更新失败' : '已接收并同步报关状态');
+  return ok(
+    res,
+    { accepted: true, ediId, result },
+    result.error ? '已接收，但业务更新失败' : '已接收并同步报关状态'
+  );
 });
 
 module.exports = { invoke, logs, status, customsCallback };

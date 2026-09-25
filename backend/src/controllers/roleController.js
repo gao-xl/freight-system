@@ -9,14 +9,23 @@ async function bumpRoleUsersTokenVersion(roleId) {
   const users = await UserRole.findAll({ where: { roleId }, attributes: ['userId'] });
   const ids = users.map((u) => u.userId).filter(Boolean);
   if (!ids.length) return;
-  await User.update({ tokenVersion: sequelize.literal('"tokenVersion" + 1') }, { where: { id: { [Op.in]: ids } } });
+  await User.update(
+    { tokenVersion: sequelize.literal('"tokenVersion" + 1') },
+    { where: { id: { [Op.in]: ids } } }
+  );
   for (const id of ids) invalidate(id);
 }
 
 // 角色列表（含权限）
 const list = asyncHandler(async (req, res) => {
   const roles = await Role.findAll({
-    include: [{ model: Permission, as: 'permissions', attributes: ['id', 'code', 'module', 'action', 'name'] }],
+    include: [
+      {
+        model: Permission,
+        as: 'permissions',
+        attributes: ['id', 'code', 'module', 'action', 'name'],
+      },
+    ],
     order: [['id', 'ASC']],
   });
   ok(res, roles);
@@ -39,7 +48,7 @@ const update = asyncHandler(async (req, res) => {
   // B2：数据范围走白名单
   if (['all', 'group', 'self'].includes(dataScope)) patch.dataScope = dataScope;
   // M4 修复：仅管理员可将角色数据范围设为 'all'，防止持有 system:role 的非管理员借此放大数据可达范围
-  if ((patch.dataScope === 'all') && !(await hasPermission(req.user.id, 'system', '*'))) {
+  if (patch.dataScope === 'all' && !(await hasPermission(req.user.id, 'system', '*'))) {
     return fail(res, '仅管理员可授予全库数据范围', 1, 403);
   }
   // M4 修复：内置 admin 角色必须保持 dataScope='all'，禁止收窄
@@ -73,7 +82,10 @@ const assignPermissions = asyncHandler(async (req, res) => {
   await sequelizeTx(async (t) => {
     await RolePermission.destroy({ where: { roleId: role.id }, transaction: t });
     if (ids.length) {
-      await RolePermission.bulkCreate(ids.map((permissionId) => ({ roleId: role.id, permissionId })), { transaction: t });
+      await RolePermission.bulkCreate(
+        ids.map((permissionId) => ({ roleId: role.id, permissionId })),
+        { transaction: t }
+      );
     }
   });
   // L6 修复：权限变更立即作废该角色下所有用户的旧 token，防止旧权限延续
@@ -81,10 +93,16 @@ const assignPermissions = asyncHandler(async (req, res) => {
   // A3 审计：角色权限绑定是权限体系关键操作，须留痕
   const permIds = ids.join(',');
   await auditService.record({
-    userId: req.user?.id, username: req.user?.username, module: 'system', action: 'assign_permissions',
-    targetId: role.id, summary: `角色 #${role.id}(${role.name}) 权限已更新: [${permIds || '清空'}]`,
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'system',
+    action: 'assign_permissions',
+    targetId: role.id,
+    summary: `角色 #${role.id}(${role.name}) 权限已更新: [${permIds || '清空'}]`,
   });
-  const updated = await Role.findByPk(role.id, { include: [{ model: Permission, as: 'permissions' }] });
+  const updated = await Role.findByPk(role.id, {
+    include: [{ model: Permission, as: 'permissions' }],
+  });
   ok(res, updated, '权限已更新');
 });
 

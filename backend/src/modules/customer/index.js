@@ -31,7 +31,12 @@ module.exports = {
     router.get('/customers/stats', g('read'), customerController.stats);
     router.get('/customers/pending-follows', g('read'), customerController.pendingFollows);
     router.get('/customers/import-template', g('read'), customerController.importTemplate);
-    router.post('/customers/import', g('create'), uploadMemory.single('file'), customerController.importExcel);
+    router.post(
+      '/customers/import',
+      g('create'),
+      uploadMemory.single('file'),
+      customerController.importExcel
+    );
     router.post('/customers/batch-delete', g('delete'), customerController.batchRemove);
     router.post('/customers/batch-update', g('update'), customerController.batchUpdate);
     router.post('/customers/:id/restore', g('update'), customerController.restore); // U5 回收站恢复
@@ -44,22 +49,52 @@ module.exports = {
     router.delete('/customers/contacts/:contactId', g('delete'), customerController.removeContact);
     // P1 客户附件
     router.get('/customers/:id/attachments', g('read'), customerAttachment.list);
-    router.post('/customers/:id/attachments', g('update'), customerAttachment.upload.single('file'), customerAttachment.create);
+    router.post(
+      '/customers/:id/attachments',
+      g('update'),
+      customerAttachment.upload.single('file'),
+      customerAttachment.create
+    );
     router.get('/customers/attachments/:id/download', g('read'), customerAttachment.download);
     router.delete('/customers/attachments/:id', g('delete'), customerAttachment.remove);
     // 跟进记录
     router.get('/customers/:id/follows', g('read'), customerController.listFollows);
-    router.post('/customers/:id/follows', g('update'), validate(S.followCreate), customerController.createFollow);
-    router.put('/customers/follows/:followId', g('update'), validate(S.followUpdate), customerController.updateFollow);
+    router.post(
+      '/customers/:id/follows',
+      g('update'),
+      validate(S.followCreate),
+      customerController.createFollow
+    );
+    router.put(
+      '/customers/follows/:followId',
+      g('update'),
+      validate(S.followUpdate),
+      customerController.updateFollow
+    );
     router.delete('/customers/follows/:followId', g('delete'), customerController.removeFollow);
     router.post('/customers', g('create'), validate(S.customerCreate), customerController.create);
-    router.put('/customers/:id', g('update'), validate(S.customerUpdate), customerController.update);
+    router.put(
+      '/customers/:id',
+      g('update'),
+      validate(S.customerUpdate),
+      customerController.update
+    );
     router.delete('/customers/:id', g('delete'), customerController.remove);
 
     // P2-4 客户通知订阅偏好（仅本客户，customerId 隔离）
     const portalRole = requireRole('customer', 'admin', 'manager', 'operator', 'finance', 'viewer');
-    router.get('/portal/subscriptions', authRequired, portalRole, portalSubscription.getSubscriptions);
-    router.put('/portal/subscriptions', authRequired, portalRole, portalSubscription.upsertSubscriptions);
+    router.get(
+      '/portal/subscriptions',
+      authRequired,
+      portalRole,
+      portalSubscription.getSubscriptions
+    );
+    router.put(
+      '/portal/subscriptions',
+      authRequired,
+      portalRole,
+      portalSubscription.upsertSubscriptions
+    );
   },
   services: {},
   menu: { path: '/customers', icon: 'User', permission: 'customer:read' },

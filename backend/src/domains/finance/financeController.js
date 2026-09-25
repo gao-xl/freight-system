@@ -1,4 +1,16 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../../services/dataAccess');
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode } = require('../../utils/response');
 const { Op } = require('sequelize');
@@ -82,9 +94,10 @@ const monthlyTrend = asyncHandler(async (req, res) => {
 const profitCompare = asyncHandler(async (req, res) => {
   const type = req.query.type === 'yoy' ? 'yoy' : 'mom';
   const now = new Date();
-  const rangeStart = type === 'yoy'
-    ? new Date(now.getFullYear() - 1, now.getMonth(), 1)
-    : new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const rangeStart =
+    type === 'yoy'
+      ? new Date(now.getFullYear() - 1, now.getMonth(), 1)
+      : new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const baseWhere = { createdAt: { [Op.gte]: rangeStart, [Op.lt]: rangeEnd } };
   const finalWhere = await scopedWhere(req, baseWhere);
@@ -126,13 +139,17 @@ const exportExcel = asyncHandler(async (req, res) => {
     ],
     '财务流水'
   );
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', 'attachment; filename="finance.xlsx"');
   res.send(Buffer.from(buf));
 });
 
 // B6 多币种汇总：按币种分组并换算为基准币种
-const currencySummary = asyncHandler(async (req, res) => {  const base = (req.query.base || 'USD').toUpperCase();
+const currencySummary = asyncHandler(async (req, res) => {
+  const base = (req.query.base || 'USD').toUpperCase();
   // B2 数据隔离：汇总仅统计当前用户可见范围的财务记录（admin=all 不受限）
   const where = await scopedWhere(req, {});
   const data = await financeSummaryByCurrency(base, where);
@@ -163,20 +180,27 @@ const batchCreate = asyncHandler(async (req, res) => {
   for (const it of list) {
     if (it.settleMonth) await assertBodyEditable({ settleMonth: it.settleMonth });
   }
-  const rows = await FinanceRecord.bulkCreate(list.map((it) => ({
-    orderId,
-    direction: it.direction === 'payable' ? 'payable' : 'receivable',
-    category: it.category || 'other',
-    description: String(it.description || '').slice(0, 255),
-    amount: Number(it.amount) || 0,
-    currency: String(it.currency || 'USD').toUpperCase().slice(0, 10),
-    dueDate: it.dueDate || null,
-    settleMonth: it.settleMonth || null,
-    remark: String(it.remark || '').slice(0, 500),
-    groupId: req.user?.groupId || null,
-    ownerId: req.user?.id || null,
-  })), { validate: true, individualHooks: true }); // individualHooks 触发每条 beforeCreate 汇率折算
-  for (const r of rows) events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
+  const rows = await FinanceRecord.bulkCreate(
+    list.map((it) => ({
+      orderId,
+      direction: it.direction === 'payable' ? 'payable' : 'receivable',
+      category: it.category || 'other',
+      transportScope: it.transportScope || null,
+      description: String(it.description || '').slice(0, 255),
+      amount: Number(it.amount) || 0,
+      currency: String(it.currency || 'USD')
+        .toUpperCase()
+        .slice(0, 10),
+      dueDate: it.dueDate || null,
+      settleMonth: it.settleMonth || null,
+      remark: String(it.remark || '').slice(0, 500),
+      groupId: req.user?.groupId || null,
+      ownerId: req.user?.id || null,
+    })),
+    { validate: true, individualHooks: true }
+  ); // individualHooks 触发每条 beforeCreate 汇率折算
+  for (const r of rows)
+    events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
   ok(res, { count: rows.length }, `已创建 ${rows.length} 条费用`);
 });
 
@@ -195,7 +219,8 @@ const reverse = asyncHandler(async (req, res) => {
   const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
   if (!rec) return fail(res, '费用记录不存在', 1, 404);
   await assertRecordEditable(rec);
-  if (rec.status === 'paid' || rec.status === 'waived') return fail(res, '已完成记录不可冲销', 1, 400);
+  if (rec.status === 'paid' || rec.status === 'waived')
+    return fail(res, '已完成记录不可冲销', 1, 400);
   if (rec.reverseRef) return fail(res, '该记录已是冲销记录，不可再次冲销', 1, 400);
 
   // 查找是否存在已冲销的记录（防止重复冲销）
@@ -208,45 +233,59 @@ const reverse = asyncHandler(async (req, res) => {
   try {
     // 1. 创建冲销记录（方向相反、金额相同、币种一致）
     const reverseDir = rec.direction === 'receivable' ? 'payable' : 'receivable';
-    const reverseRecord = await FinanceRecord.create({
-      orderId: rec.orderId,
-      direction: reverseDir,
-      category: rec.category,
-      description: `[红冲] ${rec.description}（${reason}）`,
-      amount: rec.amount,
-      currency: rec.currency,
-      exchangeRate: rec.exchangeRate,
-      localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
-      status: 'paid',  // 冲销记录直接标记为已完成
-      counterpartyId: rec.counterpartyId,
-      dueDate: rec.dueDate,
-      settleMonth: rec.settleMonth,
-      remark: `冲销原记录 #${rec.id}，${reason}`,
-      groupId: rec.groupId,
-      ownerId: req.user?.id || rec.ownerId,
-      // 冲销关联
-      reverseRef: rec.id,
-      reverseType: 'full',
-      reversedAt: new Date(),
-      reversedBy: req.user?.id || null,
-      reversedReason: reason,
-    }, { transaction: t });
+    const reverseRecord = await FinanceRecord.create(
+      {
+        orderId: rec.orderId,
+        direction: reverseDir,
+        category: rec.category,
+        description: `[红冲] ${rec.description}（${reason}）`,
+        amount: rec.amount,
+        currency: rec.currency,
+        exchangeRate: rec.exchangeRate,
+        localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
+        status: 'paid', // 冲销记录直接标记为已完成
+        counterpartyId: rec.counterpartyId,
+        dueDate: rec.dueDate,
+        settleMonth: rec.settleMonth,
+        remark: `冲销原记录 #${rec.id}，${reason}`,
+        groupId: rec.groupId,
+        ownerId: req.user?.id || rec.ownerId,
+        // 冲销关联
+        reverseRef: rec.id,
+        reverseType: 'full',
+        reversedAt: new Date(),
+        reversedBy: req.user?.id || null,
+        reversedReason: reason,
+      },
+      { transaction: t }
+    );
 
     // 2. 将原记录标记为已冲销（保留原记录，不删除）
-    await rec.update({
-      status: 'paid',
-      paidAmount: rec.amount,  // 全额冲销
-      paidAt: new Date(),
-      remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
-    }, { transaction: t });
+    await rec.update(
+      {
+        status: 'paid',
+        paidAmount: rec.amount, // 全额冲销
+        paidAt: new Date(),
+        remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
+      },
+      { transaction: t }
+    );
 
     await t.commit();
-    events.emit('finance.created', { id: reverseRecord.id, data: reverseRecord.toJSON(), user: req.user });
+    events.emit('finance.created', {
+      id: reverseRecord.id,
+      data: reverseRecord.toJSON(),
+      user: req.user,
+    });
     events.emit('finance.updated', { id: rec.id, data: rec.toJSON(), user: req.user });
     // A2 审计：红字冲销直接影响账务，事务提交后留痕
     await auditService.record({
-      userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'red_letter_reversal',
-      targetId: rec.id, summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
+      userId: req.user?.id,
+      username: req.user?.username,
+      module: 'finance',
+      action: 'red_letter_reversal',
+      targetId: rec.id,
+      summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
     });
 
     ok(res, { original: rec.toJSON(), reversed: reverseRecord.toJSON() }, '红字冲销成功');
@@ -265,7 +304,18 @@ const getReversals = asyncHandler(async (req, res) => {
   // 如果该记录本身就是冲销记录，查找原记录
   let original = null;
   if (rec.reverseRef) {
-    original = await FinanceRecord.findByPk(rec.reverseRef, { attributes: ['id', 'orderId', 'direction', 'category', 'description', 'amount', 'currency', 'status'] });
+    original = await FinanceRecord.findByPk(rec.reverseRef, {
+      attributes: [
+        'id',
+        'orderId',
+        'direction',
+        'category',
+        'description',
+        'amount',
+        'currency',
+        'status',
+      ],
+    });
   }
   ok(res, { reversals, original });
 });
@@ -276,15 +326,15 @@ const pushVoucher = asyncHandler(async (req, res) => {
   if (!Array.isArray(ids) || !ids.length) return fail(res, '请选择要推送的费用记录', 1, 400);
 
   const feeWhere = await scopedWhere(req, { id: { [Op.in]: ids } });
-  const fees = await FinanceRecord.findAll({ 
+  const fees = await FinanceRecord.findAll({
     where: feeWhere,
-    include: [{ model: require('../../models').Order, as: 'order' }]
+    include: [{ model: require('../../models').Order, as: 'order' }],
   });
-  
+
   if (!fees.length) return fail(res, '未找到合法的费用记录', 1, 404);
 
   // 构建标准凭证 Payload
-  const voucherLines = fees.map(f => {
+  const voucherLines = fees.map((f) => {
     return {
       id: f.id,
       direction: f.direction,
@@ -295,16 +345,19 @@ const pushVoucher = asyncHandler(async (req, res) => {
       accountCode: f.direction === 'receivable' ? '1122' : '2202', // 简单映射：1122应收账款, 2202应付账款
       description: f.description || `单号 ${f.order ? f.order.orderNo : '无'} 费用`,
       partnerId: f.counterpartyId,
-      date: f.createdAt.toISOString().slice(0,10)
+      date: f.createdAt.toISOString().slice(0, 10),
     };
   });
 
   const voucherPayload = {
     voucherId: `VOUCHER-${Date.now()}`,
-    date: new Date().toISOString().slice(0,10),
+    date: new Date().toISOString().slice(0, 10),
     lines: voucherLines,
-    totalLocalAmount: voucherLines.reduce((acc, l) => acc + (l.direction==='receivable'? l.localAmount : -l.localAmount), 0),
-    source: 'FREIGHT_SYSTEM'
+    totalLocalAmount: voucherLines.reduce(
+      (acc, l) => acc + (l.direction === 'receivable' ? l.localAmount : -l.localAmount),
+      0
+    ),
+    source: 'FREIGHT_SYSTEM',
   };
 
   try {
@@ -316,8 +369,15 @@ const pushVoucher = asyncHandler(async (req, res) => {
   } catch (err) {
     if (err.message.includes('未启用')) {
       // 优雅降级，如果未配置真实财务系统，做 Mock 记录
-      console.log('[Mock Finance Sync] Push Voucher Payload:', JSON.stringify(voucherPayload, null, 2));
-      return ok(res, { voucherId: voucherPayload.voucherId, lines: voucherLines.length, mock: true }, '凭证生成成功（模拟推送）');
+      console.log(
+        '[Mock Finance Sync] Push Voucher Payload:',
+        JSON.stringify(voucherPayload, null, 2)
+      );
+      return ok(
+        res,
+        { voucherId: voucherPayload.voucherId, lines: voucherLines.length, mock: true },
+        '凭证生成成功（模拟推送）'
+      );
     }
     throw err;
   }
@@ -325,5 +385,15 @@ const pushVoucher = asyncHandler(async (req, res) => {
 
 module.exports = {
   ...base,
-  summary, monthlyTrend, profitCompare, exportExcel, currencySummary, creditCheck, batchCreate, aging, reverse, getReversals, pushVoucher
+  summary,
+  monthlyTrend,
+  profitCompare,
+  exportExcel,
+  currencySummary,
+  creditCheck,
+  batchCreate,
+  aging,
+  reverse,
+  getReversals,
+  pushVoucher,
 };

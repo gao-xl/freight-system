@@ -13,14 +13,17 @@ const PORT_CODE = {
 function resolvePort(port) {
   const p = String(port || '').toLowerCase();
   if (p.includes('qingdao') || p.includes('青岛')) return 'port_qingdao';
-  if (p.includes('shanghai') || p.includes('上海') || p.includes('洋山') || p.includes('外高桥')) return 'port_shanghai';
-  if (p.includes('ningbo') || p.includes('zhoushan') || p.includes('宁波') || p.includes('舟山')) return 'port_ningbo';
+  if (p.includes('shanghai') || p.includes('上海') || p.includes('洋山') || p.includes('外高桥'))
+    return 'port_shanghai';
+  if (p.includes('ningbo') || p.includes('zhoushan') || p.includes('宁波') || p.includes('舟山'))
+    return 'port_ningbo';
   return null;
 }
 
 // 查询船舶/箱状态：{ port?, vesselName?, mmsi?, containerNo?, billNo? }
 async function queryPort(payload) {
-  const code = resolvePort(payload.port) || payload.portCode || PORT_CODE[payload.port] || 'port_qingdao';
+  const code =
+    resolvePort(payload.port) || payload.portCode || PORT_CODE[payload.port] || 'port_qingdao';
   const client = await IntegrationClient.get(code);
   try {
     return await client.query(payload);
@@ -43,13 +46,19 @@ async function queryPort(payload) {
 
 // 上报（如靠泊/装卸事件）
 async function reportPort(payload) {
-  const code = resolvePort(payload.port) || payload.portCode || PORT_CODE[payload.port] || 'port_qingdao';
+  const code =
+    resolvePort(payload.port) || payload.portCode || PORT_CODE[payload.port] || 'port_qingdao';
   const client = await IntegrationClient.get(code);
   try {
     return await client.send(payload);
   } catch (e) {
     if (e && /未启用|not enabled/i.test(e.message)) {
-      return { code: 'demo', message: `${code} 对接未启用，模拟上报成功`, payload, time: new Date().toISOString() };
+      return {
+        code: 'demo',
+        message: `${code} 对接未启用，模拟上报成功`,
+        payload,
+        time: new Date().toISOString(),
+      };
     }
     throw e;
   }

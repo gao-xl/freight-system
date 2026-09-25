@@ -1,4 +1,10 @@
-const { Order, Customer, Booking, CustomsDeclaration, ShipmentTrack } = require('../services/dataAccess');
+const {
+  Order,
+  Customer,
+  Booking,
+  CustomsDeclaration,
+  ShipmentTrack,
+} = require('../services/dataAccess');
 const { Op } = require('sequelize');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
@@ -6,7 +12,13 @@ const { exportBuffer } = require('../services/exportService');
 const { buildOrderScopeWhere, attachOwnership } = require('../middleware/dataScope');
 const { checkCustomerCredit } = require('../services/currencyService');
 const events = require('../services/eventBus');
-const { ORDER_NODES, computeReached, deriveOrderStatus, statusMapText, dict } = require('../domains/order/orderDomain');
+const {
+  ORDER_NODES,
+  computeReached,
+  deriveOrderStatus,
+  statusMapText,
+  dict,
+} = require('../domains/order/orderDomain');
 const { advanceOne } = require('../services/orderService');
 const finance = require('../domains/finance/financeService');
 
@@ -57,16 +69,24 @@ const advance = asyncHandler(async (req, res) => {
 const batchAdvance = asyncHandler(async (req, res) => {
   const { node, ids } = req.body;
   if (!node) return fail(res, '请指定要推进的节点', 1, 400);
-  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(',')).map(Number).filter((n) => n > 0);
+  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(','))
+    .map(Number)
+    .filter((n) => n > 0);
   if (!idList.length) return fail(res, '请先选择要批量推进的订单', 1, 400);
   const batchWhere = await buildOrderScopeWhere(req, { id: { [Op.in]: idList } });
   const orders = await Order.findAll({ where: batchWhere });
-  const okList = [], failedList = [];
+  const okList = [],
+    failedList = [];
   for (const o of orders) {
     const r = await advanceOne(o, node, req.user?.name || '');
-    if (r.ok) okList.push(r.order.id); else failedList.push({ id: o.id, orderNo: o.orderNo, message: r.message });
+    if (r.ok) okList.push(r.order.id);
+    else failedList.push({ id: o.id, orderNo: o.orderNo, message: r.message });
   }
-  ok(res, { ok: okList.length, failed: failedList.length, failedList, node }, `已推进 ${okList.length} 张订单${failedList.length ? `，失败 ${failedList.length} 张` : ''}`);
+  ok(
+    res,
+    { ok: okList.length, failed: failedList.length, failedList, node },
+    `已推进 ${okList.length} 张订单${failedList.length ? `，失败 ${failedList.length} 张` : ''}`
+  );
 });
 
 // 批量修改订单状态：POST /orders/batch-status { ids: [], status }
@@ -80,17 +100,28 @@ const batchStatus = asyncHandler(async (req, res) => {
   const valid = ['draft', 'confirmed', 'in_progress', 'completed', 'cancelled'];
   if (!valid.includes(status)) return fail(res, `无效状态：${status}`, 1, 400);
   if (status !== 'completed' && status !== 'cancelled') {
-    return fail(res, `「${statusMapText(status)}」为系统派生的流转状态，请使用"推进节点"操作推进业务节点`, 1, 400);
+    return fail(
+      res,
+      `「${statusMapText(status)}」为系统派生的流转状态，请使用"推进节点"操作推进业务节点`,
+      1,
+      400
+    );
   }
-  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(',')).map(Number).filter((n) => n > 0);
+  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(','))
+    .map(Number)
+    .filter((n) => n > 0);
   if (!idList.length) return fail(res, '请先选择要批量更新的订单', 1, 400);
   const batchWhere = await buildOrderScopeWhere(req, { id: { [Op.in]: idList } });
   const orders = await Order.findAll({ where: batchWhere });
-  const okList = [], failedList = [];
+  const okList = [],
+    failedList = [];
 
   for (const o of orders) {
     if (status === 'cancelled') {
-      if (o.status === 'cancelled') { failedList.push({ id: o.id, orderNo: o.orderNo, message: '订单已是取消状态' }); continue; }
+      if (o.status === 'cancelled') {
+        failedList.push({ id: o.id, orderNo: o.orderNo, message: '订单已是取消状态' });
+        continue;
+      }
       await o.update({ status: 'cancelled' });
       okList.push(o.id);
       continue;
@@ -105,16 +136,26 @@ const batchStatus = asyncHandler(async (req, res) => {
     const reached = computeReached(o, bookings, customs, tracks);
     const missing = nodes.filter((n) => !reached.has(n.key)).map((n) => n.label);
     if (missing.length) {
-      failedList.push({ id: o.id, orderNo: o.orderNo, message: `业务节点未到齐，缺少：${missing.join('、')}` });
+      failedList.push({
+        id: o.id,
+        orderNo: o.orderNo,
+        message: `业务节点未到齐，缺少：${missing.join('、')}`,
+      });
       continue;
     }
-    if (o.status === 'completed') { failedList.push({ id: o.id, orderNo: o.orderNo, message: '订单已是完成状态' }); continue; }
+    if (o.status === 'completed') {
+      failedList.push({ id: o.id, orderNo: o.orderNo, message: '订单已是完成状态' });
+      continue;
+    }
     await o.update({ status: 'completed' });
     okList.push(o.id);
   }
 
-  ok(res, { ok: okList.length, failed: failedList.length, failedList, status },
-    `已更新 ${okList.length} 张订单${failedList.length ? `，失败 ${failedList.length} 张` : ''}`);
+  ok(
+    res,
+    { ok: okList.length, failed: failedList.length, failedList, status },
+    `已更新 ${okList.length} 张订单${failedList.length ? `，失败 ${failedList.length} 张` : ''}`
+  );
 });
 
 const base = crudController({
@@ -166,9 +207,11 @@ function buildListWhere(req) {
     baseWhere.deletedAt = { [Op.ne]: null };
   }
   if (req.query.keyword) {
-    baseWhere[Op.or] = ['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'].map((f) => ({
-      [f]: { [Op.like]: `%${req.query.keyword}%` },
-    }));
+    baseWhere[Op.or] = ['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'].map(
+      (f) => ({
+        [f]: { [Op.like]: `%${req.query.keyword}%` },
+      })
+    );
   }
   return baseWhere;
 }
@@ -195,12 +238,38 @@ const list = asyncHandler(async (req, res) => {
 // 受保护字段一律禁止客户端直接赋值（归属/Audit 字段、状态机字段、系统派生字段）。
 // 仅保留存在于 Order 模型列、且非受保护字段，避免大规模属性赋值（Mass Assignment）。
 const PROTECTED_CREATE = new Set([
-  'id', 'groupId', 'ownerId', 'version', 'isDemo', 'releaseStatus', 'siStatus',
-  'siSubmittedAt', 'siSubmittedBy', 'siSubmittedByName', 'createdAt', 'updatedAt', 'deletedAt',
+  'id',
+  'groupId',
+  'ownerId',
+  'version',
+  'isDemo',
+  'releaseStatus',
+  'siStatus',
+  'siSubmittedAt',
+  'siSubmittedBy',
+  'siSubmittedByName',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
 ]);
 const PROTECTED_UPDATE = new Set([
-  'id', 'orderNo', 'customerId', 'type', 'status', 'releaseStatus', 'groupId', 'ownerId', 'version', 'isDemo',
-  'siStatus', 'siSubmittedAt', 'siSubmittedBy', 'siSubmittedByName', 'createdAt', 'updatedAt', 'deletedAt',
+  'id',
+  'orderNo',
+  'customerId',
+  'type',
+  'status',
+  'releaseStatus',
+  'groupId',
+  'ownerId',
+  'version',
+  'isDemo',
+  'siStatus',
+  'siSubmittedAt',
+  'siSubmittedBy',
+  'siSubmittedByName',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
 ]);
 function pickOrderFields(body, protectedSet) {
   const cols = Order.rawAttributes || {};
@@ -218,7 +287,8 @@ const create = asyncHandler(async (req, res) => {
   // 归属以服务端解析的用户默认组/本人为准，不信任客户端传入的 groupId/ownerId
   await attachOwnership(req, body);
   body.orderNo = body.orderNo || require('../utils/response').genCode('SO');
-  if (body.customFields && typeof body.customFields !== 'string') body.customFields = JSON.stringify(body.customFields);
+  if (body.customFields && typeof body.customFields !== 'string')
+    body.customFields = JSON.stringify(body.customFields);
   // B6 信用额度校验：客户未收已超限时拦截（除非显式 forceCredit=1）
   if (body.customerId && !req.body.forceCredit) {
     const credit = await checkCustomerCredit(body.customerId, body.currency || 'CNY');
@@ -227,7 +297,12 @@ const create = asyncHandler(async (req, res) => {
     }
   }
   const item = await Order.create(body);
-  events.emit('order.created', { orderId: item.id, orderNo: item.orderNo, customerId: item.customerId, type: item.type });
+  events.emit('order.created', {
+    orderId: item.id,
+    orderNo: item.orderNo,
+    customerId: item.customerId,
+    type: item.type,
+  });
   ok(res, item, '创建成功');
 });
 
@@ -236,7 +311,8 @@ const update = asyncHandler(async (req, res) => {
   if (!item) return fail(res, '订单不存在', 1, 404);
   // 受保护字段（归属/状态机/单号/客户归属等）不允许在此直接修改，交由专门流程/接口处理
   const body = pickOrderFields(req.body || {}, PROTECTED_UPDATE);
-  if (body.customFields && typeof body.customFields !== 'string') body.customFields = JSON.stringify(body.customFields);
+  if (body.customFields && typeof body.customFields !== 'string')
+    body.customFields = JSON.stringify(body.customFields);
   // P3.7 乐观锁：携带 version 时校验，冲突返回 409；不带则兼容旧前端
   if (req.body.version !== undefined) {
     const clientVersion = Number(req.body.version);
@@ -280,7 +356,8 @@ const timeline = asyncHandler(async (req, res) => {
   ]);
 
   const nodes = [];
-  const push = (t, title, desc, at, meta = {}) => nodes.push({ type: t, title, description: desc, time: at, ...meta });
+  const push = (t, title, desc, at, meta = {}) =>
+    nodes.push({ type: t, title, description: desc, time: at, ...meta });
 
   // 风险判定：为节点补充 riskLevel（normal/warning/danger），供前端时间线异常标红
   // 规则映射基于各节点状态枚举，仅对"业务受阻/超期/待处理"状态标记风险
@@ -318,30 +395,57 @@ const timeline = asyncHandler(async (req, res) => {
   // 1. 订舱节点
   for (const b of bookings) {
     const meta = { status: b.status };
-    push('booking', `订舱 ${b.bookingNo}`, `承运人 ${b.supplierId ? '#' + b.supplierId : '-'} · ${b.vesselName || b.flightNo || ''} · ${b.containerType || ''}${b.containerQty ? ' x' + b.containerQty : ''}`, b.bookingDate ? new Date(b.bookingDate + 'T00:00:00') : b.createdAt, { ...meta, riskLevel: riskLevelFor('booking', meta) });
+    push(
+      'booking',
+      `订舱 ${b.bookingNo}`,
+      `承运人 ${b.supplierId ? '#' + b.supplierId : '-'} · ${b.vesselName || b.flightNo || ''} · ${b.containerType || ''}${b.containerQty ? ' x' + b.containerQty : ''}`,
+      b.bookingDate ? new Date(b.bookingDate + 'T00:00:00') : b.createdAt,
+      { ...meta, riskLevel: riskLevelFor('booking', meta) }
+    );
   }
   // 2. 报关节点
   for (const c of customs) {
     const at = c.submitDate ? new Date(c.submitDate + 'T00:00:00') : c.createdAt;
     const meta = { status: c.status };
-    push('customs', `报关 ${c.declNo || ''}`, `类型 ${c.type} · 状态 ${c.status}`, at, { ...meta, riskLevel: riskLevelFor('customs', meta) });
+    push('customs', `报关 ${c.declNo || ''}`, `类型 ${c.type} · 状态 ${c.status}`, at, {
+      ...meta,
+      riskLevel: riskLevelFor('customs', meta),
+    });
   }
   // 3. 运输跟踪节点（人工+自动）
   for (const t of tracks) {
-    push('track', `运输 ${dict(t.stage)}`, [t.description, t.location, t.operator].filter(Boolean).join(' · '), t.eventTime, { stage: t.stage, auto: t.auto, riskLevel: 'normal' });
+    push(
+      'track',
+      `运输 ${dict(t.stage)}`,
+      [t.description, t.location, t.operator].filter(Boolean).join(' · '),
+      t.eventTime,
+      { stage: t.stage, auto: t.auto, riskLevel: 'normal' }
+    );
   }
   // 4. 财务节点
   for (const f of financeData) {
     const meta = { status: f.status, financeId: f.id, dueDate: f.dueDate };
-    push('finance', `费用 ${f.direction === 'receivable' ? '应收' : '应付'} ${f.amount}`, `${f.description || ''} · 状态 ${f.status}`, f.dueDate ? new Date(f.dueDate + 'T00:00:00') : f.createdAt, { ...meta, riskLevel: riskLevelFor('finance', meta) });
+    push(
+      'finance',
+      `费用 ${f.direction === 'receivable' ? '应收' : '应付'} ${f.amount}`,
+      `${f.description || ''} · 状态 ${f.status}`,
+      f.dueDate ? new Date(f.dueDate + 'T00:00:00') : f.createdAt,
+      { ...meta, riskLevel: riskLevelFor('finance', meta) }
+    );
   }
   // 5. 放单节点
   for (const r of releases) {
     const meta = { status: r.approvalStatus || r.status };
-    push('release', `放单 ${meta.status || ''}`, r.remark || '', r.createdAt, { ...meta, riskLevel: riskLevelFor('release', meta) });
+    push('release', `放单 ${meta.status || ''}`, r.remark || '', r.createdAt, {
+      ...meta,
+      riskLevel: riskLevelFor('release', meta),
+    });
   }
   // 6. 订单创建/状态节点
-  push('order', '订单创建', `${order.orderNo} · ${order.cargoDesc || ''}`, order.createdAt, { status: order.status, riskLevel: 'normal' });
+  push('order', '订单创建', `${order.orderNo} · ${order.cargoDesc || ''}`, order.createdAt, {
+    status: order.status,
+    riskLevel: 'normal',
+  });
 
   // 按时间升序排序，无时间靠后
   nodes.sort((a, b) => (a.time ? a.time : 0) - (b.time ? b.time : 0));
@@ -358,7 +462,13 @@ const exportExcel = asyncHandler(async (req, res) => {
     order: [['id', 'DESC']],
     paranoid: trashView ? false : undefined,
   });
-  const statusMap = { draft: '草稿', confirmed: '已确认', in_progress: '进行中', completed: '已完成', cancelled: '已取消' };
+  const statusMap = {
+    draft: '草稿',
+    confirmed: '已确认',
+    in_progress: '进行中',
+    completed: '已完成',
+    cancelled: '已取消',
+  };
   const data = rows.map((r) => ({
     orderNo: r.orderNo,
     客户: r.customer?.name || '',
@@ -397,7 +507,10 @@ const exportExcel = asyncHandler(async (req, res) => {
     ],
     '订单列表'
   );
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', 'attachment; filename="orders.xlsx"');
   res.send(Buffer.from(buf));
 });
@@ -411,7 +524,9 @@ const profit = asyncHandler(async (req, res) => {
   const rows = await finance.findRecordsByOrderId(order.id);
   const marginData = finance.summarizeOrderMargin(rows);
   ok(res, {
-    orderId: order.id, orderNo: order.orderNo, customer: order.customer,
+    orderId: order.id,
+    orderNo: order.orderNo,
+    customer: order.customer,
     ...marginData,
   });
 });
@@ -426,10 +541,28 @@ const profitSummary = asyncHandler(async (req, res) => {
   // B2 数据隔离：财务仅统计可见订单，杜绝跨范围泄漏（同时消除全表扫描）
   const orderIds = orders.map((o) => o.id);
   const records = orderIds.length
-    ? await finance.findRecordsByOrderIds(orderIds, { attributes: ['orderId', 'direction', 'amount', 'localAmount', 'exchangeRate'] })
+    ? await finance.findRecordsByOrderIds(orderIds, {
+        attributes: ['orderId', 'direction', 'amount', 'localAmount', 'exchangeRate'],
+      })
     : [];
   const list = finance.summarizeProfitGroups(orders, records, groupBy);
   ok(res, { groupBy, list });
 });
 
-module.exports = { ...base, get, list, create, update, detail, timeline, exportExcel, profit, profitSummary, flow, advance, batchAdvance, batchStatus, ORDER_NODES };
+module.exports = {
+  ...base,
+  get,
+  list,
+  create,
+  update,
+  detail,
+  timeline,
+  exportExcel,
+  profit,
+  profitSummary,
+  flow,
+  advance,
+  batchAdvance,
+  batchStatus,
+  ORDER_NODES,
+};

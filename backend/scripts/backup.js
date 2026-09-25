@@ -99,7 +99,14 @@ function walk(dir, baseInArchive, entries) {
     }
     if (!item.isFile()) continue; // 符号链接等一律跳过，避免恢复出意外指向
     const st = fs.statSync(abs);
-    entries.push({ name: rel, type: 'file', size: st.size, mode: st.mode, mtime: st.mtimeMs, source: abs });
+    entries.push({
+      name: rel,
+      type: 'file',
+      size: st.size,
+      mode: st.mode,
+      mtime: st.mtimeMs,
+      source: abs,
+    });
   }
 }
 
@@ -167,15 +174,21 @@ function pgDumpAvailable() {
 // 构造 pg_dump 参数（custom 格式：压缩 + 支持选择性/单表恢复）
 function buildPgDumpArgs(cfg, outFile) {
   const args = [
-    '--host', cfg.host,
-    '--port', String(cfg.port),
-    '--username', cfg.user,
-    '--dbname', cfg.name,
-    '--format', 'custom',
+    '--host',
+    cfg.host,
+    '--port',
+    String(cfg.port),
+    '--username',
+    cfg.user,
+    '--dbname',
+    cfg.name,
+    '--format',
+    'custom',
     '--no-owner',
     '--no-privileges',
     '--no-password',
-    '--file', outFile,
+    '--file',
+    outFile,
   ];
   if (cfg.ssl) args.push('--sslmode=require');
   return args;
@@ -191,11 +204,17 @@ function runPgDump(outFile) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let errOut = '';
-    child.stderr.on('data', (d) => { errOut += d.toString(); });
+    child.stderr.on('data', (d) => {
+      errOut += d.toString();
+    });
     child.on('error', (e) => reject(new Error(`无法启动 pg_dump：${e.message}`)));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`pg_dump 失败(exit=${code})：${String(errOut).trim().slice(0, 500) || '未知错误'}`));
+        reject(
+          new Error(
+            `pg_dump 失败(exit=${code})：${String(errOut).trim().slice(0, 500) || '未知错误'}`
+          )
+        );
         return;
       }
       const size = fs.existsSync(outFile) ? fs.statSync(outFile).size : 0;
@@ -233,7 +252,9 @@ function applyRetention(dir, prefix, keep) {
  * @returns {Promise<{file:string,size:number,entries:number,removed:string[],warnings:string[]}>}
  */
 async function createBackup(options = {}) {
-  const outDir = path.resolve(options.outDir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'));
+  const outDir = path.resolve(
+    options.outDir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups')
+  );
   const keep = Number(options.keep != null ? options.keep : process.env.BACKUP_KEEP || 7);
   const prefix = options.prefix || PREFIX;
   // 默认转储数据库；--no-pg / BACKUP_NO_PG=1 显式跳过（仅特殊场景，业务数据不备份）
@@ -256,7 +277,13 @@ async function createBackup(options = {}) {
     }
 
     if (fs.existsSync(uploadsDir)) {
-      entries.push({ name: 'uploads/', type: 'directory', size: 0, mode: 0o755, mtime: Date.now() });
+      entries.push({
+        name: 'uploads/',
+        type: 'directory',
+        size: 0,
+        mode: 0o755,
+        mtime: Date.now(),
+      });
       walk(uploadsDir, 'uploads', entries);
     } else {
       warnings.push('未找到 backend/uploads 目录，本次备份不含单证附件');
@@ -267,11 +294,25 @@ async function createBackup(options = {}) {
       const st = fs.statSync(envFile.abs);
       if (envFile.name.endsWith('.example')) {
         // .env.example 不含真实密钥，原样收录（含部署结构参考）
-        entries.push({ name: envFile.name, type: 'file', size: st.size, mode: 0o600, mtime: st.mtimeMs, source: envFile.abs });
+        entries.push({
+          name: envFile.name,
+          type: 'file',
+          size: st.size,
+          mode: 0o600,
+          mtime: st.mtimeMs,
+          source: envFile.abs,
+        });
       } else {
         // 真实 .env：含明文密钥，脱敏后以内存内容收录，绝不把 JWT_SECRET/DB_PASSWORD 等带进备份包
         const sanitized = sanitizeEnvFile(envFile.abs);
-        entries.push({ name: envFile.name, type: 'file', size: sanitized.length, mode: 0o600, mtime: st.mtimeMs, content: sanitized });
+        entries.push({
+          name: envFile.name,
+          type: 'file',
+          size: sanitized.length,
+          mode: 0o600,
+          mtime: st.mtimeMs,
+          content: sanitized,
+        });
         warnings.push('已脱敏收录 .env（敏感键值替换为 ***，不携带明文密钥进入备份包）');
       }
     } else {
@@ -287,13 +328,22 @@ async function createBackup(options = {}) {
       warnings.push(`当前数据库方言为 ${dialect}，不支持 pg_dump，本次不含业务数据`);
     } else {
       if (!pgDumpAvailable()) {
-        throw new Error('未找到 pg_dump（PostgreSQL 客户端）。请安装 PostgreSQL 客户端工具（Docker 镜像已内置；本机 apt install postgresql-client / apk add postgresql-client），或用 --no-pg 显式跳过数据库备份');
+        throw new Error(
+          '未找到 pg_dump（PostgreSQL 客户端）。请安装 PostgreSQL 客户端工具（Docker 镜像已内置；本机 apt install postgresql-client / apk add postgresql-client），或用 --no-pg 显式跳过数据库备份'
+        );
       }
       const dumpFile = path.join(stage, 'pg', 'dump.pg_dump');
       fs.mkdirSync(path.dirname(dumpFile), { recursive: true });
       dbBackup = await runPgDump(dumpFile);
       entries.push({ name: 'pg/', type: 'directory', size: 0, mode: 0o755, mtime: Date.now() });
-      entries.push({ name: 'pg/dump.pg_dump', type: 'file', size: dbBackup.size, mode: 0o600, mtime: Date.now(), source: dumpFile });
+      entries.push({
+        name: 'pg/dump.pg_dump',
+        type: 'file',
+        size: dbBackup.size,
+        mode: 0o600,
+        mtime: Date.now(),
+        source: dumpFile,
+      });
     }
 
     const fileEntries = entries.filter((e) => e.type === 'file');
@@ -305,14 +355,28 @@ async function createBackup(options = {}) {
       hostname: os.hostname(),
       node: process.version,
       dbDialect: dialect,
-      dbBackup: dbBackup ? { file: 'pg/dump.pg_dump', size: dbBackup.size, host: dbBackup.host, dbName: dbBackup.dbName } : null,
+      dbBackup: dbBackup
+        ? {
+            file: 'pg/dump.pg_dump',
+            size: dbBackup.size,
+            host: dbBackup.host,
+            dbName: dbBackup.dbName,
+          }
+        : null,
       fileCount: fileEntries.length,
       totalBytes,
       warnings,
       files: fileEntries.map((e) => ({ path: e.name, size: e.size })),
     };
     const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2), 'utf8');
-    entries.unshift({ name: 'manifest.json', type: 'file', size: manifestBuf.length, mode: 0o644, mtime: Date.now(), content: manifestBuf });
+    entries.unshift({
+      name: 'manifest.json',
+      type: 'file',
+      size: manifestBuf.length,
+      mode: 0o644,
+      mtime: Date.now(),
+      content: manifestBuf,
+    });
 
     const file = path.join(outDir, `${prefix}-${stamp()}.tar.gz`);
     await packToGzip(entries, file);
@@ -335,7 +399,11 @@ async function createBackup(options = {}) {
 async function runOnce(args) {
   const quiet = args.flags.has('quiet');
   const started = Date.now();
-  const r = await createBackup({ outDir: args.opts.out, keep: args.opts.keep, noPg: args.flags.has('no-pg') });
+  const r = await createBackup({
+    outDir: args.opts.out,
+    keep: args.opts.keep,
+    noPg: args.flags.has('no-pg'),
+  });
 
   if (quiet) {
     process.stdout.write(`${r.file}\n`);
@@ -344,12 +412,18 @@ async function runOnce(args) {
 
   console.log('[备份完成]');
   console.log(`  文件   ${r.file}`);
-  console.log(`  大小   ${humanSize(r.size)}（原始 ${humanSize(r.totalBytes)}，${r.entries} 个文件）`);
-  if (r.dbBackup) console.log(`  数据库 ${r.dbBackup.dbName}@${r.dbBackup.host}:${r.dbBackup.size} B（pg_dump custom）`);
+  console.log(
+    `  大小   ${humanSize(r.size)}（原始 ${humanSize(r.totalBytes)}，${r.entries} 个文件）`
+  );
+  if (r.dbBackup)
+    console.log(
+      `  数据库 ${r.dbBackup.dbName}@${r.dbBackup.host}:${r.dbBackup.size} B（pg_dump custom）`
+    );
   else console.log(`  数据库 未包含（见下方提示）`);
   console.log(`  耗时   ${((Date.now() - started) / 1000).toFixed(2)}s`);
   console.log(`  时间   ${new Date().toLocaleString('zh-CN')}`);
-  if (r.removed.length) console.log(`  清理   已删除 ${r.removed.length} 份过期备份: ${r.removed.join(', ')}`);
+  if (r.removed.length)
+    console.log(`  清理   已删除 ${r.removed.length} 份过期备份: ${r.removed.join(', ')}`);
   for (const w of r.warnings) console.log(`  提示   ${w}`);
   console.log('');
   console.log(`恢复命令: node scripts/restore.js "${r.file}"`);
@@ -374,7 +448,9 @@ async function main() {
   try {
     cron = require('node-cron');
   } catch (e) {
-    console.error('[错误] --cron 需要 node-cron 依赖（后端已内置，请在 backend 目录执行 npm install）');
+    console.error(
+      '[错误] --cron 需要 node-cron 依赖（后端已内置，请在 backend 目录执行 npm install）'
+    );
     process.exit(1);
   }
   if (!cron.validate(cronExpr)) {

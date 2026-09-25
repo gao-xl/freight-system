@@ -21,9 +21,15 @@ function hasScope(scopeWhere) {
 // 将数据隔离条件并入目标 where：当两者都含 Op.and 时合并为同一 and 数组，避免覆盖
 function mergeScope(target, scope) {
   if (!scope || Object.keys(scope).length === 0) return;
-  if (!scope[Op.and]) { Object.assign(target, scope); return; }
+  if (!scope[Op.and]) {
+    Object.assign(target, scope);
+    return;
+  }
   const targetAnd = target[Op.and] || [];
-  target[Op.and] = [...(Array.isArray(targetAnd) ? targetAnd : [targetAnd]), ...(Array.isArray(scope[Op.and]) ? scope[Op.and] : [scope[Op.and]])];
+  target[Op.and] = [
+    ...(Array.isArray(targetAnd) ? targetAnd : [targetAnd]),
+    ...(Array.isArray(scope[Op.and]) ? scope[Op.and] : [scope[Op.and]]),
+  ];
 }
 
 async function recommend({ originPort, destPort, containerType }, rateScopeWhere, quoteScopeWhere) {
@@ -40,14 +46,22 @@ async function recommend({ originPort, destPort, containerType }, rateScopeWhere
     if (cached && cached !== null && cached !== undefined) return cached;
   }
 
-  const result = await computeRecommend({ originPort, destPort, containerType: ct }, rateScopeWhere, quoteScopeWhere);
+  const result = await computeRecommend(
+    { originPort, destPort, containerType: ct },
+    rateScopeWhere,
+    quoteScopeWhere
+  );
   if (!result.error && cacheKey) {
     await cache.set(cacheKey, result, 600);
   }
   return result;
 }
 
-async function computeRecommend({ originPort, destPort, containerType: ct }, rateScopeWhere, quoteScopeWhere) {
+async function computeRecommend(
+  { originPort, destPort, containerType: ct },
+  rateScopeWhere,
+  quoteScopeWhere
+) {
   const today = new Date();
 
   // 1) 当前有效运价
@@ -60,8 +74,21 @@ async function computeRecommend({ originPort, destPort, containerType: ct }, rat
   if (rateScopeWhere) mergeScope(rateWhere, rateScopeWhere);
   const rates = await FreightRate.findAll({
     where: rateWhere,
-    order: [['carrier', 'ASC'], ['rate', 'ASC']],
-    attributes: ['id', 'carrier', 'containerType', 'rate', 'currency', 'validFrom', 'validTo', 'route', 'remark'],
+    order: [
+      ['carrier', 'ASC'],
+      ['rate', 'ASC'],
+    ],
+    attributes: [
+      'id',
+      'carrier',
+      'containerType',
+      'rate',
+      'currency',
+      'validFrom',
+      'validTo',
+      'route',
+      'remark',
+    ],
   });
 
   // 2) 历史成交报价（confirmed/converted，同航线）——历史成交价基准
@@ -104,7 +131,7 @@ async function computeRecommend({ originPort, destPort, containerType: ct }, rat
   let trend = 'flat';
   if (currentAvg !== null && histAvg !== null) {
     const diff = (currentAvg - histAvg) / histAvg;
-    trend = diff > 0.05 ? 'up' : (diff < -0.05 ? 'down' : 'flat');
+    trend = diff > 0.05 ? 'up' : diff < -0.05 ? 'down' : 'flat';
   }
 
   // 6) 推荐候选：按当前价升序，标注相对历史基准的低估幅度
@@ -131,9 +158,12 @@ async function computeRecommend({ originPort, destPort, containerType: ct }, rat
     destPort,
     containerType: ct || 'ALL',
     trend,
-    trendLabel: trend === 'up'
-      ? '当前行情相对历史成交偏高'
-      : (trend === 'down' ? '当前行情相对历史成交偏低' : '当前行情与历史成交基本持平'),
+    trendLabel:
+      trend === 'up'
+        ? '当前行情相对历史成交偏高'
+        : trend === 'down'
+          ? '当前行情相对历史成交偏低'
+          : '当前行情与历史成交基本持平',
     currentAvg: currentAvg === null ? null : Math.round(currentAvg * 100) / 100,
     histAvg: histAvg === null ? null : Math.round(histAvg * 100) / 100,
     histCount: hist.count,

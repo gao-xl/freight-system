@@ -38,7 +38,11 @@ module.exports = {
     router.get('/dashboard/recent-orders', guard('dashboard', 'read'), dashboard.recentOrders);
     router.get('/dashboard/metrics', guard('dashboard', 'read'), dashboard.metrics);
     router.get('/dashboard/aging', guard('dashboard', 'read'), dashboard.aging);
-    router.get('/dashboard/sales-performance', guard('dashboard', 'read'), dashboard.salesPerformance);
+    router.get(
+      '/dashboard/sales-performance',
+      guard('dashboard', 'read'),
+      dashboard.salesPerformance
+    );
     router.get('/dashboard/team-workload', guard('dashboard', 'read'), dashboard.teamWorkload); // F9 团队工作量
 
     // 待办任务中心（A4）——聚合各业务模块，登录用户即可访问
@@ -48,7 +52,12 @@ module.exports = {
     router.get('/emails/tasks', guard('order', 'read'), emailTask.list);
     router.post('/emails/tasks/run', guard('integration', 'update'), emailTask.run);
     router.get('/emails/tasks/:id', guard('order', 'read'), emailTask.detail);
-    router.post('/emails/tasks/:id/confirm', guard('order', 'create'), validate(S.emailTaskConfirm), emailTask.confirm);
+    router.post(
+      '/emails/tasks/:id/confirm',
+      guard('order', 'create'),
+      validate(S.emailTaskConfirm),
+      emailTask.confirm
+    );
     router.post('/emails/tasks/:id/ignore', guard('order', 'update'), emailTask.ignore);
 
     // 外部系统对接
@@ -67,7 +76,11 @@ module.exports = {
     router.get('/integrations/clients', guard('integration', 'read'), gatewayClient.list);
     router.post('/integrations/clients', guard('integration', 'update'), gatewayClient.create);
     router.put('/integrations/clients/:id', guard('integration', 'update'), gatewayClient.update);
-    router.delete('/integrations/clients/:id', guard('integration', 'update'), gatewayClient.remove);
+    router.delete(
+      '/integrations/clients/:id',
+      guard('integration', 'update'),
+      gatewayClient.remove
+    );
 
     router.get('/integrations/:id', guard('integration', 'read'), integration.get);
     router.post('/integrations', guard('integration', 'update'), integration.create);

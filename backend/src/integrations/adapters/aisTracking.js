@@ -11,7 +11,7 @@ async function query(cfg, payload) {
     timeout: 8000,
   });
   const data = resp.data || {};
-  const rows = (data.STATUS === 'OK' && data.DATA) ? data.DATA : [];
+  const rows = data.STATUS === 'OK' && data.DATA ? data.DATA : [];
   return { mmsi: payload.mmsi, rows };
 }
 

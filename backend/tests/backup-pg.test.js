@@ -7,10 +7,22 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { createBackup, pgDumpAvailable, buildPgDumpArgs, dbConfigFromEnv } = require('../scripts/backup');
+const {
+  createBackup,
+  pgDumpAvailable,
+  buildPgDumpArgs,
+  dbConfigFromEnv,
+} = require('../scripts/backup');
 const { pgRestoreAvailable, buildPgRestoreArgs } = require('../scripts/restore');
 
-const CFG = { host: 'pg.example', port: '5432', name: 'freight', user: 'freight', password: 's3cret', ssl: false };
+const CFG = {
+  host: 'pg.example',
+  port: '5432',
+  name: 'freight',
+  user: 'freight',
+  password: 's3cret',
+  ssl: false,
+};
 
 describe('pg_dump 参数构造', () => {
   test('custom 格式 + no-owner/no-password + 连接参数', () => {
@@ -58,7 +70,10 @@ describe('--no-pg 仅文件备份路径', () => {
       assert.ok(fs.existsSync(r.file), '应产出 tar.gz');
       assert.ok(r.size > 0, '归档非空');
       assert.equal(r.dbBackup, null, '跳过数据库时 dbBackup 应为 null');
-      assert.ok(r.warnings.some((w) => /跳过数据库/.test(w)), '应提示已跳过数据库');
+      assert.ok(
+        r.warnings.some((w) => /跳过数据库/.test(w)),
+        '应提示已跳过数据库'
+      );
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });
     }

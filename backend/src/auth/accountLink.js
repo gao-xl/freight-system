@@ -42,9 +42,13 @@ async function findLocalUser(identity) {
 //   - 命中已存在账号 → 返回，可选更新展示名/邮箱
 //   - 未命中且 autoProvision → 创建一个不可本地口令登录的账号
 //   - 未命中且 !autoProvision → { ok:false }
-async function resolveAccount(identity, { autoProvision = false, defaultRole = 'operator', syncProfile = false } = {}) {
+async function resolveAccount(
+  identity,
+  { autoProvision = false, defaultRole = 'operator', syncProfile = false } = {}
+) {
   const ident = normalizeIdentity(identity);
-  if (!ident.username && !ident.email) return { ok: false, reason: '外部身份缺少可映射的用户名或邮箱' };
+  if (!ident.username && !ident.email)
+    return { ok: false, reason: '外部身份缺少可映射的用户名或邮箱' };
 
   const existing = await findLocalUser(ident);
   if (existing) {
@@ -59,7 +63,10 @@ async function resolveAccount(identity, { autoProvision = false, defaultRole = '
   }
 
   if (!autoProvision) {
-    return { ok: false, reason: `未找到与 ${ident.provider} 账号关联的本系统账号，请联系管理员开通` };
+    return {
+      ok: false,
+      reason: `未找到与 ${ident.provider} 账号关联的本系统账号，请联系管理员开通`,
+    };
   }
 
   // 自动建号：密码不可用（外部身份策略由 IdP/LDAP 把关，本地口令登录必然失败）

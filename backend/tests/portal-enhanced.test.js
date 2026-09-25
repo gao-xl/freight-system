@@ -22,7 +22,9 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 
 let serverProc;
@@ -38,7 +40,9 @@ async function waitForHealth(timeoutMs = 60000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -69,12 +73,16 @@ describe('客户门户增强（E3）', () => {
     // 1. 种子数据（demo：客户 1-5、订单 1-5、单证、财务）
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'ignore' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
 
     // 2. 启动后端
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
 
     adminToken = await login('admin');
@@ -84,7 +92,13 @@ describe('客户门户增强（E3）', () => {
     const u = await fetch(`${BASE}/api/users`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authH(adminToken) },
-      body: JSON.stringify({ username: 'portal_cust', name: '门户客户', password: 'Portal123456', role: 'customer', customerId: 1 }),
+      body: JSON.stringify({
+        username: 'portal_cust',
+        name: '门户客户',
+        password: 'Portal123456',
+        role: 'customer',
+        customerId: 1,
+      }),
     });
     const uj = await u.json();
     assert.equal(u.status, 200, `创建客户账号应成功：${JSON.stringify(uj)}`);
@@ -104,7 +118,12 @@ describe('客户门户增强（E3）', () => {
     const inv = await fetch(`${BASE}/api/finance/invoices`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authH(adminToken) },
-      body: JSON.stringify({ invoiceType: 'receivable', orderId: 1, amount: 1000, currency: 'USD' }),
+      body: JSON.stringify({
+        invoiceType: 'receivable',
+        orderId: 1,
+        amount: 1000,
+        currency: 'USD',
+      }),
     });
     const invj = await inv.json();
     assert.equal(inv.status, 200, `创建发票应成功：${JSON.stringify(invj)}`);
@@ -116,7 +135,15 @@ describe('客户门户增强（E3）', () => {
     const rate = await fetch(`${BASE}/api/freight-rates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authH(adminToken) },
-      body: JSON.stringify({ originPort: '上海港', destPort: '鹿特丹', containerType: '40HQ', rate: 1000, currency: 'USD', validFrom: '2026-01-01', validTo: '2026-12-31' }),
+      body: JSON.stringify({
+        originPort: '上海港',
+        destPort: '鹿特丹',
+        containerType: '40HQ',
+        rate: 1000,
+        currency: 'USD',
+        validFrom: '2026-01-01',
+        validTo: '2026-12-31',
+      }),
     });
     const ratej = await rate.json();
     assert.equal(rate.status, 200, `创建运价应成功：${JSON.stringify(ratej)}`);
@@ -125,19 +152,30 @@ describe('客户门户增强（E3）', () => {
 
   after(async () => {
     if (serverProc) {
-      try { serverProc.kill('SIGTERM'); } catch { /* ignore */ }
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
     }
   });
 
   test('未登录访问门户增强接口返回 401', async () => {
     const r1 = await fetch(`${BASE}/api/portal/rates`);
     assert.equal(r1.status, 401);
-    const r2 = await fetch(`${BASE}/api/portal/orders/1/si`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r2 = await fetch(`${BASE}/api/portal/orders/1/si`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
     assert.equal(r2.status, 401);
   });
 
   test('下载账单 PDF：200 + Content-Type pdf + PDF 魔数', async () => {
-    const r = await pdfFetch(`${BASE}/api/portal/orders/1/invoices/${invoiceId}/download`, customerToken);
+    const r = await pdfFetch(
+      `${BASE}/api/portal/orders/1/invoices/${invoiceId}/download`,
+      customerToken
+    );
     assert.equal(r.status, 200, `下载账单应 200：server stderr:\n${serverStderr.slice(-800)}`);
     assert.match(r.headers.get('content-type') || '', /application\/pdf/i);
     const buf = Buffer.from(await r.arrayBuffer());
@@ -148,7 +186,11 @@ describe('客户门户增强（E3）', () => {
   test('下载账单 PDF（应收费用行）：FinanceRecord id → 费用通知单 PDF', async () => {
     // 前端按费用行下载：传入 FinanceRecord id（订单 1 应收行 id=1）
     const r = await pdfFetch(`${BASE}/api/portal/orders/1/invoices/1/download`, customerToken);
-    assert.equal(r.status, 200, `按费用行下载账单应 200：server stderr:\n${serverStderr.slice(-800)}`);
+    assert.equal(
+      r.status,
+      200,
+      `按费用行下载账单应 200：server stderr:\n${serverStderr.slice(-800)}`
+    );
     assert.match(r.headers.get('content-type') || '', /application\/pdf/i);
     const buf = Buffer.from(await r.arrayBuffer());
     assert.equal(buf.slice(0, 4).toString('latin1'), '%PDF', '应以 PDF 魔数 %PDF 开头');
@@ -214,28 +256,41 @@ describe('客户门户增强（E3）', () => {
     });
     assert.equal(si.status, 404, '非本客户订单 SI 应 404');
 
-    const inv = await fetch(`${BASE}/api/portal/orders/2/invoices/${invoiceId}/download`, { headers: authH(customerToken) });
+    const inv = await fetch(`${BASE}/api/portal/orders/2/invoices/${invoiceId}/download`, {
+      headers: authH(customerToken),
+    });
     assert.equal(inv.status, 404, '非本客户订单账单应 404');
 
-    const doc = await fetch(`${BASE}/api/portal/orders/2/documents/1/download`, { headers: authH(customerToken) });
+    const doc = await fetch(`${BASE}/api/portal/orders/2/documents/1/download`, {
+      headers: authH(customerToken),
+    });
     assert.equal(doc.status, 404, '非本客户订单提单应 404');
   });
 
   test('运价查询：from/to 精确 + keyword 模糊，非法箱型 400', async () => {
-    const r = await fetch(`${BASE}/api/portal/rates?from=上海港&to=鹿特丹`, { headers: authH(customerToken) });
+    const r = await fetch(`${BASE}/api/portal/rates?from=上海港&to=鹿特丹`, {
+      headers: authH(customerToken),
+    });
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.code, 0);
     assert.ok(Array.isArray(j.data.list), 'data.list 应为数组');
-    assert.ok(j.data.list.some((x) => x.originPort === '上海港' && x.destPort === '鹿特丹'), '应命中新建运价');
+    assert.ok(
+      j.data.list.some((x) => x.originPort === '上海港' && x.destPort === '鹿特丹'),
+      '应命中新建运价'
+    );
     assert.equal(Number(j.data.list[0].rate), 1000);
 
-    const kw = await fetch(`${BASE}/api/portal/rates?keyword=鹿特丹`, { headers: authH(customerToken) });
+    const kw = await fetch(`${BASE}/api/portal/rates?keyword=鹿特丹`, {
+      headers: authH(customerToken),
+    });
     assert.equal(kw.status, 200);
     const kwj = await kw.json();
     assert.ok(kwj.data.list.length >= 1, 'keyword 模糊应命中');
 
-    const bad = await fetch(`${BASE}/api/portal/rates?containerType=XXL`, { headers: authH(customerToken) });
+    const bad = await fetch(`${BASE}/api/portal/rates?containerType=XXL`, {
+      headers: authH(customerToken),
+    });
     assert.equal(bad.status, 400, '非法箱型应 400');
   });
 });

@@ -56,7 +56,9 @@ async function transition({ bizType, id, toStatus, ctx = {}, fromStatus } = {}) 
 
   // 1. 校验流转规则：存在 enabled 配置且 from → to 匹配（from='*' 通配）
   const configs = await WorkflowConfig.findAll({ where: { bizType, enabled: true } });
-  const rule = configs.find((c) => (c.fromStatus === '*' || c.fromStatus === from) && c.toStatus === toStatus);
+  const rule = configs.find(
+    (c) => (c.fromStatus === '*' || c.fromStatus === from) && c.toStatus === toStatus
+  );
   if (!rule) {
     return {
       ok: false,
@@ -66,7 +68,12 @@ async function transition({ bizType, id, toStatus, ctx = {}, fromStatus } = {}) 
   }
 
   // 2. 角色校验
-  if (rule.fromRole && rule.fromRole !== '*' && ctx.user?.role !== rule.fromRole && ctx.user?.role !== 'admin') {
+  if (
+    rule.fromRole &&
+    rule.fromRole !== '*' &&
+    ctx.user?.role !== rule.fromRole &&
+    ctx.user?.role !== 'admin'
+  ) {
     return { ok: false, code: 403, message: `仅 ${rule.fromRole} 角色可执行该流转` };
   }
 
@@ -82,7 +89,9 @@ async function transition({ bizType, id, toStatus, ctx = {}, fromStatus } = {}) 
   try {
     const eventBus = require('./eventBus');
     eventBus.emit(`${bizType}.transitioned`, { id, from, to: toStatus, rule });
-  } catch { /* 事件失败不阻断 */ }
+  } catch {
+    /* 事件失败不阻断 */
+  }
 
   return { ok: true, data: { id, from, to: toStatus }, message: '状态已更新' };
 }

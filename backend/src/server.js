@@ -1,4 +1,7 @@
+'use strict';
+
 const path = require('path');
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -17,10 +20,16 @@ const { startAlertScheduler, stopAlertScheduler } = require('./services/alertSch
 const { startDataRetention, stopDataRetention } = require('./services/dataRetention');
 const { startBackupScheduler, stopBackupScheduler } = require('./services/backupScheduler');
 const { subscribeEvents: subscribeAlertEvents } = require('./services/alertService');
+const { subscribe: subscribeAiAlertAnalysis } = require('./services/aiAlertAnalysisService'); // Track 2: AI 预警处置建议
 const { subscribeEvents: subscribeAutomationEvents } = require('./services/automationService');
 const { subscribe: subscribeNotificationEvents } = require('./services/notificationService');
-const { subscribe: subscribeCustomerNotificationEvents } = require('./services/customerNotificationService'); // P2-4 客户订阅通知
-const { subscribe: subscribeRealtime, closeAll: closeRealtime } = require('./services/realtimeService'); // F5/F6 实时推送
+const {
+  subscribe: subscribeCustomerNotificationEvents,
+} = require('./services/customerNotificationService'); // P2-4 客户订阅通知
+const {
+  subscribe: subscribeRealtime,
+  closeAll: closeRealtime,
+} = require('./services/realtimeService'); // F5/F6 实时推送
 // 方案 A：读缓存失效订阅（运价写事件 → 失效 rate 缓存）
 const { subscribe: subscribeCacheInvalidation } = require('./services/cacheInvalidation');
 // F8 可观测性：Prometheus 指标 + 周期采样
@@ -83,7 +92,10 @@ app.use(audit);
 app.get('/api/health', async (req, res) => {
   const timeout = new Promise((r) => setTimeout(() => r(false), 5000));
   const dbOk = await Promise.race([
-    sequelize.query('SELECT 1').then(() => true).catch(() => false),
+    sequelize
+      .query('SELECT 1')
+      .then(() => true)
+      .catch(() => false),
     timeout,
   ]);
   const body = {
@@ -105,7 +117,10 @@ function adminOnlyInProd(req, res, next) {
 // 其次接受 admin 登录会话；令牌未配置时仅 admin 会话可访问。
 function protectMetrics(req, res, next) {
   if (!config.isProd) return next();
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.headers['x-metrics-token'] || '';
+  const token =
+    (req.headers.authorization || '').replace(/^Bearer\s+/i, '') ||
+    req.headers['x-metrics-token'] ||
+    '';
   if (config.metricsToken && token === config.metricsToken) return next();
   return authRequired(req, res, () => requirePermission('system', '*')(req, res, next));
 }
@@ -124,10 +139,15 @@ app.get('/api/metrics', protectMetrics, async (req, res) => {
 // 接口文档（Swagger UI + 原始 OpenAPI JSON）
 // 挂在 /api-docs 而非 /api/*，不占用业务命名空间，也不受 /api 全局限流影响
 // M3 修复：生产环境仅 admin 可访问，避免接口契约与鉴权方式公网泄露
-app.use('/api-docs', adminOnlyInProd, swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-  customSiteTitle: '货运代理管理系统 接口文档',
-  swaggerOptions: { persistAuthorization: true },
-}));
+app.use(
+  '/api-docs',
+  adminOnlyInProd,
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: '货运代理管理系统 接口文档',
+    swaggerOptions: { persistAuthorization: true },
+  })
+);
 app.get('/openapi.json', adminOnlyInProd, (req, res) => res.json(swaggerSpec));
 
 // 开发文档（VitePress 构建产物）
@@ -148,11 +168,7 @@ function mountDocs() {
     const clean = req.path.replace(/\/+$/, '').replace(/^\/docs\/?/, '');
     // 防御性校验：拒绝包含路径穿越的请求
     if (clean.includes('..')) return res.status(400).send('非法路径');
-    const candidates = [
-      clean || 'index.html',
-      `${clean}.html`,
-      path.join(clean, 'index.html'),
-    ];
+    const candidates = [clean || 'index.html', `${clean}.html`, path.join(clean, 'index.html')];
     for (const c of candidates) {
       const f = path.join(docsRoot, c);
       if (fs.existsSync(f) && fs.statSync(f).isFile()) return res.sendFile(f);
@@ -202,7 +218,9 @@ async function closeDb() {
 function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  logger.info(`[SHUTDOWN] 收到 ${signal}，开始优雅停机（等待在途请求完成，上限 ${SHUTDOWN_TIMEOUT_MS / 1000}s）...`);
+  logger.info(
+    `[SHUTDOWN] 收到 ${signal}，开始优雅停机（等待在途请求完成，上限 ${SHUTDOWN_TIMEOUT_MS / 1000}s）...`
+  );
   // 停止定时任务，避免停机窗口内重复触发；并等待在途扫描/自动化完成，防止连接池关闭后被调用
   const schedulerDrain = stopAlertScheduler();
   stopDataRetention();
@@ -258,7 +276,9 @@ async function start() {
       // （Sequelize 对唯一索引不加 IF NOT EXISTS）。表与其余索引已由 sync 创建，此处应容忍并继续，
       // 使「seed 后启动服务」「存量 sync 库原地补齐」均不因重复索引而启动失败。
       if (e && e.original && e.original.code === '42P07') {
-        logger.warn(`[DB] sync 跳过已存在的对象（${e.original.routine || 'index'}）：${String(e.original.sql || '').slice(0, 200)}`);
+        logger.warn(
+          `[DB] sync 跳过已存在的对象（${e.original.routine || 'index'}）：${String(e.original.sql || '').slice(0, 200)}`
+        );
       } else {
         throw e;
       }
@@ -286,6 +306,7 @@ async function start() {
   startBackupScheduler();
   subscribeAlertEvents();
   subscribeAutomationEvents();
+  subscribeAiAlertAnalysis(); // Track 2: 预警创建后异步生成 AI 处置建议
   // E2 通知推送：订阅预警/业务事件，出站邮件/企微/通用 Webhook（渠道缺配置自动跳过）
   subscribeNotificationEvents();
   // F5/F6 实时推送：订阅业务事件 → 统一消息落库 + SSE 实时广播
@@ -298,10 +319,10 @@ async function start() {
   metricsService.startSampler(sequelize, cacheService);
   // P3-3 运维监控：启动指标评估 + 告警结算 + 流程节点升级
   monitoringService.startMonitoring();
-  
+
   // F1 邮件自动建单：启动 IMAP 收件监听
   emailListenerService.init();
-  
+
   logger.info('[EVENT] 事件驱动监听已启动（预警 + 自动化 + 通知推送 + 实时推送）');
   server = app.listen(config.port, () => {
     logger.info(`[SERVER] 货运代理管理系统后端已启动: http://localhost:${config.port}`);

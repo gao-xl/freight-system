@@ -1,11 +1,20 @@
 <template>
   <div class="import-panel">
-    <el-alert v-if="tip" type="info" :closable="false" show-icon class="panel-tip">
+    <el-alert
+      v-if="tip"
+      type="info"
+      :closable="false"
+      show-icon
+      class="panel-tip"
+    >
       {{ tip }}
     </el-alert>
 
     <div class="panel-actions">
-      <el-button :loading="downloading" @click="downloadTemplate">
+      <el-button
+        :loading="downloading"
+        @click="downloadTemplate"
+      >
         <el-icon><Download /></el-icon>下载导入模板
       </el-button>
       <el-upload
@@ -17,18 +26,38 @@
         :on-remove="onFileRemove"
         :on-exceed="onExceed"
       >
-        <el-button plain><el-icon><FolderOpened /></el-icon>选择 Excel 文件</el-button>
+        <el-button plain
+          ><el-icon><FolderOpened /></el-icon>选择 Excel 文件</el-button
+        >
       </el-upload>
-      <el-button type="primary" :loading="uploading" :disabled="!selected" @click="submit">
+      <el-button
+        type="primary"
+        :loading="uploading"
+        :disabled="!selected"
+        @click="submit"
+      >
         <el-icon><Upload /></el-icon>开始导入
       </el-button>
-      <span v-if="selected" class="file-tip">已选择：{{ selected.name }}</span>
+      <span
+        v-if="selected"
+        class="file-tip"
+        >已选择：{{ selected.name }}</span
+      >
     </div>
 
-    <div v-if="result" class="result-area">
-      <el-alert :type="result.failed > 0 ? 'warning' : 'success'" :closable="false" show-icon class="result-alert">
+    <div
+      v-if="result"
+      class="result-area"
+    >
+      <el-alert
+        :type="result.failed > 0 ? 'warning' : 'success'"
+        :closable="false"
+        show-icon
+        class="result-alert"
+      >
         <template #title>
-          共 {{ result.total }} 条数据：成功 <b>{{ result.success }}</b> 条，失败 <b>{{ result.failed }}</b> 条
+          共 {{ result.total }} 条数据：成功 <b>{{ result.success }}</b> 条，失败
+          <b>{{ result.failed }}</b> 条
         </template>
       </el-alert>
       <el-table
@@ -38,8 +67,17 @@
         border
         class="error-table"
       >
-        <el-table-column prop="row" label="Excel 行号" width="140" />
-        <el-table-column prop="message" label="失败原因" min-width="280" show-overflow-tooltip />
+        <el-table-column
+          prop="row"
+          label="Excel 行号"
+          width="140"
+        />
+        <el-table-column
+          prop="message"
+          label="失败原因"
+          min-width="280"
+          show-overflow-tooltip
+        />
       </el-table>
     </div>
   </div>
@@ -78,7 +116,9 @@ async function downloadTemplate() {
   downloading.value = true;
   try {
     const resp = await importTemplateAPI(props.biz);
-    const blob = new Blob([resp.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const blob = new Blob([resp.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -112,10 +152,26 @@ async function submit() {
 </script>
 
 <style scoped>
-.panel-tip { margin-bottom: 14px; }
-.panel-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.file-tip { font-size: 13px; color: var(--success); }
-.result-area { margin-top: 16px; }
-.result-alert { margin-bottom: 12px; }
-.error-table { max-width: 720px; }
+.panel-tip {
+  margin-bottom: 14px;
+}
+.panel-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.file-tip {
+  font-size: 13px;
+  color: var(--success);
+}
+.result-area {
+  margin-top: 16px;
+}
+.result-alert {
+  margin-bottom: 12px;
+}
+.error-table {
+  max-width: 720px;
+}
 </style>

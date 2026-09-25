@@ -44,7 +44,11 @@ function syncViaDir(backupFile, syncDir) {
 function syncViaRsync(backupFile, target) {
   const r = spawnSync('rsync', ['-az', '--partial', backupFile, target], { stdio: 'pipe' });
   if (r.status !== 0) {
-    throw new Error(`rsync 失败(exit=${r.status})：${String(r.stderr || '').trim().slice(0, 300)}`);
+    throw new Error(
+      `rsync 失败(exit=${r.status})：${String(r.stderr || '')
+        .trim()
+        .slice(0, 300)}`
+    );
   }
   return target;
 }
@@ -63,7 +67,10 @@ async function main() {
   if (dryRun) {
     console.log('[DRY-RUN] 将执行：本地备份（keep=' + keep + '）');
   } else {
-    const r = await createBackup({ outDir: process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'), keep });
+    const r = await createBackup({
+      outDir: process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'),
+      keep,
+    });
     const meta = {
       filename: path.basename(r.file),
       size: r.size,
@@ -73,7 +80,9 @@ async function main() {
       warnings: r.warnings || [],
       time: new Date().toISOString(),
     };
-    console.log(`[备份完成] ${meta.filename}（${meta.sizeText}，${meta.fileCount} 文件，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s）`);
+    console.log(
+      `[备份完成] ${meta.filename}（${meta.sizeText}，${meta.fileCount} 文件，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s）`
+    );
 
     // ---- 2. 异地同步 ----
     let syncResult = null;
@@ -122,14 +131,20 @@ async function main() {
         `备份文件：${meta.filename}`,
         `大小：${meta.sizeText}（${meta.fileCount} 个文件）`,
         `数据库：${meta.dbBackup}`,
-        syncResult ? `异地同步：${syncResult.method} → ${syncResult.target}` : '异地同步：未配置/未执行',
+        syncResult
+          ? `异地同步：${syncResult.method} → ${syncResult.target}`
+          : '异地同步：未配置/未执行',
         meta.warnings.length ? `提示：${meta.warnings.join('；')}` : '',
-      ].filter(Boolean).join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
       payload: { ...meta, sync: syncResult },
     });
     const sent = results.filter((x) => x.status === 'sent').length;
     const failed = results.filter((x) => x.status === 'failed');
-    console.log(`[通知] 已发送 ${sent} 个渠道${failed.length ? `，失败 ${failed.length} 个（${failed.map((f) => `${f.channel}:${f.error}`).join('；')}）` : ''}`);
+    console.log(
+      `[通知] 已发送 ${sent} 个渠道${failed.length ? `，失败 ${failed.length} 个（${failed.map((f) => `${f.channel}:${f.error}`).join('；')}）` : ''}`
+    );
   }
 }
 
@@ -141,5 +156,7 @@ main().catch((e) => {
     title: '每日备份执行失败',
     message: `备份流程异常终止：${e.message}`,
     payload: { error: e.message, time: new Date().toISOString() },
-  }).then(() => process.exit(1)).catch(() => process.exit(1));
+  })
+    .then(() => process.exit(1))
+    .catch(() => process.exit(1));
 });

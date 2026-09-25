@@ -9,11 +9,14 @@ const list = asyncHandler(async (req, res) => {
     include: [{ model: User, as: 'members', attributes: ['id', 'name', 'username'] }],
     order: [['id', 'ASC']],
   });
-  ok(res, rows.map((g) => ({
-    ...g.toJSON(),
-    memberCount: (g.members || []).length,
-    ownerName: (g.members || []).find((m) => m.id === g.ownerId)?.name || null,
-  })));
+  ok(
+    res,
+    rows.map((g) => ({
+      ...g.toJSON(),
+      memberCount: (g.members || []).length,
+      ownerName: (g.members || []).find((m) => m.id === g.ownerId)?.name || null,
+    }))
+  );
 });
 
 // 小组详情（含额外成员 UserGroup）
@@ -79,7 +82,10 @@ const removeMember = asyncHandler(async (req, res) => {
 
 // 小组用户可选项（供创建订单归属时选择）
 const members = asyncHandler(async (req, res) => {
-  const users = await User.findAll({ where: { status: 'active' }, attributes: ['id', 'name', 'username', 'groupId'] });
+  const users = await User.findAll({
+    where: { status: 'active' },
+    attributes: ['id', 'name', 'username', 'groupId'],
+  });
   ok(res, users);
 });
 

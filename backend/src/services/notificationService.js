@@ -204,7 +204,8 @@ function inferTargetType(eventType) {
 function inferTargetId(eventType, payload) {
   const p = payload && payload.payload ? payload.payload : payload;
   if (!p || typeof p !== 'object') return null;
-  if (eventType === 'alert.created' || eventType === 'alert.resolved') return p.alertId || p.id || null;
+  if (eventType === 'alert.created' || eventType === 'alert.resolved')
+    return p.alertId || p.id || null;
   return p.id || p.orderId || p.financeId || p.bookingId || null;
 }
 
@@ -254,16 +255,34 @@ function subscribe() {
   if (subscribed) return;
   const events = require('./eventBus');
   // 预警产生/解除 → 立即推送（与 E1 自动拉取联动：拉取写入预警即触发）
-  events.onAsync('alert.created', (env) => push({ eventType: 'alert.created', targetType: 'alert', targetId: (env.payload && env.payload.alertId) || null, payload: env.payload }));
-  events.onAsync('alert.resolved', (env) => push({ eventType: 'alert.resolved', targetType: 'alert', targetId: (env.payload && env.payload.alertId) || null, payload: env.payload }));
+  events.onAsync('alert.created', (env) =>
+    push({
+      eventType: 'alert.created',
+      targetType: 'alert',
+      targetId: (env.payload && env.payload.alertId) || null,
+      payload: env.payload,
+    })
+  );
+  events.onAsync('alert.resolved', (env) =>
+    push({
+      eventType: 'alert.resolved',
+      targetType: 'alert',
+      targetId: (env.payload && env.payload.alertId) || null,
+      payload: env.payload,
+    })
+  );
   // 可选关键业务事件（NOTIFY_BUSINESS_EVENTS=order.created,order.transitioned ...）
   const extra = String((config.notification && config.notification.businessEvents) || '')
-    .split(',').map((s) => s.trim()).filter(Boolean);
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   for (const ev of extra) {
     events.onAsync(ev, (env) => push({ eventType: ev, payload: env.payload }));
   }
   subscribed = true;
-  logger.info(`[NOTIFY] 事件订阅已注册：alert.created, alert.resolved${extra.length ? `, ${extra.join(', ')}` : ''}`);
+  logger.info(
+    `[NOTIFY] 事件订阅已注册：alert.created, alert.resolved${extra.length ? `, ${extra.join(', ')}` : ''}`
+  );
 }
 
 // 手动测试发送（供插件/管理端验证渠道连通性）；缺配置返回 { skipped: true }
@@ -271,7 +290,9 @@ async function sendTest({ channel, content }) {
   const cfg = await resolveChannel(channel);
   if (!cfg || cfg.enabled === false) return { skipped: true, channel };
   try {
-    await sendChannel(channel, cfg, 'test.notification', { content: content || `测试消息：通知服务正常（${new Date().toISOString()}）` });
+    await sendChannel(channel, cfg, 'test.notification', {
+      content: content || `测试消息：通知服务正常（${new Date().toISOString()}）`,
+    });
     return { sent: true, channel };
   } catch (e) {
     return { sent: false, channel, error: String(e.message || e) };
@@ -308,4 +329,13 @@ async function listRecords({ eventType, channel, status, targetId, page = 1, pag
   return { list: rows, total: count };
 }
 
-module.exports = { CHANNELS, resolveChannel, push, subscribe, sendTest, sendEmailTo, listRecords, formatMessage };
+module.exports = {
+  CHANNELS,
+  resolveChannel,
+  push,
+  subscribe,
+  sendTest,
+  sendEmailTo,
+  listRecords,
+  formatMessage,
+};

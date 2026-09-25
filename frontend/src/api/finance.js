@@ -22,7 +22,8 @@ export const feeTemplateAPI = crud('fee-templates'); // N1 费用模板
 export const financeSummaryAPI = () => request.get('/finance/summary');
 export const financeAgingAPI = () => request.get('/finance/aging'); // N5 AR 账龄
 export const financeTrendAPI = (year) => request.get(`/finance/monthly-trend?year=${year}`);
-export const financeProfitCompareAPI = (params) => request.get('/finance/profit-compare', { params });
+export const financeProfitCompareAPI = (params) =>
+  request.get('/finance/profit-compare', { params });
 export const financeExportAPI = () => request.get('/finance/export', { responseType: 'blob' });
 // 财务对账/开票/核销（B4, N2）
 export const financeReconcileAPI = (params) => request.get('/finance/reconcile', { params });
@@ -34,21 +35,28 @@ export const invoiceAPI = {
   batchIssue: (ids) => request.post('/finance/invoices/batch-issue', { ids }), // E3 批量开票
   cancel: (id) => request.post(`/finance/invoices/${id}/cancel`),
   // 数电票批量导入文件
-  digitalTaxPreview: (invoiceIds) => request.post('/finance/invoices/digital-tax-preview', { invoiceIds }),
-  digitalTaxExport: (data) => request.post('/finance/invoices/digital-tax-export', data, { responseType: 'blob' }),
+  digitalTaxPreview: (invoiceIds) =>
+    request.post('/finance/invoices/digital-tax-preview', { invoiceIds }),
+  digitalTaxExport: (data) =>
+    request.post('/finance/invoices/digital-tax-export', data, { responseType: 'blob' }),
 };
 export const financeWriteoffAPI = (id, data) => request.post(`/finance/${id}/writeoff`, data);
-export const financeBatchWriteoffAPI = (ids, amount) => request.post('/finance/batch-writeoff', { ids, amount });
+export const financeBatchWriteoffAPI = (ids, amount) =>
+  request.post('/finance/batch-writeoff', { ids, amount });
 // P0.1 红字冲销
 export const financeReverseAPI = (id, data) => request.post(`/finance/${id}/reverse`, data);
 export const financeReversalsAPI = (id) => request.get(`/finance/${id}/reversals`);
 // 结账/扎帐/锁帐：账期管理
 export const financePeriodsAPI = (year) => request.get('/finance/periods', { params: { year } });
 export const financeEnsurePeriodsAPI = () => request.post('/finance/periods/ensure');
-export const financeClosePeriodAPI = (code, data) => request.post(`/finance/periods/${code}/close`, data);
-export const financeLockPeriodAPI = (code, data) => request.post(`/finance/periods/${code}/lock`, data);
-export const financeUnlockPeriodAPI = (code, data) => request.post(`/finance/periods/${code}/unlock`, data);
-export const financePeriodStatementAPI = (code) => request.get(`/finance/periods/${code}/statement`);
+export const financeClosePeriodAPI = (code, data) =>
+  request.post(`/finance/periods/${code}/close`, data);
+export const financeLockPeriodAPI = (code, data) =>
+  request.post(`/finance/periods/${code}/lock`, data);
+export const financeUnlockPeriodAPI = (code, data) =>
+  request.post(`/finance/periods/${code}/unlock`, data);
+export const financePeriodStatementAPI = (code) =>
+  request.get(`/finance/periods/${code}/statement`);
 // P2.4 对账单
 export const financeStatementAPI = (params) => request.get('/finance/statement', { params });
 // 多币种：汇率管理（月固定汇率，period=YYYY-MM）

@@ -1,4 +1,4 @@
-"use strict";
+'use strict';
 
 /**
  * 变更检测器
@@ -12,13 +12,13 @@ class ChangeDetector {
    * @returns {{ changed: boolean, changes: Array<{field: string, from: any, to: any}> }}
    */
   detectContainerChanges(previous, current) {
-    if (!previous) return { changed: true, changes: [{ field: "all", from: null, to: current }] };
+    if (!previous) return { changed: true, changes: [{ field: 'all', from: null, to: current }] };
 
     const changes = [];
 
     // 状态变更
     if (previous.status !== current.status) {
-      changes.push({ field: "status", from: previous.status, to: current.status });
+      changes.push({ field: 'status', from: previous.status, to: current.status });
     }
 
     // 新增节点
@@ -55,13 +55,13 @@ class ChangeDetector {
    *  旧：cargoArrived/loadingReleased 结构（UI 抓取）
    */
   detectCustomsChanges(previous, current) {
-    if (!previous) return { changed: true, changes: [{ field: "all", from: null, to: current }] };
+    if (!previous) return { changed: true, changes: [{ field: 'all', from: null, to: current }] };
 
     const changes = [];
 
     // 状态变更
     if (previous.status !== current.status) {
-      changes.push({ field: "status", from: previous.status, to: current.status });
+      changes.push({ field: 'status', from: previous.status, to: current.status });
     }
 
     // 新格式：对比完成节点
@@ -89,7 +89,7 @@ class ChangeDetector {
     }
 
     // 旧格式：对比状态字段
-    const fields = ["cargoArrived", "loadingReleased", "customsInspecting", "status"];
+    const fields = ['cargoArrived', 'loadingReleased', 'customsInspecting', 'status'];
     for (const field of fields) {
       if (previous[field] !== current[field]) {
         changes.push({ field, from: previous[field], to: current[field] });
@@ -103,10 +103,10 @@ class ChangeDetector {
    * 检测船舶动态变更
    */
   detectVesselChanges(previous, current) {
-    if (!previous) return { changed: true, changes: [{ field: "all", from: null, to: current }] };
+    if (!previous) return { changed: true, changes: [{ field: 'all', from: null, to: current }] };
 
     const changes = [];
-    const fields = ["portStatus", "eta", "etd"];
+    const fields = ['portStatus', 'eta', 'etd'];
 
     for (const field of fields) {
       if (previous[field] !== current[field]) {
@@ -117,12 +117,15 @@ class ChangeDetector {
     // 位置变更（仅当移动超过阈值）
     if (previous.position && current.position) {
       const dist = this._haversine(
-        previous.position.lat, previous.position.lng,
-        current.position.lat, current.position.lng
+        previous.position.lat,
+        previous.position.lng,
+        current.position.lat,
+        current.position.lng
       );
-      if (dist > 1) { // 超过1公里
+      if (dist > 1) {
+        // 超过1公里
         changes.push({
-          field: "position",
+          field: 'position',
           from: previous.position,
           to: { ...current.position, distanceKm: Math.round(dist * 10) / 10 },
         });
@@ -136,12 +139,15 @@ class ChangeDetector {
     const R = 6371; // 地球半径 km
     const dLat = this._toRad(lat2 - lat1);
     const dLng = this._toRad(lng2 - lng1);
-    const a = Math.sin(dLat / 2) ** 2 +
+    const a =
+      Math.sin(dLat / 2) ** 2 +
       Math.cos(this._toRad(lat1)) * Math.cos(this._toRad(lat2)) * Math.sin(dLng / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  _toRad(deg) { return deg * Math.PI / 180; }
+  _toRad(deg) {
+    return (deg * Math.PI) / 180;
+  }
 }
 
 module.exports = new ChangeDetector();

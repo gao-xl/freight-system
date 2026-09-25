@@ -21,18 +21,18 @@ services:
     container_name: freight-backend
     restart: unless-stopped
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
     env_file: .env
     environment:
       NODE_ENV: production
-      PORT: "3000"
+      PORT: '3000'
       DB_DIALECT: postgres
       DB_HOST: ${DB_HOST}
-      DB_PORT: "5432"
+      DB_PORT: '5432'
       TZ: ${TZ:-Asia/Shanghai}
       REDIS_URL: ${REDIS_URL:-}
     ports:
-      - "${BACKEND_PORT:-3001}:3000"
+      - '${BACKEND_PORT:-3001}:3000'
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/logs:/app/logs
@@ -50,7 +50,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.0"
+          cpus: '1.0'
           memory: 512M
 
   frontend:
@@ -60,12 +60,12 @@ services:
     environment:
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - '${FRONTEND_PORT:-8080}:80'
     depends_on:
       backend:
         condition: service_healthy
     deploy:
       resources:
         limits:
-          cpus: "0.5"
+          cpus: '0.5'
           memory: 128M

@@ -41,7 +41,13 @@ async function listSafe(req, res) {
     if (val === '' || val === undefined || val === null) continue;
     if (IntegrationConfig.rawAttributes[key]) where[key] = val;
   }
-  const { rows, count } = await IntegrationConfig.findAndCountAll({ where, order: [['id', 'ASC']], offset, limit, distinct: true });
+  const { rows, count } = await IntegrationConfig.findAndCountAll({
+    where,
+    order: [['id', 'ASC']],
+    offset,
+    limit,
+    distinct: true,
+  });
   ok(res, { list: rows.map((r) => toSafe(r)), total: count, page, pageSize });
 }
 async function getSafe(req, res) {
@@ -84,7 +90,10 @@ const trigger = asyncHandler(async (req, res) => {
 
 // 已注册适配器列表
 const registry = asyncHandler(async (req, res) => {
-  ok(res, Object.values(adapters).map(a => ({ code: a.code, name: a.name })));
+  ok(
+    res,
+    Object.values(adapters).map((a) => ({ code: a.code, name: a.name }))
+  );
 });
 
 // 说明：覆写方法一律用 asyncHandler 包裹——裸 async 函数在底层查库/参数转换抛错时，

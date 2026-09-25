@@ -1,7 +1,13 @@
 <template>
   <div class="wizard-body">
-    <el-form label-position="top" size="large">
-      <el-form-item label="公司全称（必填）" :error="touched && !form.companyName.trim() ? '请填写公司全称' : ''">
+    <el-form
+      label-position="top"
+      size="large"
+    >
+      <el-form-item
+        label="公司全称（必填）"
+        :error="touched && !form.companyName.trim() ? '请填写公司全称' : ''"
+      >
         <el-input
           v-model="form.companyName"
           placeholder="如：青岛海通达国际货运代理有限公司"
@@ -9,10 +15,16 @@
         />
       </el-form-item>
       <el-form-item label="联系人（选填）">
-        <el-input v-model="form.contact" placeholder="如：张经理" />
+        <el-input
+          v-model="form.contact"
+          placeholder="如：张经理"
+        />
       </el-form-item>
       <el-form-item label="联系电话（选填）">
-        <el-input v-model="form.phone" placeholder="如：0532-88886666" />
+        <el-input
+          v-model="form.phone"
+          placeholder="如：0532-88886666"
+        />
       </el-form-item>
     </el-form>
     <p class="hint">公司全称会显示在报价单、对账单等单据上。</p>
@@ -29,6 +41,12 @@ const touched = ref(false);
 </script>
 
 <style scoped>
-.wizard-body { padding: 8px 4px; }
-.hint { font-size: 12px; color: var(--text-muted); margin: 12px 0 0; }
+.wizard-body {
+  padding: 8px 4px;
+}
+.hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 12px 0 0;
+}
 </style>

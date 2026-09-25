@@ -32,7 +32,11 @@ async function testSettings({ baseUrl, apiKey, model, temperature, maxTokens }) 
   const cfg = {
     baseUrl: baseUrl || process.env.AI_BASE_URL || 'https://openrouter.ai/api/v1',
     apiKey,
-    config: JSON.stringify({ model: model || process.env.AI_MODEL || 'openai/gpt-4o-mini', temperature: temperature ?? 0.3, maxTokens: maxTokens ?? 2048 }),
+    config: JSON.stringify({
+      model: model || process.env.AI_MODEL || 'openai/gpt-4o-mini',
+      temperature: temperature ?? 0.3,
+      maxTokens: maxTokens ?? 2048,
+    }),
   };
   const result = await aiChatAdapter.query(cfg, {
     system: '你是货运系统 AI 连通性测试助手。',
@@ -60,14 +64,15 @@ async function buildBusinessBrief(scope) {
   const where = scopeWhere(scope);
   const brief = {};
   try {
-    const [orderCount, inTransit, activeAlerts, overdue, quotationCount, customerCount] = await Promise.all([
-      Order.count({ where }),
-      Order.count({ where: { ...where, status: { [Op.in]: ['confirmed', 'in_progress'] } } }),
-      AlertRecord.count({ where: { status: 'active' } }),
-      FinanceRecord.count({ where: { paidAt: null, status: { [Op.ne]: 'reversed' } } }),
-      Quotation.count({ where }),
-      Customer.count({ where }),
-    ]);
+    const [orderCount, inTransit, activeAlerts, overdue, quotationCount, customerCount] =
+      await Promise.all([
+        Order.count({ where }),
+        Order.count({ where: { ...where, status: { [Op.in]: ['confirmed', 'in_progress'] } } }),
+        AlertRecord.count({ where: { status: 'active' } }),
+        FinanceRecord.count({ where: { paidAt: null, status: { [Op.ne]: 'reversed' } } }),
+        Quotation.count({ where }),
+        Customer.count({ where }),
+      ]);
     brief.orders = orderCount;
     brief.inTransit = inTransit;
     brief.activeAlerts = activeAlerts;
@@ -106,14 +111,25 @@ async function extract({ text, docType, temperature }) {
   const system = `你是货运单据信息抽取引擎。请从用户提供的${typeName}文本中抽取关键字段，输出严格 JSON（不要输出任何多余文字或 markdown 代码块标记）。
 字段取值尽量保留原文；无法确定的值用 null。通常包含（按单据类型取舍）：shipper, consignee, notifyParty, vessel, voyage, pol(起运港), pod(目的港), containerNo, sealNo, marksNumbers, cargoDesc, grossWeight, netWeight, volume, packageCount, packageUnit, billOfLadingNo, invoiceNo, amount, currency, date, dueDate, remark。
 输出格式：{"success":true,"fields":{...},"confidence":"high|medium|low","notes":"对无法识别字段的说明"}`;
-  const result = await callAI({ system, user: text, temperature: temperature ?? 0.1, json: true, maxTokens: 2048 });
+  const result = await callAI({
+    system,
+    user: text,
+    temperature: temperature ?? 0.1,
+    json: true,
+    maxTokens: 2048,
+  });
   let parsed = { success: false, fields: {}, confidence: 'low', notes: '' };
   try {
     const cleaned = (result.content || '').replace(/```json|```/g, '').trim();
     parsed = JSON.parse(cleaned);
   } catch (e) {
     logger.warn('[AI] 单据识别结果非合法 JSON，原样返回', { message: e.message });
-    parsed = { success: false, fields: { raw: result.content }, confidence: 'low', notes: '模型返回非 JSON，请重试或人工录入' };
+    parsed = {
+      success: false,
+      fields: { raw: result.content },
+      confidence: 'low',
+      notes: '模型返回非 JSON，请重试或人工录入',
+    };
   }
   return { ...parsed, model: result.model };
 }
@@ -128,7 +144,12 @@ async function generate({ kind, input, targetLang, tone, temperature }) {
     default: `你是货代业务写作助手。请依据用户要求生成${targetLang || '中文'}内容，语气${tone || '专业'}。输出仅最终内容，不要解释。`,
   };
   const system = presets[kind] || presets.default;
-  const result = await callAI({ system, user: input, temperature: temperature ?? 0.5, maxTokens: 2048 });
+  const result = await callAI({
+    system,
+    user: input,
+    temperature: temperature ?? 0.5,
+    maxTokens: 2048,
+  });
   return { content: result.content, model: result.model };
 }
 
@@ -191,7 +212,12 @@ async function crossCheckDocuments(docsContent) {
   ],
   "summary": "发现 1 处严重不一致"
 }`;
-  const result = await callAI({ system, user: JSON.stringify(docsContent), temperature: 0.1, json: true });
+  const result = await callAI({
+    system,
+    user: JSON.stringify(docsContent),
+    temperature: 0.1,
+    json: true,
+  });
   return JSON.parse(result.content);
 }
 
@@ -222,7 +248,13 @@ async function parseIncomingEmail(subject, textBody) {
 }
 规则：所有字段提取不到一律填 null（不要编造）；非业务邮件 intent 填 other 且 order 各字段填 null。`;
   try {
-    const result = await callAI({ system, user: `Subject: ${subject}\n\n${textBody}`, temperature: 0.1, json: true, maxTokens: 2048 });
+    const result = await callAI({
+      system,
+      user: `Subject: ${subject}\n\n${textBody}`,
+      temperature: 0.1,
+      json: true,
+      maxTokens: 2048,
+    });
     const parsed = JSON.parse((result.content || '').replace(/```json|```/g, '').trim());
     return {
       intent: parsed.intent || 'other',
@@ -236,4 +268,181 @@ async function parseIncomingEmail(subject, textBody) {
   }
 }
 
-module.exports = { callAI, chat, extract, generate, recommend, buildBusinessBrief, testSettings, parseQuotationRequest, generateQuotationEmail, crossCheckDocuments, parseIncomingEmail };
+// 9) Track 2：预警处置建议（辅助型：AI 出建议，人工确认后执行）
+// 输入：alert（type/level/title/message）+ context（关联订单/财务等业务上下文）
+// 输出：{ suggestion, confidence, steps, model }
+async function analyzeAlert(alert, context) {
+  const system = `你是货运代理风险预警处置专家。请针对以下预警给出具体、可执行的处置建议。
+预警类型: ${alert.type || ''}
+预警级别: ${alert.level || ''}
+预警标题: ${alert.title || ''}
+预警详情: ${alert.message || ''}
+相关上下文(JSON): ${JSON.stringify(context || {})}
+
+输出严格 JSON（不要输出任何额外文字或 Markdown 标记），格式：
+{"suggestion":"一段具体、可执行的处置建议（简体中文，简洁）","confidence":"high|medium|low","steps":["建议步骤1","建议步骤2"]}
+要求：建议必须基于给定上下文，不得编造不存在的单号/金额/联系人；无法给出高置信建议时 confidence 填 low 并如实说明。`;
+  const result = await callAI({
+    system,
+    user: '请分析并给出处置建议',
+    temperature: 0.4,
+    json: true,
+    maxTokens: 1024,
+  });
+  try {
+    const cleaned = (result.content || '').replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      suggestion: String(parsed.suggestion || '').trim(),
+      confidence: ['high', 'medium', 'low'].includes(parsed.confidence)
+        ? parsed.confidence
+        : 'medium',
+      steps: Array.isArray(parsed.steps) ? parsed.steps.map((s) => String(s)).filter(Boolean) : [],
+      model: result.model,
+    };
+  } catch (e) {
+    logger.warn('[AI] 预警建议结果非合法 JSON，降级为原始文本', { message: e.message });
+    return {
+      suggestion: String(result.content || '').trim(),
+      confidence: 'low',
+      steps: [],
+      model: result.model,
+    };
+  }
+}
+
+// 10) Track 1：单证字段自动合成（辅助型：结合订单数据 + 客户补料 SI 生成单证关键字段）
+const DOC_GEN_SCHEMAS = {
+  bl: {
+    label: '海运提单(Bill of Lading)',
+    fields: [
+      'shipper',
+      'consignee',
+      'notifyParty',
+      'vessel',
+      'voyage',
+      'pol',
+      'pod',
+      'containerNo',
+      'sealNo',
+      'marksNumbers',
+      'cargoDesc',
+      'grossWeight',
+      'netWeight',
+      'volume',
+      'packageCount',
+      'packageUnit',
+      'placeOfReceipt',
+      'placeOfDelivery',
+      'freightCharges',
+      'originalBLCount',
+    ],
+  },
+  packing_list: {
+    label: '装箱单(Packing List)',
+    fields: [
+      'shipper',
+      'consignee',
+      'cargoDesc',
+      'packageCount',
+      'packageUnit',
+      'grossWeight',
+      'netWeight',
+      'volume',
+      'marksNumbers',
+      'containerNo',
+    ],
+  },
+  invoice: {
+    label: '商业发票(Commercial Invoice)',
+    fields: [
+      'invoiceNo',
+      'date',
+      'seller',
+      'buyer',
+      'cargoDesc',
+      'quantity',
+      'unitPrice',
+      'amount',
+      'currency',
+      'terms',
+    ],
+  },
+  certificate_of_origin: {
+    label: '原产地证(Certificate of Origin)',
+    fields: ['exporter', 'consignee', 'origin', 'cargoDesc', 'grossWeight', 'hsCode'],
+  },
+  insurance: {
+    label: '保险单(Insurance Policy)',
+    fields: ['insured', 'subject', 'amount', 'currency', 'voyage', 'coverage'],
+  },
+  other: {
+    label: '通用业务单证',
+    fields: [
+      'title',
+      'refNo',
+      'date',
+      'partyFrom',
+      'partyTo',
+      'cargoDesc',
+      'amount',
+      'currency',
+      'remark',
+    ],
+  },
+};
+async function generateDocument({ docType, order, siText }) {
+  const schema = DOC_GEN_SCHEMAS[docType] || DOC_GEN_SCHEMAS.other;
+  const system = `你是货运单证自动生成专家。请根据订单数据与客户补料文本，生成「${schema.label}」的关键字段。
+需要生成的字段：${schema.fields.join(', ')}
+订单数据(JSON): ${JSON.stringify(order || {})}
+客户补料文本: ${siText || '（未提供）'}
+
+输出严格 JSON（不要输出任何额外文字或 Markdown 标记），格式：
+{"fields":{"字段名":"字段值",...},"confidence":"high|medium|low","missingFields":["无法从给定数据确定的字段名"]}
+要求：字段值尽量取自订单数据与补料文本，不要编造；无法确定的字段不写入 fields 而是放入 missingFields。`;
+  let result;
+  try {
+    result = await callAI({
+      system,
+      user: `请生成${schema.label}字段`,
+      temperature: 0.3,
+      json: true,
+      maxTokens: 2048,
+    });
+  } catch (e) {
+    // AI 未启用/调用失败：抛出给控制器统一兜底处理
+    throw e;
+  }
+  try {
+    const cleaned = (result.content || '').replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      fields: parsed.fields && typeof parsed.fields === 'object' ? parsed.fields : {},
+      confidence: ['high', 'medium', 'low'].includes(parsed.confidence) ? parsed.confidence : 'low',
+      missingFields: Array.isArray(parsed.missingFields)
+        ? parsed.missingFields.map(String).filter(Boolean)
+        : [],
+      model: result.model,
+    };
+  } catch (e) {
+    logger.warn('[AI] 单证字段合成结果非合法 JSON', { message: e.message });
+    return { fields: {}, confidence: 'low', missingFields: schema.fields, model: result.model };
+  }
+}
+
+module.exports = {
+  callAI,
+  chat,
+  extract,
+  generate,
+  recommend,
+  buildBusinessBrief,
+  testSettings,
+  parseQuotationRequest,
+  generateQuotationEmail,
+  crossCheckDocuments,
+  parseIncomingEmail,
+  analyzeAlert,
+  generateDocument,
+};

@@ -27,19 +27,20 @@ function createOidcProvider(authConfig) {
   const redirectUri = cfg.redirectUri || 'http://localhost:3001/api/auth/oidc/callback';
   const frontendRedirect = cfg.frontendRedirect || '/';
   const autoProvision = !!cfg.autoProvision;
-  const defaultRole = (cfg.defaultRole) || 'operator';
+  const defaultRole = cfg.defaultRole || 'operator';
 
   // 懒初始化：discover + client 都是异步，缓存同一 Promise，进程内只建一次
   let readyPromise = null;
   function getClient() {
     if (!readyPromise) {
-      readyPromise = Issuer.discover(cfg.issuer).then((iss) =>
-        new iss.Client({
-          client_id: cfg.clientId,
-          client_secret: cfg.clientSecret || undefined,
-          redirect_uris: [redirectUri],
-          response_types: ['code'],
-        })
+      readyPromise = Issuer.discover(cfg.issuer).then(
+        (iss) =>
+          new iss.Client({
+            client_id: cfg.clientId,
+            client_secret: cfg.clientSecret || undefined,
+            redirect_uris: [redirectUri],
+            response_types: ['code'],
+          })
       );
     }
     return readyPromise;
@@ -49,8 +50,11 @@ function createOidcProvider(authConfig) {
     return jwt.sign(payload, config.jwtSecret, { expiresIn: STATE_TTL, algorithm: 'HS256' });
   }
   function verifyState(token) {
-    try { return jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] }); }
-    catch { return null; }
+    try {
+      return jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+    } catch {
+      return null;
+    }
   }
 
   function claim(decoded, names) {
@@ -106,7 +110,11 @@ function createOidcProvider(authConfig) {
         };
         if (!identity.username) identity.username = identity.externalId;
 
-        const resolved = await resolveAccount(identity, { autoProvision, defaultRole, syncProfile: true });
+        const resolved = await resolveAccount(identity, {
+          autoProvision,
+          defaultRole,
+          syncProfile: true,
+        });
         if (!resolved.ok) {
           if (res.json) return res.status(401).json({ code: 401, message: resolved.reason });
           throw err(resolved.reason);
@@ -119,7 +127,9 @@ function createOidcProvider(authConfig) {
       } catch (e) {
         // 回调失败回前端登录页并携带错误，不暴露内部细节
         const sep = frontendRedirect.includes('?') ? '&' : '?';
-        return res.redirect(`${frontendRedirect}${sep}error=${encodeURIComponent('登录失败，请重试')}`);
+        return res.redirect(
+          `${frontendRedirect}${sep}error=${encodeURIComponent('登录失败，请重试')}`
+        );
       }
     },
   };

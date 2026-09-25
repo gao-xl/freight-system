@@ -1,5 +1,12 @@
 const { Op } = require('sequelize');
-const { Order, Booking, CustomsDeclaration, QingdaoNode, AlertRecord, Customer } = require('../models');
+const {
+  Order,
+  Booking,
+  CustomsDeclaration,
+  QingdaoNode,
+  AlertRecord,
+  Customer,
+} = require('../models');
 const { findOverdueReceivable } = require('../domains/finance/financeService');
 const { logger } = require('../utils/logger');
 
@@ -8,13 +15,34 @@ const { logger } = require('../utils/logger');
 
 // 写入预警（幂等：按 dedupKey 去重，已存在则更新而非重复插入）
 // E2：仅在"新建"时发射 alert.created 事件（通知推送服务订阅；重复扫描命中已有预警不重复推送）
-async function upsertAlert({ type, level, orderId, bookingId, financeId, title, message, dueAt, dedupKey }) {
+async function upsertAlert({
+  type,
+  level,
+  orderId,
+  bookingId,
+  financeId,
+  title,
+  message,
+  dueAt,
+  dedupKey,
+}) {
   const existing = await AlertRecord.findOne({ where: { dedupKey } });
   if (existing) {
     await existing.update({ level, title, message, dueAt, status: 'active' });
     return existing;
   }
-  const created = await AlertRecord.create({ type, level, orderId, bookingId, financeId, title, message, dueAt, dedupKey, status: 'active' });
+  const created = await AlertRecord.create({
+    type,
+    level,
+    orderId,
+    bookingId,
+    financeId,
+    title,
+    message,
+    dueAt,
+    dedupKey,
+    status: 'active',
+  });
   try {
     require('./eventBus').emit('alert.created', {
       alertId: created.id,
@@ -39,7 +67,10 @@ async function ruleEtaSoon() {
   const now = new Date();
   const soon = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
   const orders = await Order.findAll({
-    where: { eta: { [Op.between]: [now, soon] }, status: { [Op.in]: ['confirmed', 'in_progress'] } },
+    where: {
+      eta: { [Op.between]: [now, soon] },
+      status: { [Op.in]: ['confirmed', 'in_progress'] },
+    },
   });
   for (const o of orders) {
     const days = Math.ceil((new Date(o.eta) - now) / (24 * 3600 * 1000));
@@ -185,7 +216,12 @@ async function resolveAlert(id, action) {
   const status = action === 'resolve' ? 'resolved' : 'ignored';
   await rec.update({ status, resolvedAt: new Date() });
   try {
-    require('./eventBus').emit('alert.resolved', { alertId: rec.id, title: rec.title, status, orderId: rec.orderId });
+    require('./eventBus').emit('alert.resolved', {
+      alertId: rec.id,
+      title: rec.title,
+      status,
+      orderId: rec.orderId,
+    });
   } catch (e) {
     // 事件发射失败不影响处理结果
   }
@@ -201,18 +237,35 @@ function subscribeEvents() {
   const { runDbRules } = require('./ruleEngineService');
 
   // 订单创建/更新 → 即时检查 ETA 临近、截港时间 + DB 事件规则
-  events.onAsync('order.created', () => { runAllRules(); runDbRules({ trigger: 'order.created' }).catch(() => {}); });
-  events.onAsync('order.updated', () => { runAllRules(); runDbRules({ trigger: 'order.updated' }).catch(() => {}); });
+  events.onAsync('order.created', () => {
+    runAllRules();
+    runDbRules({ trigger: 'order.created' }).catch(() => {});
+  });
+  events.onAsync('order.updated', () => {
+    runAllRules();
+    runDbRules({ trigger: 'order.updated' }).catch(() => {});
+  });
 
   // 订单状态流转 → 即时检查青岛港卡点
   events.onAsync('order.transitioned', () => ruleQingdaoBlocked());
 
   // 财务记录创建/更新 → 即时检查超期应收 + DB 事件规则
-  events.onAsync('finance.created', () => { ruleOverdueReceivable(); runDbRules({ trigger: 'finance.created' }).catch(() => {}); });
-  events.onAsync('finance.updated', () => { ruleOverdueReceivable(); runDbRules({ trigger: 'finance.updated' }).catch(() => {}); });
+  events.onAsync('finance.created', () => {
+    ruleOverdueReceivable();
+    runDbRules({ trigger: 'finance.created' }).catch(() => {});
+  });
+  events.onAsync('finance.updated', () => {
+    ruleOverdueReceivable();
+    runDbRules({ trigger: 'finance.updated' }).catch(() => {});
+  });
 
   // 订舱装船 → 即时检查 ETA + cut-off
-  events.onAsync('booking.shipped', () => { Promise.all([ruleEtaSoon(), ruleCutoffTime()]); runDbRules({ trigger: 'booking.shipped' }).catch(() => {}); });
+  events.onAsync('booking.shipped', () => {
+    Promise.all([ruleEtaSoon(), ruleCutoffTime()]);
+    runDbRules({ trigger: 'booking.shipped' }).catch(() => {});
+  });
 
-  logger.info('[ALERT] 事件驱动监听已注册：order.created/updated/transitioned, finance.created/updated, booking.shipped');
+  logger.info(
+    '[ALERT] 事件驱动监听已注册：order.created/updated/transitioned, finance.created/updated, booking.shipped'
+  );
 }

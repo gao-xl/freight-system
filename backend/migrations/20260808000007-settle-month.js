@@ -17,7 +17,9 @@ module.exports = {
     }
   },
   async down(queryInterface) {
-    await queryInterface.removeIndex('FinanceRecords', 'finance_records_settle_month').catch(() => {});
+    await queryInterface
+      .removeIndex('FinanceRecords', 'finance_records_settle_month')
+      .catch(() => {});
     await queryInterface.removeColumn('FinanceRecords', 'settleMonth').catch(() => {});
   },
 };

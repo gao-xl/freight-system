@@ -9,7 +9,10 @@ module.exports = {
     const addIfMissing = async (name, type, opts) => {
       if (!cols[name]) await queryInterface.addColumn('Orders', name, { type, ...opts });
     };
-    await addIfMissing('siStatus', Sequelize.ENUM('none', 'submitted', 'confirmed', 'rejected'), { allowNull: true, defaultValue: 'none' });
+    await addIfMissing('siStatus', Sequelize.ENUM('none', 'submitted', 'confirmed', 'rejected'), {
+      allowNull: true,
+      defaultValue: 'none',
+    });
     await addIfMissing('siData', Sequelize.TEXT, { allowNull: true });
     await addIfMissing('siSubmittedAt', Sequelize.DATE, { allowNull: true });
     await addIfMissing('siSubmittedBy', Sequelize.INTEGER, { allowNull: true });

@@ -10,7 +10,10 @@ const text = Joi.string().allow('', null);
 const dec = Joi.number().allow(null);
 const date = Joi.date().allow(null);
 const dateOnly = Joi.alternatives().try(Joi.date(), Joi.date().iso()).allow(null, '');
-const enumVal = (vals) => Joi.string().valid(...vals).allow('', null);
+const enumVal = (vals) =>
+  Joi.string()
+    .valid(...vals)
+    .allow('', null);
 
 // 认证
 const login = Joi.object({
@@ -187,7 +190,14 @@ const customsUpdate = customsBase;
 
 // 单证
 const documentBase = Joi.object({
-  docType: enumVal(['bl', 'packing_list', 'invoice', 'certificate_of_origin', 'insurance', 'other']),
+  docType: enumVal([
+    'bl',
+    'packing_list',
+    'invoice',
+    'certificate_of_origin',
+    'insurance',
+    'other',
+  ]),
   docNo: str(50),
   orderId: id,
   title: str(100),
@@ -209,7 +219,18 @@ const documentApply = Joi.object({
 const financeBase = Joi.object({
   orderId: id,
   direction: enumVal(['receivable', 'payable']),
-  category: enumVal(['ocean_freight', 'air_freight', 'local_charge', 'customs_fee', 'document_fee', 'warehouse_fee', 'transport_fee', 'other']),
+  category: enumVal([
+    'ocean_freight',
+    'air_freight',
+    'local_charge',
+    'customs_fee',
+    'document_fee',
+    'warehouse_fee',
+    'transport_fee',
+    'port_fee',
+    'other',
+  ]),
+  transportScope: enumVal(['domestic', 'international']),
   description: str(255),
   amount: dec,
   currency: str(10),
@@ -223,7 +244,9 @@ const financeBase = Joi.object({
   remark: text,
   settleMonth: dateOnly, // 账期：结算归属月份（可空，为空则按 createdAt 归属）
 }).unknown(true);
-const financeCreate = financeBase.keys({ direction: Joi.string().valid('receivable', 'payable').required() });
+const financeCreate = financeBase.keys({
+  direction: Joi.string().valid('receivable', 'payable').required(),
+});
 const financeUpdate = financeBase;
 
 // 客户跟进
@@ -271,10 +294,15 @@ const assignRoles = Joi.object({
 }).unknown(true);
 
 // V 类加固：批量操作参数校验（限制数量上限 + 元素正整数，兼容旧版逗号串入参）
-const batchIdList = (max) => Joi.alternatives().try(
-  Joi.array().items(id).min(1).max(max),
-  Joi.string().trim().min(1).max(max * 5).pattern(/^[0-9,\s]+$/)
-);
+const batchIdList = (max) =>
+  Joi.alternatives().try(
+    Joi.array().items(id).min(1).max(max),
+    Joi.string()
+      .trim()
+      .min(1)
+      .max(max * 5)
+      .pattern(/^[0-9,\s]+$/)
+  );
 // V1 批量核销：ids 必填（1..1000），amount 可选且必须为正数（≤0 由 schema 拒绝）
 const batchWriteoff = Joi.object({
   ids: batchIdList(1000),
@@ -289,23 +317,23 @@ const batchReleaseApprove = Joi.object({
 }).unknown(true);
 
 // 集装箱（C6 一单多箱）
-	const containerItem = Joi.object({
-	  id: id,
-	  containerNo: Joi.string().trim().max(20).required(),
-	  sealNo: str(20),
-	  sizeType: enumVal(['20', '40', '40HQ', '45', '20RF', '40RF']),
-	  cargoDesc: str(255),
-	  weight: Joi.number().min(0).allow(null),
-	  volume: Joi.number().min(0).allow(null),
-	  packageCount: Joi.number().integer().min(0).allow(null),
-	  status: enumVal(['planned', 'gate_in', 'loaded', 'arrived', 'delivered']),
-	  remark: str(255),
-	}).unknown(true);
-	const containerSave = Joi.object({
-	  items: Joi.array().items(containerItem).required(),
-	}).unknown(true);
+const containerItem = Joi.object({
+  id: id,
+  containerNo: Joi.string().trim().max(20).required(),
+  sealNo: str(20),
+  sizeType: enumVal(['20', '40', '40HQ', '45', '20RF', '40RF']),
+  cargoDesc: str(255),
+  weight: Joi.number().min(0).allow(null),
+  volume: Joi.number().min(0).allow(null),
+  packageCount: Joi.number().integer().min(0).allow(null),
+  status: enumVal(['planned', 'gate_in', 'loaded', 'arrived', 'delivered']),
+  remark: str(255),
+}).unknown(true);
+const containerSave = Joi.object({
+  items: Joi.array().items(containerItem).required(),
+}).unknown(true);
 
-	// 客户门户在线补料（SI）（E3）
+// 客户门户在线补料（SI）（E3）
 // 白名单校验：仅允许提单相关字段，拒绝未知键，防止越权改写订单其它字段
 // 契约字段（门户前端按此对接）：shipper/consignee/notifyParty/marksNumbers/cargoDesc/remark；
 // 同时兼容细分字段（shipperName/shipperAddress/consigneeName/...）供精确补料
@@ -329,7 +357,20 @@ const portalSi = Joi.object({
   cargoVolume: Joi.number().min(0).allow(null),
   containerNo: str(50),
   remark: text,
-}).or('shipper', 'consignee', 'shipperName', 'shipperAddress', 'consigneeName', 'consigneeAddress', 'notifyParty', 'marksNumbers', 'placeOfReceipt', 'placeOfDelivery', 'cargoDesc', 'containerNo');
+}).or(
+  'shipper',
+  'consignee',
+  'shipperName',
+  'shipperAddress',
+  'consigneeName',
+  'consigneeAddress',
+  'notifyParty',
+  'marksNumbers',
+  'placeOfReceipt',
+  'placeOfDelivery',
+  'cargoDesc',
+  'containerNo'
+);
 
 // P0 借记通知单
 const debitNoteBase = Joi.object({
@@ -378,7 +419,10 @@ const blBase = Joi.object({
   status: enumVal(['draft', 'issued', 'surrendered', 'voided']),
   remark: text,
 }).unknown(true);
-const blCreate = blBase.keys({ blNo: Joi.string().trim().max(50).required(), blType: Joi.string().valid('master', 'house').required() });
+const blCreate = blBase.keys({
+  blNo: Joi.string().trim().max(50).required(),
+  blType: Joi.string().valid('master', 'house').required(),
+});
 const blUpdate = blBase;
 
 // F1 邮件自动建单：人工确认建单（customerId 必填，订单字段可选）
@@ -406,24 +450,44 @@ const emailTaskConfirm = Joi.object({
 }).unknown(true);
 
 module.exports = {
-  login, changePassword, refresh, twoFactorSend, twoFactorVerify,
-  customerCreate, customerUpdate,
-  supplierCreate, supplierUpdate,
-  orderCreate, orderUpdate,
-  portMasterCreate, portMasterUpdate,
-  bookingCreate, bookingUpdate,
-  freightRateCreate, freightRateUpdate,
-  customsCreate, customsUpdate,
-  documentCreate, documentUpdate,
-  financeCreate, financeUpdate,
-  followCreate, followUpdate,
-  userCreate, userUpdate,
-  roleCreate, assignPermissions, assignRoles,
+  login,
+  changePassword,
+  refresh,
+  twoFactorSend,
+  twoFactorVerify,
+  customerCreate,
+  customerUpdate,
+  supplierCreate,
+  supplierUpdate,
+  orderCreate,
+  orderUpdate,
+  portMasterCreate,
+  portMasterUpdate,
+  bookingCreate,
+  bookingUpdate,
+  freightRateCreate,
+  freightRateUpdate,
+  customsCreate,
+  customsUpdate,
+  documentCreate,
+  documentUpdate,
+  financeCreate,
+  financeUpdate,
+  followCreate,
+  followUpdate,
+  userCreate,
+  userUpdate,
+  roleCreate,
+  assignPermissions,
+  assignRoles,
   portalSi,
   containerSave,
-  debitNoteCreate, debitNoteUpdate,
-  blCreate, blUpdate,
-  batchWriteoff, batchReleaseApprove,
+  debitNoteCreate,
+  debitNoteUpdate,
+  blCreate,
+  blUpdate,
+  batchWriteoff,
+  batchReleaseApprove,
   emailTaskConfirm,
   documentApply,
 };

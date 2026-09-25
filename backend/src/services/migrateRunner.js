@@ -26,7 +26,10 @@ async function runMigrationsUnlocked() {
   const done = new Set(doneRows.map((r) => r.name));
 
   const dir = path.join(__dirname, '../../migrations');
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.js'))
+    .sort();
   const applied = [];
   for (const file of files) {
     if (done.has(file)) continue;
@@ -42,15 +45,22 @@ async function runMigrationsUnlocked() {
       // 会失效，导致本应幂等跳过的迁移中止整个启动：
       //   42P07 = duplicate_object（表/索引/类型已存在），42701 = duplicate_column（列已存在）。
       // 文本匹配仅作 belt-and-braces 兜底（个别驱动场景 sqlstate 缺失）。
-      const msg = String(e && e.message || '');
+      const msg = String((e && e.message) || '');
       const sqlstate = e && e.original && e.original.code;
-      const isAlreadyExists = sqlstate === '42P07' || sqlstate === '42701' || /already exists/i.test(msg) || /已经存在/.test(msg);
+      const isAlreadyExists =
+        sqlstate === '42P07' ||
+        sqlstate === '42701' ||
+        /already exists/i.test(msg) ||
+        /已经存在/.test(msg);
       if (isAlreadyExists) {
         logger.warn(`[MIGRATE] ${file} 跳过（目标已存在，幂等容错）：${msg}`);
       } else {
-        logger.error(`[MIGRATE] 迁移失败 ${file}，启动中止（可用 AUTO_MIGRATE=false 关闭自动迁移后人工排查）`, {
-          message: msg,
-        });
+        logger.error(
+          `[MIGRATE] 迁移失败 ${file}，启动中止（可用 AUTO_MIGRATE=false 关闭自动迁移后人工排查）`,
+          {
+            message: msg,
+          }
+        );
         throw e;
       }
     }
@@ -70,7 +80,8 @@ async function runMigrations() {
   if (sequelize.getDialect() !== 'postgres') return runMigrationsUnlocked();
   return sequelize.transaction(async (transaction) => {
     await sequelize.query('SELECT pg_advisory_xact_lock(:lockKey)', {
-      replacements: { lockKey: 18741002 }, transaction,
+      replacements: { lockKey: 18741002 },
+      transaction,
     });
     return runMigrationsUnlocked();
   });

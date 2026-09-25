@@ -22,9 +22,7 @@ const houseBls = asyncHandler(async (req, res) => {
   if (!master) return fail(res, '主单不存在', 1, 404);
   const rows = await BillOfLading.findAll({
     where: { masterBlId: master.id },
-    include: [
-      { model: Order, as: 'order', attributes: ['id', 'orderNo'] },
-    ],
+    include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo'] }],
     order: [['id', 'ASC']],
   });
   ok(res, { master: master, houses: rows, count: rows.length });
@@ -39,7 +37,10 @@ const byOrder = asyncHandler(async (req, res) => {
       { model: Supplier, as: 'carrier', attributes: ['id', 'name', 'code'] },
       { model: BillOfLading, as: 'masterBl', attributes: ['id', 'blNo', 'blType'] },
     ],
-    order: [['blType', 'ASC'], ['id', 'DESC']],
+    order: [
+      ['blType', 'ASC'],
+      ['id', 'DESC'],
+    ],
   });
   ok(res, { list: rows, total: rows.length });
 });

@@ -1,4 +1,10 @@
-const { CompanyProfile, Department, CompanyAccount, InvoiceTitle, User } = require('../services/dataAccess');
+const {
+  CompanyProfile,
+  Department,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../services/dataAccess');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { Op } = require('sequelize');
 
@@ -26,11 +32,21 @@ const saveProfile = asyncHandler(async (req, res) => {
 
 // ============ 部门 ============
 const listDepartments = asyncHandler(async (req, res) => {
-  const rows = await Department.findAll({ order: [['sort', 'ASC'], ['id', 'ASC']] });
+  const rows = await Department.findAll({
+    order: [
+      ['sort', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   const leaderIds = [...new Set(rows.map((r) => r.leaderId).filter(Boolean))];
-  const users = leaderIds.length ? await User.findAll({ where: { id: { [Op.in]: leaderIds } }, attributes: ['id', 'name'] }) : [];
+  const users = leaderIds.length
+    ? await User.findAll({ where: { id: { [Op.in]: leaderIds } }, attributes: ['id', 'name'] })
+    : [];
   const umap = Object.fromEntries(users.map((u) => [u.id, u.name]));
-  ok(res, rows.map((r) => ({ ...r.toJSON(), leaderName: umap[r.leaderId] || null })));
+  ok(
+    res,
+    rows.map((r) => ({ ...r.toJSON(), leaderName: umap[r.leaderId] || null }))
+  );
 });
 
 const createDepartment = asyncHandler(async (req, res) => {
@@ -40,7 +56,14 @@ const createDepartment = asyncHandler(async (req, res) => {
     const exists = await Department.findOne({ where: { code } });
     if (exists) return fail(res, '部门编码已存在');
   }
-  const d = await Department.create({ name, code, parentId: parentId || 0, leaderId, sort: sort || 0, status: 'active' });
+  const d = await Department.create({
+    name,
+    code,
+    parentId: parentId || 0,
+    leaderId,
+    sort: sort || 0,
+    status: 'active',
+  });
   ok(res, d, '创建成功');
 });
 
@@ -68,7 +91,12 @@ const removeDepartment = asyncHandler(async (req, res) => {
 
 // ============ 公司银行账号 ============
 const listAccounts = asyncHandler(async (req, res) => {
-  const rows = await CompanyAccount.findAll({ order: [['isDefault', 'DESC'], ['id', 'ASC']] });
+  const rows = await CompanyAccount.findAll({
+    order: [
+      ['isDefault', 'DESC'],
+      ['id', 'ASC'],
+    ],
+  });
   ok(res, rows);
 });
 
@@ -76,7 +104,8 @@ const createAccount = asyncHandler(async (req, res) => {
   const { accountName, accountNo } = req.body;
   if (!accountName || !accountNo) return fail(res, '户名与账号必填');
   const a = await CompanyAccount.create({ ...req.body, status: 'active' });
-  if (a.isDefault) await CompanyAccount.update({ isDefault: false }, { where: { id: { [Op.ne]: a.id } } });
+  if (a.isDefault)
+    await CompanyAccount.update({ isDefault: false }, { where: { id: { [Op.ne]: a.id } } });
   ok(res, a, '创建成功');
 });
 
@@ -86,7 +115,8 @@ const updateAccount = asyncHandler(async (req, res) => {
   const body = { ...req.body };
   delete body.id;
   await a.update(body);
-  if (body.isDefault) await CompanyAccount.update({ isDefault: false }, { where: { id: { [Op.ne]: a.id } } });
+  if (body.isDefault)
+    await CompanyAccount.update({ isDefault: false }, { where: { id: { [Op.ne]: a.id } } });
   ok(res, a, '更新成功');
 });
 
@@ -99,7 +129,12 @@ const removeAccount = asyncHandler(async (req, res) => {
 
 // ============ 开票/单证抬头 ============
 const listTitles = asyncHandler(async (req, res) => {
-  const rows = await InvoiceTitle.findAll({ order: [['isDefault', 'DESC'], ['id', 'ASC']] });
+  const rows = await InvoiceTitle.findAll({
+    order: [
+      ['isDefault', 'DESC'],
+      ['id', 'ASC'],
+    ],
+  });
   ok(res, rows);
 });
 
@@ -107,7 +142,8 @@ const createTitle = asyncHandler(async (req, res) => {
   const { titleName } = req.body;
   if (!titleName) return fail(res, '抬头名称必填');
   const t = await InvoiceTitle.create({ ...req.body, status: 'active' });
-  if (t.isDefault) await InvoiceTitle.update({ isDefault: false }, { where: { id: { [Op.ne]: t.id } } });
+  if (t.isDefault)
+    await InvoiceTitle.update({ isDefault: false }, { where: { id: { [Op.ne]: t.id } } });
   ok(res, t, '创建成功');
 });
 
@@ -117,7 +153,8 @@ const updateTitle = asyncHandler(async (req, res) => {
   const body = { ...req.body };
   delete body.id;
   await t.update(body);
-  if (body.isDefault) await InvoiceTitle.update({ isDefault: false }, { where: { id: { [Op.ne]: t.id } } });
+  if (body.isDefault)
+    await InvoiceTitle.update({ isDefault: false }, { where: { id: { [Op.ne]: t.id } } });
   ok(res, t, '更新成功');
 });
 
@@ -129,8 +166,18 @@ const removeTitle = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  getProfile, saveProfile,
-  listDepartments, createDepartment, updateDepartment, removeDepartment,
-  listAccounts, createAccount, updateAccount, removeAccount,
-  listTitles, createTitle, updateTitle, removeTitle,
+  getProfile,
+  saveProfile,
+  listDepartments,
+  createDepartment,
+  updateDepartment,
+  removeDepartment,
+  listAccounts,
+  createAccount,
+  updateAccount,
+  removeAccount,
+  listTitles,
+  createTitle,
+  updateTitle,
+  removeTitle,
 };

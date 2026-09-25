@@ -20,28 +20,51 @@ const ROLLBACK = process.argv.slice(2).includes('--rollback');
 async function main() {
   await sequelize.authenticate();
   // 用原始 SQL 读取 apiKey 原始值，避开模型 afterFind 钩子的自动解密
-  const [rows] = await sequelize.query('SELECT id, code, "apiKey" FROM "IntegrationConfigs" ORDER BY id');
+  const [rows] = await sequelize.query(
+    'SELECT id, code, "apiKey" FROM "IntegrationConfigs" ORDER BY id'
+  );
   let changed = 0;
   let skipped = 0;
   for (const cfg of rows) {
     const cur = cfg.apiKey;
-    if (!cur) { skipped += 1; continue; }
+    if (!cur) {
+      skipped += 1;
+      continue;
+    }
     if (ROLLBACK) {
-      if (!cur.startsWith(PREFIX)) { skipped += 1; continue; }
+      if (!cur.startsWith(PREFIX)) {
+        skipped += 1;
+        continue;
+      }
       const plain = decryptSecret(cur);
-      if (plain === null) { console.log(`  [跳过] ${cfg.code}: 密文解密失败（主密钥不匹配？）`); continue; }
-      await sequelize.query('UPDATE "IntegrationConfigs" SET "apiKey" = :v WHERE id = :id', { replacements: { v: plain, id: cfg.id } });
+      if (plain === null) {
+        console.log(`  [跳过] ${cfg.code}: 密文解密失败（主密钥不匹配？）`);
+        continue;
+      }
+      await sequelize.query('UPDATE "IntegrationConfigs" SET "apiKey" = :v WHERE id = :id', {
+        replacements: { v: plain, id: cfg.id },
+      });
       changed += 1;
       console.log(`  已回滚 ${cfg.code} 为明文`);
     } else {
-      if (cur.startsWith(PREFIX)) { skipped += 1; continue; }
-      await sequelize.query('UPDATE "IntegrationConfigs" SET "apiKey" = :v WHERE id = :id', { replacements: { v: encryptSecret(cur), id: cfg.id } });
+      if (cur.startsWith(PREFIX)) {
+        skipped += 1;
+        continue;
+      }
+      await sequelize.query('UPDATE "IntegrationConfigs" SET "apiKey" = :v WHERE id = :id', {
+        replacements: { v: encryptSecret(cur), id: cfg.id },
+      });
       changed += 1;
       console.log(`  已加密 ${cfg.code}`);
     }
   }
   await sequelize.close();
-  console.log(`\n[迁移完成] ${ROLLBACK ? '回滚' : '加密'} ${changed} 条，跳过 ${skipped} 条（空值/无需处理）`);
+  console.log(
+    `\n[迁移完成] ${ROLLBACK ? '回滚' : '加密'} ${changed} 条，跳过 ${skipped} 条（空值/无需处理）`
+  );
 }
 
-main().catch((e) => { console.error('\n[迁移失败]:', e.message); process.exit(1); });
+main().catch((e) => {
+  console.error('\n[迁移失败]:', e.message);
+  process.exit(1);
+});

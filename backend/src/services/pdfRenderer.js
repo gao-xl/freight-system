@@ -31,7 +31,9 @@ function findBrowser() {
   for (const p of CANDIDATES) {
     try {
       if (p && fs.existsSync(p)) return p;
-    } catch { /* 忽略无效路径 */ }
+    } catch {
+      /* 忽略无效路径 */
+    }
   }
   return null;
 }
@@ -89,7 +91,11 @@ async function htmlToPdf(html, pageSize = 'A4') {
     return null;
   } finally {
     if (browser) {
-      try { await browser.close(); } catch { /* 忽略关闭异常 */ }
+      try {
+        await browser.close();
+      } catch {
+        /* 忽略关闭异常 */
+      }
     }
   }
 }

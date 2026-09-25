@@ -1,4 +1,15 @@
-const { Order, Customer, Booking, CustomsDeclaration, ShipmentTrack, FinanceRecord, Document, User, Invoice, FreightRate } = require('../services/dataAccess');
+const {
+  Order,
+  Customer,
+  Booking,
+  CustomsDeclaration,
+  ShipmentTrack,
+  FinanceRecord,
+  Document,
+  User,
+  Invoice,
+  FreightRate,
+} = require('../services/dataAccess');
 const { ok, fail, asyncHandler, getPagination } = require('../utils/response');
 const { Op } = require('sequelize');
 const printService = require('../services/printService');
@@ -13,22 +24,32 @@ const config = require('../config');
 const overview = asyncHandler(async (req, res) => {
   const customerId = req.user.customerId;
   if (!customerId) return fail(res, '当前账号未关联客户档案', 1, 400);
-  const customer = await Customer.findByPk(customerId, { attributes: ['id', 'code', 'name', 'shortName', 'contact', 'phone', 'email'] });
+  const customer = await Customer.findByPk(customerId, {
+    attributes: ['id', 'code', 'name', 'shortName', 'contact', 'phone', 'email'],
+  });
   if (!customer) return fail(res, '客户档案不存在', 1, 404);
   const orders = await Order.findAll({ where: { customerId } });
   const total = orders.length;
-  const inProgress = orders.filter((o) => o.status === 'in_progress' || o.status === 'confirmed').length;
+  const inProgress = orders.filter(
+    (o) => o.status === 'in_progress' || o.status === 'confirmed'
+  ).length;
   const completed = orders.filter((o) => o.status === 'completed').length;
   const cancelled = orders.filter((o) => o.status === 'cancelled').length;
   // 应收未收（P1-5 修复：先取本客户订单 id 集合，再按 orderId IN 查询，
   // 避免先全量扫 receivable 再 JOIN 过滤的全表扫描，数据量增长后性能更好）
   const orderIds = orders.map((o) => o.id);
   const finance = orderIds.length
-    ? await FinanceRecord.findAll({ where: { direction: 'receivable', orderId: { [Op.in]: orderIds } } })
+    ? await FinanceRecord.findAll({
+        where: { direction: 'receivable', orderId: { [Op.in]: orderIds } },
+      })
     : [];
   let receivableBalance = 0;
   for (const f of finance) receivableBalance += Number(f.amount) - Number(f.paidAmount);
-  ok(res, { customer, stats: { total, inProgress, completed, cancelled, receivableBalance }, recentOrders: orders.slice(0, 5) });
+  ok(res, {
+    customer,
+    stats: { total, inProgress, completed, cancelled, receivableBalance },
+    recentOrders: orders.slice(0, 5),
+  });
 });
 
 // 我的订单列表（含订舱/运输/财务摘要）
@@ -39,8 +60,17 @@ const myOrders = asyncHandler(async (req, res) => {
   const { status, keyword } = req.query; // U1 修复：解构筛选参数，未解构导致一筛选必 500
   const where = { customerId };
   if (status) where.status = status;
-  if (keyword) where[Op.or] = ['orderNo', 'containerNo', 'cargoDesc'].map((f) => ({ [f]: { [Op.like]: `%${keyword}%` } }));
-  const { rows, count } = await Order.findAndCountAll({ where, order: [['id', 'DESC']], limit, offset, distinct: true });
+  if (keyword)
+    where[Op.or] = ['orderNo', 'containerNo', 'cargoDesc'].map((f) => ({
+      [f]: { [Op.like]: `%${keyword}%` },
+    }));
+  const { rows, count } = await Order.findAndCountAll({
+    where,
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+    distinct: true,
+  });
   ok(res, { list: rows, total: count, page, pageSize });
 });
 
@@ -57,7 +87,10 @@ const orderDetail = asyncHandler(async (req, res) => {
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
     ShipmentTrack.findAll({ where: { orderId: order.id }, order: [['eventTime', 'ASC']] }),
     FinanceRecord.findAll({ where: { orderId: order.id } }),
-    Document.findAll({ where: { orderId: order.id }, attributes: ['id', 'docType', 'docNo', 'title', 'status', 'issueDate'] }),
+    Document.findAll({
+      where: { orderId: order.id },
+      attributes: ['id', 'docType', 'docNo', 'title', 'status', 'issueDate'],
+    }),
   ]);
   ok(res, { order, bookings, customs, tracks, finance, documents });
 });
@@ -72,8 +105,18 @@ const myBills = asyncHandler(async (req, res) => {
   if (status) where.status = status;
   const { rows, count } = await FinanceRecord.findAndCountAll({
     where,
-    include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo', 'customerId'], where: { customerId } }],
-    order: [['id', 'DESC']], limit, offset, distinct: true,
+    include: [
+      {
+        model: Order,
+        as: 'order',
+        attributes: ['id', 'orderNo', 'customerId'],
+        where: { customerId },
+      },
+    ],
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+    distinct: true,
   });
   ok(res, { list: rows, total: count, page, pageSize });
 });
@@ -88,10 +131,10 @@ async function findOwnOrder(customerId, orderId) {
 
 // 门户补料可写入的订单提单字段映射（前端契约字段 → Order 字段）
 const SI_MAP = {
-  shipper: 'shipperName',            // 发货人（名称+地址合并文本）
-  consignee: 'consigneeName',        // 收货人（名称+地址合并文本）
-  notifyParty: 'notifyParty',        // 通知方
-  marksNumbers: 'marksNumbers',      // 唛头/件数
+  shipper: 'shipperName', // 发货人（名称+地址合并文本）
+  consignee: 'consigneeName', // 收货人（名称+地址合并文本）
+  notifyParty: 'notifyParty', // 通知方
+  marksNumbers: 'marksNumbers', // 唛头/件数
   cargoDesc: 'cargoDesc',
   remark: 'remark',
   // 细分字段（精确补料场景兼容）
@@ -178,12 +221,16 @@ const submitSi = asyncHandler(async (req, res) => {
     siSubmittedBy: req.user.id,
     siSubmittedByName: req.user.name || '客户',
   });
-  ok(res, {
-    siStatus: 'submitted',
-    submittedAt: order.siSubmittedAt,
-    submittedBy: order.siSubmittedByName,
-    applied: patch,
-  }, '补料已提交');
+  ok(
+    res,
+    {
+      siStatus: 'submitted',
+      submittedAt: order.siSubmittedAt,
+      submittedBy: order.siSubmittedByName,
+      applied: patch,
+    },
+    '补料已提交'
+  );
 });
 
 // GET /api/portal/rates?from=&to=&keyword=&containerType=
@@ -201,7 +248,9 @@ const rates = asyncHandler(async (req, res) => {
   }
   // 仅 list/compare 走读缓存；recommend 直接回源
   if (mode !== 'recommend') {
-    const seed = ['portal-rate', from || '', to || '', keyword || '', containerType, mode].join('|');
+    const seed = ['portal-rate', from || '', to || '', keyword || '', containerType, mode].join(
+      '|'
+    );
     const data = await readThrough(req, 'rate', seed, config.cache.rateTtl, async () => {
       const where = {};
       if (from) where.originPort = from;
@@ -215,7 +264,9 @@ const rates = asyncHandler(async (req, res) => {
       ];
       if (keyword) {
         conds.push({
-          [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({ [f]: { [Op.like]: `%${keyword}%` } })),
+          [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({
+            [f]: { [Op.like]: `%${keyword}%` },
+          })),
         });
       }
       where[Op.and] = conds;
@@ -260,7 +311,9 @@ const rates = asyncHandler(async (req, res) => {
   ];
   if (keyword) {
     conds.push({
-      [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({ [f]: { [Op.like]: `%${keyword}%` } })),
+      [Op.or]: ['route', 'originPort', 'destPort'].map((f) => ({
+        [f]: { [Op.like]: `%${keyword}%` },
+      })),
     });
   }
   where[Op.and] = conds;
@@ -275,4 +328,13 @@ const rates = asyncHandler(async (req, res) => {
   return ok(res, { ...result, mode: 'recommend' });
 });
 
-module.exports = { overview, myOrders, orderDetail, myBills, downloadInvoice, downloadDocument, submitSi, rates };
+module.exports = {
+  overview,
+  myOrders,
+  orderDetail,
+  myBills,
+  downloadInvoice,
+  downloadDocument,
+  submitSi,
+  rates,
+};

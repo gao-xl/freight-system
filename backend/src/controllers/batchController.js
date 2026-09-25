@@ -36,18 +36,21 @@ const batchBooking = asyncHandler(async (req, res) => {
   const t = await sequelize.transaction();
   try {
     for (const order of orders) {
-      const booking = await Booking.create({
-        orderId: order.id,
-        supplierId: supplierId || null,
-        vesselName: vesselName || '',
-        voyageNo: voyageNo || '',
-        containerType: ct,
-        containerQty: qty,
-        teu: qty * teuPerBox,
-        status: 'new',
-        bookingNo: genCode('BK'),
-        bookingDate: new Date(),
-      }, { transaction: t });
+      const booking = await Booking.create(
+        {
+          orderId: order.id,
+          supplierId: supplierId || null,
+          vesselName: vesselName || '',
+          voyageNo: voyageNo || '',
+          containerType: ct,
+          containerQty: qty,
+          teu: qty * teuPerBox,
+          status: 'new',
+          bookingNo: genCode('BK'),
+          bookingDate: new Date(),
+        },
+        { transaction: t }
+      );
       created.push(booking);
     }
     await t.commit();
@@ -75,8 +78,25 @@ const batchPrint = asyncHandler(async (req, res) => {
 
   // 只返回打印所需的关键字段，避免暴露完整数据行
   const safeFields = {
-    order: ['id', 'orderNo', 'cargoDesc', 'originPort', 'destPort', 'mode', 'serviceType', 'createdAt'],
-    booking: ['id', 'bookingNo', 'vesselName', 'voyageNo', 'containerType', 'containerQty', 'status'],
+    order: [
+      'id',
+      'orderNo',
+      'cargoDesc',
+      'originPort',
+      'destPort',
+      'mode',
+      'serviceType',
+      'createdAt',
+    ],
+    booking: [
+      'id',
+      'bookingNo',
+      'vesselName',
+      'voyageNo',
+      'containerType',
+      'containerQty',
+      'status',
+    ],
     document: ['id', 'docNo', 'docType', 'docName', 'status', 'createdAt'],
   };
   const fields = safeFields[docType] || Object.keys(rows[0]?.toJSON?.() || {});
@@ -85,7 +105,11 @@ const batchPrint = asyncHandler(async (req, res) => {
     return Object.fromEntries(fields.map((f) => [f, raw[f]]));
   });
 
-  ok(res, { count: sanitized.length, rows: sanitized, docType }, `已准备 ${sanitized.length} 份单据打印数据`);
+  ok(
+    res,
+    { count: sanitized.length, rows: sanitized, docType },
+    `已准备 ${sanitized.length} 份单据打印数据`
+  );
 });
 
 module.exports = { batchWriteOff, batchBooking, batchPrint };

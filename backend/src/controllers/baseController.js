@@ -1,6 +1,11 @@
 const { Op } = require('sequelize');
 const { ok, fail, getPagination, asyncHandler } = require('../utils/response');
-const { scopedWhere, scopedFindOne, attachOwnership, hasScopeColumns } = require('../middleware/dataScope');
+const {
+  scopedWhere,
+  scopedFindOne,
+  attachOwnership,
+  hasScopeColumns,
+} = require('../middleware/dataScope');
 const events = require('../services/eventBus');
 
 // 通用 CRUD 控制器工厂
@@ -9,7 +14,18 @@ const events = require('../services/eventBus');
 // scoped：启用数据隔离（要求模型具备 groupId/ownerId 字段）。list/get 按范围过滤，单条写操作校验可见性，create 自动归属。
 // protectedFields：不允许用户通过 create/update/batch-update 写入的系统字段（防越权篡改存储路径等）
 function crudController(opts) {
-  const { model, name, searchFields = [], includes = [], order = [['id', 'DESC']], codePrefix, codeField, protectedFields = [], scoped = false, beforeWrite } = opts;
+  const {
+    model,
+    name,
+    searchFields = [],
+    includes = [],
+    order = [['id', 'DESC']],
+    codePrefix,
+    codeField,
+    protectedFields = [],
+    scoped = false,
+    beforeWrite,
+  } = opts;
 
   // 剔除受保护字段，防止用户通过请求体篡改存储路径/审计字段等
   function stripProtected(body) {
@@ -123,7 +139,9 @@ function crudController(opts) {
   const batchRemove = asyncHandler(async (req, res) => {
     const ids = parseIds(req.body.ids);
     if (!ids.length) return fail(res, '请先选择要删除的记录', 1, 400);
-    const where = scoped ? await scopedWhere(req, { id: { [Op.in]: ids } }) : { id: { [Op.in]: ids } };
+    const where = scoped
+      ? await scopedWhere(req, { id: { [Op.in]: ids } })
+      : { id: { [Op.in]: ids } };
     if (beforeWrite) {
       const items = await model.findAll({ where });
       await beforeWrite(req, items);
@@ -139,7 +157,9 @@ function crudController(opts) {
     if (!ids.length) return fail(res, '请先选择要更新的记录', 1, 400);
     const data = stripProtected({ ...req.body.data });
     delete data.id;
-    const where = scoped ? await scopedWhere(req, { id: { [Op.in]: ids } }) : { id: { [Op.in]: ids } };
+    const where = scoped
+      ? await scopedWhere(req, { id: { [Op.in]: ids } })
+      : { id: { [Op.in]: ids } };
     if (beforeWrite) {
       const items = await model.findAll({ where });
       await beforeWrite(req, items, data);
@@ -167,8 +187,13 @@ function crudController(opts) {
 
 // 解析请求中的 id 数组（兼容字符串/数组/逗号分隔）
 function parseIds(input) {
-  if (Array.isArray(input)) return input.map((i) => Number(i)).filter((n) => Number.isInteger(n) && n > 0);
-  if (typeof input === 'string') return input.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+  if (Array.isArray(input))
+    return input.map((i) => Number(i)).filter((n) => Number.isInteger(n) && n > 0);
+  if (typeof input === 'string')
+    return input
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
   return [];
 }
 

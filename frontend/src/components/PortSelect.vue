@@ -8,8 +8,17 @@
     style="width: 100%"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <el-option v-if="legacyValue" :label="legacyValue" :value="legacyValue" />
-    <el-option v-for="port in ports" :key="port.id" :label="portLabel(port)" :value="port.name" />
+    <el-option
+      v-if="legacyValue"
+      :label="legacyValue"
+      :value="legacyValue"
+    />
+    <el-option
+      v-for="port in ports"
+      :key="port.id"
+      :label="portLabel(port)"
+      :value="port.name"
+    />
     <template #empty>
       <span class="empty-tip">暂无启用港口，请先到「公司设置 > 港口管理」配置</span>
     </template>
@@ -29,13 +38,13 @@ const loading = ref(false);
 const ports = ref([]);
 
 // 老单据的历史文本不强制迁移，编辑时仍可回显与保存。
-const legacyValue = computed(() => (
+const legacyValue = computed(() =>
   props.modelValue && !ports.value.some((port) => port.name === props.modelValue)
     ? props.modelValue
     : ''
-));
+);
 
-const portLabel = (port) => port.code ? `${port.name}（${port.code}）` : port.name;
+const portLabel = (port) => (port.code ? `${port.name}（${port.code}）` : port.name);
 
 onMounted(async () => {
   loading.value = true;
@@ -49,5 +58,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.empty-tip { display: block; padding: 8px 12px; color: var(--text-muted); font-size: 12px; }
+.empty-tip {
+  display: block;
+  padding: 8px 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 </style>

@@ -62,7 +62,9 @@ async function getEffectivePermissions(userId, roleCode) {
   const rolePerms = await getRolePermissions(roleCode);
   // 用户是 admin（持有通配 '*'）时，交集就是角色权限本身
   if (userPerms.includes('*')) return rolePerms;
-  return rolePerms.filter((p) => userPerms.includes(p) || userPerms.includes(`${p.split(':')[0]}:*`));
+  return rolePerms.filter(
+    (p) => userPerms.includes(p) || userPerms.includes(`${p.split(':')[0]}:*`)
+  );
 }
 
 // 权限变更时失效缓存

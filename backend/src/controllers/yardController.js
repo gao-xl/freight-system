@@ -23,10 +23,7 @@ const status = asyncHandler(async (req, res) => {
   if ((!containerNo && !billNo) || !yardCode) {
     return fail(res, '请提供箱号/提单号 与 场站编码', 1, 400);
   }
-  const data = await svc.queryContainer(
-    { containerNo, billNo, yardCode },
-    req.user?.id
-  );
+  const data = await svc.queryContainer({ containerNo, billNo, yardCode }, req.user?.id);
   ok(res, data);
 });
 
@@ -36,10 +33,7 @@ const query = asyncHandler(async (req, res) => {
   if ((!containerNo && !billNo) || !yardCode) {
     return fail(res, '请提供箱号/提单号 与 场站编码', 1, 400);
   }
-  const data = await svc.queryContainer(
-    { containerNo, billNo, yardCode },
-    req.user?.id
-  );
+  const data = await svc.queryContainer({ containerNo, billNo, yardCode }, req.user?.id);
   ok(res, data, '查询完成');
 });
 

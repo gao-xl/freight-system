@@ -57,7 +57,11 @@ function forceLogout(message) {
   router.push('/login');
   // 同步 pinia store 内存态（动态引入避免与 auth store 循环依赖）
   import('@/stores/auth').then(({ useAuthStore }) => {
-    try { useAuthStore().clear(); } catch (e) { /* pinia 未就绪时忽略 */ }
+    try {
+      useAuthStore().clear();
+    } catch (e) {
+      /* pinia 未就绪时忽略 */
+    }
   });
 }
 
@@ -78,14 +82,17 @@ request.interceptors.response.use(
   async (error) => {
     const status = error.response?.status;
     const config = error.config || {};
-    const isAuthEndpoint = config.url?.includes('/auth/login') || config.url?.includes('/auth/refresh');
+    const isAuthEndpoint =
+      config.url?.includes('/auth/login') || config.url?.includes('/auth/refresh');
 
     if (status === 401 && !isAuthEndpoint && !config._retried) {
       config._retried = true;
       try {
         // 单飞：复用进行中的刷新 Promise
         if (!refreshing) {
-          refreshing = doRefresh().finally(() => { refreshing = null; });
+          refreshing = doRefresh().finally(() => {
+            refreshing = null;
+          });
         }
         await refreshing;
         // 用新 token 重放原请求

@@ -38,7 +38,14 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { extractGzip } = require('./lib/tar');
-const { createBackup, humanSize, parseArgs, dbConfigFromEnv, pgDumpAvailable, SENSITIVE_ENV_KEY } = require('./backup');
+const {
+  createBackup,
+  humanSize,
+  parseArgs,
+  dbConfigFromEnv,
+  pgDumpAvailable,
+  SENSITIVE_ENV_KEY,
+} = require('./backup');
 const { listBackups } = require('./restore');
 const { notify } = require('./lib/notify');
 
@@ -67,7 +74,9 @@ function check(name, pass, detail, { critical = false, warn = false } = {}) {
 // ---------------------------------------------------------------- 备份定位
 
 function backupDir(args) {
-  return path.resolve(args.opts.dir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'));
+  return path.resolve(
+    args.opts.dir || process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups')
+  );
 }
 
 function resolveArchive(args, positional) {
@@ -97,7 +106,13 @@ function inspectPgDump(dumpFile) {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (r.error) return { ok: false, error: `无法启动 pg_restore：${r.error.message}` };
-  if (r.status !== 0) return { ok: false, error: `pg_restore --list 失败(exit=${r.status})：${String(r.stderr || '').trim().slice(0, 300)}` };
+  if (r.status !== 0)
+    return {
+      ok: false,
+      error: `pg_restore --list 失败(exit=${r.status})：${String(r.stderr || '')
+        .trim()
+        .slice(0, 300)}`,
+    };
   const out = String(r.stdout || '');
   const tables = out.split(/\r?\n/).filter((l) => /\bTABLE\b|\bTABLE DATA\b/.test(l)).length;
   return { ok: true, tables, output: out };
@@ -114,11 +129,25 @@ function psqlAvailable() {
 
 function psql(database, sql) {
   const cfg = dbConfigFromEnv();
-  const r = spawnSync('psql', [
-    '--host', cfg.host, '--port', String(cfg.port), '--username', cfg.user,
-    '--dbname', database, '--no-psqlrc', '--tuples-only', '--no-align',
-    '--command', sql,
-  ], { env: { ...process.env, PGPASSWORD: cfg.password || '' }, encoding: 'utf8' });
+  const r = spawnSync(
+    'psql',
+    [
+      '--host',
+      cfg.host,
+      '--port',
+      String(cfg.port),
+      '--username',
+      cfg.user,
+      '--dbname',
+      database,
+      '--no-psqlrc',
+      '--tuples-only',
+      '--no-align',
+      '--command',
+      sql,
+    ],
+    { env: { ...process.env, PGPASSWORD: cfg.password || '' }, encoding: 'utf8' }
+  );
   return r;
 }
 
@@ -130,14 +159,29 @@ async function restoreToTemp(dumpFile) {
   try {
     const create = psql(cfg.name, `CREATE DATABASE ${tempDb} TEMPLATE template0`);
     if (create.status !== 0) {
-      throw new Error(`创建临时库失败：${String(create.stderr || '').trim().slice(0, 300)}`);
+      throw new Error(
+        `创建临时库失败：${String(create.stderr || '')
+          .trim()
+          .slice(0, 300)}`
+      );
     }
     steps.push('已创建临时库');
 
     const restoreArgs = [
-      '--host', cfg.host, '--port', String(cfg.port), '--username', cfg.user,
-      '--dbname', tempDb, '--no-owner', '--no-privileges', '--no-password',
-      '--clean', '--if-exists', dumpFile,
+      '--host',
+      cfg.host,
+      '--port',
+      String(cfg.port),
+      '--username',
+      cfg.user,
+      '--dbname',
+      tempDb,
+      '--no-owner',
+      '--no-privileges',
+      '--no-password',
+      '--clean',
+      '--if-exists',
+      dumpFile,
     ];
     if (cfg.ssl) restoreArgs.push('--sslmode=require');
     const rg = spawnSync('pg_restore', restoreArgs, {
@@ -146,12 +190,17 @@ async function restoreToTemp(dumpFile) {
       maxBuffer: 64 * 1024 * 1024,
     });
     if (rg.status !== 0) {
-      throw new Error(`临时库 pg_restore 失败(exit=${rg.status})：${String(rg.stderr || '').trim().slice(0, 500)}`);
+      throw new Error(
+        `临时库 pg_restore 失败(exit=${rg.status})：${String(rg.stderr || '')
+          .trim()
+          .slice(0, 500)}`
+      );
     }
     steps.push('临时库还原成功');
 
     const count = psql(tempDb, "SELECT count(*) FROM pg_tables WHERE schemaname='public'");
-    const tableCount = count.status === 0 ? parseInt(String(count.stdout || '0').trim() || '0', 10) : 0;
+    const tableCount =
+      count.status === 0 ? parseInt(String(count.stdout || '0').trim() || '0', 10) : 0;
     steps.push(`临时库含 ${tableCount} 张业务表`);
     return { ok: tableCount > 0, tableCount, steps };
   } finally {
@@ -223,7 +272,13 @@ async function runDrill(args, positional) {
   try {
     try {
       entries = await extractGzip(archive, stage);
-      checks.push(check('归档完整性', true, `tar 完整解开，${entries.filter((e) => e.type === 'file').length} 个文件`));
+      checks.push(
+        check(
+          '归档完整性',
+          true,
+          `tar 完整解开，${entries.filter((e) => e.type === 'file').length} 个文件`
+        )
+      );
     } catch (e) {
       checks.push(check('归档完整性', false, e.message, { critical: true }));
     }
@@ -237,42 +292,65 @@ async function runDrill(args, positional) {
       }
     }
     const manifestOk = manifest && manifest.app === 'freight-system';
-    checks.push(check(
-      'manifest 合法性',
-      manifestOk,
-      manifestOk ? `app=${manifest.app}，备份于 ${new Date(manifest.createdAt).toLocaleString('zh-CN')}，方言 ${manifest.dbDialect}` : 'manifest.json 缺失或不属于本系统',
-      { critical: true }
-    ));
+    checks.push(
+      check(
+        'manifest 合法性',
+        manifestOk,
+        manifestOk
+          ? `app=${manifest.app}，备份于 ${new Date(manifest.createdAt).toLocaleString('zh-CN')}，方言 ${manifest.dbDialect}`
+          : 'manifest.json 缺失或不属于本系统',
+        { critical: true }
+      )
+    );
 
     // --- 3. 业务数据存在 ---
     const hasDbDump = fs.existsSync(path.join(stage, 'pg', 'dump.pg_dump'));
-    checks.push(check(
-      '业务数据（pg_dump）',
-      hasDbDump,
-      hasDbDump ? `含 pg_dump（${humanSize(manifest && manifest.dbBackup ? manifest.dbBackup.size : fs.statSync(path.join(stage, 'pg', 'dump.pg_dump')).size)}）` : '归档不含数据库转储，回滚无业务数据',
-      { critical: true }
-    ));
+    checks.push(
+      check(
+        '业务数据（pg_dump）',
+        hasDbDump,
+        hasDbDump
+          ? `含 pg_dump（${humanSize(manifest && manifest.dbBackup ? manifest.dbBackup.size : fs.statSync(path.join(stage, 'pg', 'dump.pg_dump')).size)}）`
+          : '归档不含数据库转储，回滚无业务数据',
+        { critical: true }
+      )
+    );
 
     // --- 4. pg_dump 有效性（无破坏只读） ---
     if (hasDbDump) {
       const dumpFile = path.join(stage, 'pg', 'dump.pg_dump');
       if (!pgDumpAvailable()) {
-        checks.push(check('pg_dump 有效性', false, '未找到 pg_restore（PostgreSQL 客户端），无法校验转储', { critical: true }));
+        checks.push(
+          check('pg_dump 有效性', false, '未找到 pg_restore（PostgreSQL 客户端），无法校验转储', {
+            critical: true,
+          })
+        );
       } else {
         const insp = inspectPgDump(dumpFile);
-        checks.push(check(
-          'pg_dump 有效性',
-          insp.ok && insp.tables > 0,
-          insp.ok ? `pg_restore --list 可读，含 ${insp.tables} 个业务对象` : insp.error || 'pg_restore --list 未读出任何对象',
-          { critical: true }
-        ));
+        checks.push(
+          check(
+            'pg_dump 有效性',
+            insp.ok && insp.tables > 0,
+            insp.ok
+              ? `pg_restore --list 可读，含 ${insp.tables} 个业务对象`
+              : insp.error || 'pg_restore --list 未读出任何对象',
+            { critical: true }
+          )
+        );
       }
     }
 
     // --- 5. 归档内容与 manifest 一致 ---
     if (manifest && Array.isArray(manifest.files)) {
       const m = verifyContentsConsistent(manifest, entries);
-      checks.push(check('归档内容与 manifest 一致', m.ok, m.ok ? `manifest 记录 ${m.total} 个文件，全部核对一致` : m.reason, { critical: true }));
+      checks.push(
+        check(
+          '归档内容与 manifest 一致',
+          m.ok,
+          m.ok ? `manifest 记录 ${m.total} 个文件，全部核对一致` : m.reason,
+          { critical: true }
+        )
+      );
     } else {
       checks.push(check('归档内容与 manifest 一致', false, 'manifest 无 files 清单，无法核对'));
     }
@@ -281,12 +359,16 @@ async function runDrill(args, positional) {
     const envOut = path.join(stage, 'config', '.env');
     if (fs.existsSync(envOut)) {
       const { leaked, leakedKeys } = verifyEnvSanitized(envOut);
-      checks.push(check(
-        '配置脱敏',
-        leaked === 0,
-        leaked === 0 ? '备份内 .env 敏感键已全部脱敏' : `发现 ${leaked} 个敏感键明文泄漏: ${leakedKeys.join(', ')}`,
-        { critical: leaked > 0 }
-      ));
+      checks.push(
+        check(
+          '配置脱敏',
+          leaked === 0,
+          leaked === 0
+            ? '备份内 .env 敏感键已全部脱敏'
+            : `发现 ${leaked} 个敏感键明文泄漏: ${leakedKeys.join(', ')}`,
+          { critical: leaked > 0 }
+        )
+      );
     } else {
       checks.push(check('配置脱敏', true, '备份不含 .env（未收录配置，跳过）'));
     }
@@ -294,35 +376,47 @@ async function runDrill(args, positional) {
     // --- 7. RPO 评估 ---
     if (manifest && manifest.createdAt) {
       const hours = (Date.now() - new Date(manifest.createdAt).getTime()) / 3600000;
-      checks.push(check(
-        'RPO 评估',
-        hours <= rpoHours,
-        `备份距今 ${hours.toFixed(1)}h / 阈值 ${rpoHours}h`,
-        { warn: hours > rpoHours }
-      ));
+      checks.push(
+        check('RPO 评估', hours <= rpoHours, `备份距今 ${hours.toFixed(1)}h / 阈值 ${rpoHours}h`, {
+          warn: hours > rpoHours,
+        })
+      );
     }
 
     // --- 8. 异地韧性 ---
     const syncSet = Boolean(process.env.OPS_SYNC_DIR || process.env.OPS_SYNC_RSYNC);
-    checks.push(check(
-      '异地韧性',
-      syncSet,
-      syncSet ? '已配置备份异地同步（OPS_SYNC_DIR / OPS_SYNC_RSYNC）' : '未配置异地同步，回滚弹药仅本地单点',
-      { warn: !syncSet }
-    ));
+    checks.push(
+      check(
+        '异地韧性',
+        syncSet,
+        syncSet
+          ? '已配置备份异地同步（OPS_SYNC_DIR / OPS_SYNC_RSYNC）'
+          : '未配置异地同步，回滚弹药仅本地单点',
+        { warn: !syncSet }
+      )
+    );
 
     // --- 9. 完整还原演练（可选，隔离临时库） ---
     if (args.flags.has('restore-to-temp')) {
       const stagePg = path.join(stage, 'pg', 'dump.pg_dump');
       if (hasDbDump && fs.existsSync(stagePg)) {
         if (!pgDumpAvailable() || !psqlAvailable()) {
-          checks.push(check('临时库完整还原', false, '缺少 pg_restore / psql（PostgreSQL 客户端），无法演练', { critical: true }));
+          checks.push(
+            check(
+              '临时库完整还原',
+              false,
+              '缺少 pg_restore / psql（PostgreSQL 客户端），无法演练',
+              { critical: true }
+            )
+          );
         } else {
           const r = await restoreToTemp(stagePg);
           checks.push(check('临时库完整还原', r.ok, r.steps.join(' → '), { critical: true }));
         }
       } else {
-        checks.push(check('临时库完整还原', false, '归档不含数据库转储，跳过完整还原', { critical: true }));
+        checks.push(
+          check('临时库完整还原', false, '归档不含数据库转储，跳过完整还原', { critical: true })
+        );
       }
     }
   } finally {
@@ -352,7 +446,13 @@ async function runDrill(args, positional) {
     dir,
     elapsed,
     time: new Date().toISOString(),
-    checks: checks.map((c) => ({ name: c.name, pass: c.pass, critical: c.critical, warn: c.warn, detail: c.detail })),
+    checks: checks.map((c) => ({
+      name: c.name,
+      pass: c.pass,
+      critical: c.critical,
+      warn: c.warn,
+      detail: c.detail,
+    })),
   };
 
   if (args.flags.has('json')) {
@@ -397,7 +497,9 @@ async function main() {
     const w = Math.max(...items.map((i) => i.file.length));
     console.log(`[备份目录] ${backupDir(args)}`);
     for (const it of items) {
-      console.log(`  ${it.file.padEnd(w)}  ${humanSize(it.size).padStart(9)}  ${it.mtime.toLocaleString('zh-CN')}`);
+      console.log(
+        `  ${it.file.padEnd(w)}  ${humanSize(it.size).padStart(9)}  ${it.mtime.toLocaleString('zh-CN')}`
+      );
     }
     process.exit(0);
   }
@@ -414,4 +516,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { check, runDrill, restoreToTemp, inspectPgDump, verifyEnvSanitized, verifyContentsConsistent, summarizeChecks, backupDir };
+module.exports = {
+  check,
+  runDrill,
+  restoreToTemp,
+  inspectPgDump,
+  verifyEnvSanitized,
+  verifyContentsConsistent,
+  summarizeChecks,
+  backupDir,
+};

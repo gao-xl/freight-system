@@ -121,10 +121,18 @@ async function pullShipSchedule(order) {
 // AIS 船位同步：需 MMSI（订单 customFields.mmsi 或对接配置 config.mmsi），无则跳过
 async function pullAis(order) {
   let mmsi = '';
-  try { mmsi = (JSON.parse(order.customFields || '{}').mmsi || '').trim(); } catch { /* 忽略非法 JSON */ }
+  try {
+    mmsi = (JSON.parse(order.customFields || '{}').mmsi || '').trim();
+  } catch {
+    /* 忽略非法 JSON */
+  }
   if (!mmsi) {
     const cfg = await IntegrationConfig.findOne({ where: { code: 'ais_tracking' } });
-    try { mmsi = (JSON.parse(cfg?.config || '{}').mmsi || '').trim(); } catch { /* 忽略非法 JSON */ }
+    try {
+      mmsi = (JSON.parse(cfg?.config || '{}').mmsi || '').trim();
+    } catch {
+      /* 忽略非法 JSON */
+    }
   }
   if (!mmsi) return { skipped: '无 MMSI，跳过 AIS' };
   const client = await IntegrationClient.get('ais_tracking');
@@ -151,7 +159,11 @@ async function pullAis(order) {
 async function pullYard(order) {
   if (!order.containerNo) return { skipped: '无箱号，跳过场站' };
   const client = await IntegrationClient.get('yard_qingdao');
-  const raw = await client.query({ containerNo: order.containerNo, billNo: order.orderNo, yardCode: order.terminal || '' });
+  const raw = await client.query({
+    containerNo: order.containerNo,
+    billNo: order.orderNo,
+    yardCode: order.terminal || '',
+  });
   if (!raw || !raw.status) return { skipped: '场站无状态返回' };
   const stage = YARD_STAGE[raw.status] || 'received';
   const eventTime = raw.eventTime ? new Date(raw.eventTime) : new Date();
@@ -184,11 +196,16 @@ async function pullTaskForOrders(task, orders) {
       created += r.created || 0;
       if (r.skipped) skipped += 1;
     } catch (e) {
-      logger.warn(`[TRACK-PULL] ${task} 拉取失败（fail-open，跳过）`, { orderNo: order.orderNo, message: e.message });
+      logger.warn(`[TRACK-PULL] ${task} 拉取失败（fail-open，跳过）`, {
+        orderNo: order.orderNo,
+        message: e.message,
+      });
     }
   }
   if (created > 0) {
-    await IntegrationConfig.update({ lastSyncAt: new Date() }, { where: { code: task } }).catch(() => {});
+    await IntegrationConfig.update({ lastSyncAt: new Date() }, { where: { code: task } }).catch(
+      () => {}
+    );
   }
   return { created, skipped };
 }
@@ -219,13 +236,16 @@ async function runTrackingAutoPull() {
     // 失败告警：连续失败达到阈值时推送（成功时清零）
     await trackJobResult('tracking:auto-pull', e);
   }
-  logger.info(`[TRACK-PULL] 完成：订单 ${result.orders}，新增节点 ${result.created}，跳过 ${result.skipped}，耗时 ${Date.now() - t0}ms`);
+  logger.info(
+    `[TRACK-PULL] 完成：订单 ${result.orders}，新增节点 ${result.created}，跳过 ${result.skipped}，耗时 ${Date.now() - t0}ms`
+  );
   return result;
 }
 
 // 单任务拉取（供各自 cron 间隔使用）
 async function runTrackingAutoPullTask(task) {
-  if (!config.trackAutoPull.enabled || !config.trackAutoPull[TASKS[task].switchKey]) return { task, skipped: 0, created: 0 };
+  if (!config.trackAutoPull.enabled || !config.trackAutoPull[TASKS[task].switchKey])
+    return { task, skipped: 0, created: 0 };
   const orders = await findInTransitOrders();
   const r = await pullTaskForOrders(task, orders);
   if (r.created > 0) {
@@ -244,14 +264,22 @@ function startTrackingAutoPull() {
   for (const [task, conf] of Object.entries(TASKS)) {
     if (!config.trackAutoPull[conf.switchKey]) continue;
     let running = false;
-    jobs.push(cron.schedule(conf.cron, async () => {
-      if (running) return;
-      running = true;
-      try { await runTrackingAutoPullTask(task); } finally { running = false; }
-    }));
+    jobs.push(
+      cron.schedule(conf.cron, async () => {
+        if (running) return;
+        running = true;
+        try {
+          await runTrackingAutoPullTask(task);
+        } finally {
+          running = false;
+        }
+      })
+    );
   }
   // 启动即执行一次，便于开发环境立即看到结果
-  runTrackingAutoPull().catch((e) => logger.error('[TRACK-PULL] 首次执行失败', { message: e.message }));
+  runTrackingAutoPull().catch((e) =>
+    logger.error('[TRACK-PULL] 首次执行失败', { message: e.message })
+  );
   logger.info('[TRACK-PULL] 外部跟踪自动拉取已注册（船期 6h / AIS 2h / 场站 4h）');
   return jobs;
 }

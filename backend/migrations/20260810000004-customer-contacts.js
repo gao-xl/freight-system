@@ -5,7 +5,7 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     const exists = await queryInterface.sequelize.query(
       `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename='Contacts'`,
-      { type: Sequelize.QueryTypes.SELECT },
+      { type: Sequelize.QueryTypes.SELECT }
     );
     if (exists.length > 0) return; // 幂等：seed(force sync) 已建表则跳过
 

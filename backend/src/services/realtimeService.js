@@ -73,7 +73,8 @@ const MESSAGE_EVENTS = {
     type: 'system',
     level: () => 'info',
     title: (p) => `备份完成：${p.filename || ''}`,
-    content: (p) => `${p.label === 'monthly' ? '月度自动备份' : '备份'}成功（${p.sizeText || p.size || ''}）`,
+    content: (p) =>
+      `${p.label === 'monthly' ? '月度自动备份' : '备份'}成功（${p.sizeText || p.size || ''}）`,
     ref: () => ({ refType: null, refId: null }),
   },
   'backup.failed': {
@@ -99,7 +100,9 @@ function sseWrite(res, data) {
   if (res.writableEnded) return;
   try {
     res.write(`data: ${JSON.stringify(data)}\n\n`);
-  } catch (e) { /* 连接可能已断开 */ }
+  } catch (e) {
+    /* 连接可能已断开 */
+  }
 }
 
 // SSE 心跳：防代理/负载均衡空闲断连
@@ -205,20 +208,35 @@ function subscribe() {
     events.onAsync(name, (env) => handleEvent(name, env));
   }
   for (const name of BROADCAST_ONLY) {
-    events.onAsync(name, (env) => broadcast({ type: 'event', event: name, time: env.time, payload: env.payload }));
+    events.onAsync(name, (env) =>
+      broadcast({ type: 'event', event: name, time: env.time, payload: env.payload })
+    );
   }
   subscribed = true;
-  logger.info(`[REALTIME] 实时推送已订阅 ${Object.keys(MESSAGE_EVENTS).length} 类消息事件 + ${BROADCAST_ONLY.length} 类广播事件`);
+  logger.info(
+    `[REALTIME] 实时推送已订阅 ${Object.keys(MESSAGE_EVENTS).length} 类消息事件 + ${BROADCAST_ONLY.length} 类广播事件`
+  );
 }
 
 // 优雅停机：关闭所有 SSE 连接，避免阻塞 server.close
 function closeAll() {
   for (const set of clients.values()) {
     for (const res of set) {
-      try { res.end(); } catch { /* ignore */ }
+      try {
+        res.end();
+      } catch {
+        /* ignore */
+      }
     }
   }
   clients.clear();
 }
 
-module.exports = { handleSSE, subscribe, closeAll, broadcast, CATEGORIES, _internal: { clients, MESSAGE_EVENTS } };
+module.exports = {
+  handleSSE,
+  subscribe,
+  closeAll,
+  broadcast,
+  CATEGORIES,
+  _internal: { clients, MESSAGE_EVENTS },
+};

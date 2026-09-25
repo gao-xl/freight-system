@@ -17,21 +17,26 @@ export const orderDetailAPI = (id) => request.get(`/orders/${id}/detail`);
 export const orderTimelineAPI = (id) => request.get(`/orders/${id}/timeline`);
 export const orderFlowAPI = (id) => request.get(`/orders/${id}/flow`);
 export const orderAdvanceAPI = (id, node) => request.post(`/orders/${id}/advance`, { node });
-export const orderBatchAdvanceAPI = (ids, node) => request.post(`/orders/batch-advance`, { ids, node });
-export const orderBatchStatusAPI = (ids, status) => request.post(`/orders/batch-status`, { ids, status });
+export const orderBatchAdvanceAPI = (ids, node) =>
+  request.post(`/orders/batch-advance`, { ids, node });
+export const orderBatchStatusAPI = (ids, status) =>
+  request.post(`/orders/batch-status`, { ids, status });
 // 导出（U2：携带当前筛选条件，导出=所见）
-export const orderExportAPI = (params) => request.get('/orders/export', { params, responseType: 'blob' });
+export const orderExportAPI = (params) =>
+  request.get('/orders/export', { params, responseType: 'blob' });
 // 单票毛利（B6）
 export const orderProfitAPI = (id) => request.get(`/orders/${id}/profit`);
 export const orderProfitSummaryAPI = (params) => request.get('/orders/profit-summary', { params });
 // C6 一单多箱
 export const orderContainersAPI = (orderId) => request.get(`/orders/${orderId}/containers`);
-export const saveOrderContainersAPI = (orderId, data) => request.put(`/orders/${orderId}/containers`, data);
+export const saveOrderContainersAPI = (orderId, data) =>
+  request.put(`/orders/${orderId}/containers`, data);
 // B3 进出口流程节点
 export const flowNodesAPI = (bizType) => request.get('/flow-nodes', { params: { bizType } });
 export const updateFlowNodeAPI = (id, data) => request.put(`/flow-nodes/${id}`, data);
 export const orderNodesAPI = (id) => request.get(`/orders/${id}/nodes`);
-export const updateOrderNodeAPI = (id, nodeCode, data) => request.put(`/orders/${id}/nodes/${nodeCode}`, data);
+export const updateOrderNodeAPI = (id, nodeCode, data) =>
+  request.put(`/orders/${id}/nodes/${nodeCode}`, data);
 export const flowStatsAPI = () => request.get('/flow-stats');
 // B8 放单控制
 export const releaseAPI = {

@@ -1,4 +1,16 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../../services/dataAccess');
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode } = require('../../utils/response');
 const { Op } = require('sequelize');
@@ -87,7 +99,10 @@ const exportReconciliation = asyncHandler(async (req, res) => {
   const label = { ar: '应收对账', ap: '应付对账', shipment: '单票对账' }[type] || '对账';
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const filename = encodeURIComponent(`${label}_${dateStr}.xlsx`);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
   res.send(Buffer.from(buf));
 });
@@ -100,5 +115,11 @@ const autoMatchReconcile = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  reconcile, currencyReconcile, reconcileReceivable, reconcilePayable, reconcilePerShipment, exportReconciliation, autoMatchReconcile
+  reconcile,
+  currencyReconcile,
+  reconcileReceivable,
+  reconcilePayable,
+  reconcilePerShipment,
+  exportReconciliation,
+  autoMatchReconcile,
 };

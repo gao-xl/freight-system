@@ -18,7 +18,9 @@ function buildTemplate(headers, sheetName = 'Sheet1') {
   const ws = XLSX.utils.json_to_sheet([{}]);
   // 表头为 keys，示例为空
   const headerRow = {};
-  headers.forEach((h) => { headerRow[h.key] = ''; });
+  headers.forEach((h) => {
+    headerRow[h.key] = '';
+  });
   const dataSheet = XLSX.utils.json_to_sheet([headerRow]);
   XLSX.utils.book_append_sheet(wb, dataSheet, sheetName);
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

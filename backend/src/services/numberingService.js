@@ -21,7 +21,10 @@ async function nextNumber({ bizType, groupId, transaction }) {
   const seg = await resolveSegment(bizType, groupId);
   if (!seg) return null; // 未配置号段 → 调用方回退到旧随机号
   // 行级锁读取当前值（SELECT ... FOR UPDATE）
-  const locked = await NumberSegment.findByPk(seg.id, { transaction, lock: transaction.LOCK.UPDATE });
+  const locked = await NumberSegment.findByPk(seg.id, {
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
   if (!locked || !locked.enabled) return null;
   // 校验号段是否已耗尽
   if (locked.endSeq && locked.endSeq > 0 && locked.currentSeq >= locked.endSeq) return null;

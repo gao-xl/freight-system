@@ -33,17 +33,44 @@ const removeLine = asyncHandler(async (req, res) => {
 
 // POST /budgets/:id/status?target=approved|closed|draft
 const transition = asyncHandler(async (req, res) => {
-  ok(res, await svc.transition(req, Number(req.params.id), req.query.target || req.body.target), '状态已更新');
+  ok(
+    res,
+    await svc.transition(req, Number(req.params.id), req.query.target || req.body.target),
+    '状态已更新'
+  );
 });
 
 const createAdjustment = asyncHandler(async (req, res) => {
-  ok(res, await svc.createAdjustment(req, Number(req.params.id), req.body || {}), '调整单已提交，待审批');
+  ok(
+    res,
+    await svc.createAdjustment(req, Number(req.params.id), req.body || {}),
+    '调整单已提交，待审批'
+  );
 });
 
 // POST /budgets/adjustments/:adjId/review?approve=true&rejectReason=xxx
 const reviewAdjustment = asyncHandler(async (req, res) => {
   const approve = String(req.query.approve || req.body?.approve) === 'true';
-  ok(res, await svc.reviewAdjustment(req, Number(req.params.adjId), approve, req.query.rejectReason || req.body?.rejectReason), approve ? '调整单已批准' : '调整单已驳回');
+  ok(
+    res,
+    await svc.reviewAdjustment(
+      req,
+      Number(req.params.adjId),
+      approve,
+      req.query.rejectReason || req.body?.rejectReason
+    ),
+    approve ? '调整单已批准' : '调整单已驳回'
+  );
 });
 
-module.exports = { list, detail, create, addLine, updateLine, removeLine, transition, createAdjustment, reviewAdjustment };
+module.exports = {
+  list,
+  detail,
+  create,
+  addLine,
+  updateLine,
+  removeLine,
+  transition,
+  createAdjustment,
+  reviewAdjustment,
+};

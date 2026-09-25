@@ -114,7 +114,9 @@ function validate(list) {
       if (list[i].method !== list[j].method) continue;
       if (list[i].path === list[j].path) continue;
       if (overlap(list[i].path, list[j].path)) {
-        warnings.push(`顺序敏感: [${i}] ${list[i].method} ${list[i].path} 先于 [${j}] ${list[j].method} ${list[j].path}`);
+        warnings.push(
+          `顺序敏感: [${i}] ${list[i].method} ${list[i].path} 先于 [${j}] ${list[j].method} ${list[j].path}`
+        );
       }
     }
   }
@@ -166,10 +168,16 @@ function main() {
   console.log(`[ROUTES] 业务路由总数: ${list.length}`);
   const methods = {};
   for (const r of list) methods[r.method] = (methods[r.method] || 0) + 1;
-  console.log(`[ROUTES] 按方法分布: ${Object.entries(methods).map(([m, c]) => `${m}=${c}`).join(' ')}`);
+  console.log(
+    `[ROUTES] 按方法分布: ${Object.entries(methods)
+      .map(([m, c]) => `${m}=${c}`)
+      .join(' ')}`
+  );
 
   if (warnings.length) {
-    console.log(`[ROUTES] 顺序敏感对 ${warnings.length} 处（字面量需先于参数路由注册，已列出的顺序即当前生效顺序）:`);
+    console.log(
+      `[ROUTES] 顺序敏感对 ${warnings.length} 处（字面量需先于参数路由注册，已列出的顺序即当前生效顺序）:`
+    );
     warnings.forEach((w) => console.log(`  - ${w}`));
   } else {
     console.log('[ROUTES] 无顺序敏感对');

@@ -27,14 +27,17 @@ async function receivableBalance(orderId) {
 const list = asyncHandler(async (req, res) => {
   const { orderId } = req.query;
   // P0 越权修复：传入 orderId 时必须确认该订单对当前用户可见
-  if (orderId && !(await assertOrderVisible(req, orderId))) return fail(res, '订单不存在或无权访问', 1, 404);
+  if (orderId && !(await assertOrderVisible(req, orderId)))
+    return fail(res, '订单不存在或无权访问', 1, 404);
   let where;
   if (orderId) {
     where = { orderId };
   } else {
     // ReleaseRecord 本身没有 groupId/ownerId，必须通过可见订单集合收敛。
     const visibleOrderIds = await Order.findAll({
-      where: await scopedWhere(req, {}), attributes: ['id'], raw: true,
+      where: await scopedWhere(req, {}),
+      attributes: ['id'],
+      raw: true,
     }).then((rows) => rows.map((row) => row.id));
     where = { orderId: { [Op.in]: visibleOrderIds.length ? visibleOrderIds : [0] } };
   }
@@ -65,14 +68,25 @@ const apply = asyncHandler(async (req, res) => {
       { transaction: t }
     );
     const autoApproved = bal <= 0;
-    await order.update({ releaseStatus: autoApproved ? 'approved' : 'pending' }, { transaction: t });
+    await order.update(
+      { releaseStatus: autoApproved ? 'approved' : 'pending' },
+      { transaction: t }
+    );
     return { record, autoApproved };
   });
 
   if (autoApproved) {
-    return ok(res, { ...record.toJSON(), autoApproved: true, receivableBalance: bal }, '应收已结清，放单已生效');
+    return ok(
+      res,
+      { ...record.toJSON(), autoApproved: true, receivableBalance: bal },
+      '应收已结清，放单已生效'
+    );
   }
-  ok(res, { ...record.toJSON(), autoApproved: false, receivableBalance: bal }, `应收未结清（${bal}），已提交审批`);
+  ok(
+    res,
+    { ...record.toJSON(), autoApproved: false, receivableBalance: bal },
+    `应收未结清（${bal}），已提交审批`
+  );
 });
 
 // 审批放单（事务）
@@ -97,7 +111,10 @@ const approve = asyncHandler(async (req, res) => {
       { transaction: t }
     );
     const orderStatus = approve ? 'approved' : 'none';
-    await Order.update({ releaseStatus: orderStatus }, { where: { id: rec.orderId }, transaction: t });
+    await Order.update(
+      { releaseStatus: orderStatus },
+      { where: { id: rec.orderId }, transaction: t }
+    );
   });
   ok(res, rec, approve ? '放单已审批通过' : '放单已驳回');
 });
@@ -106,16 +123,26 @@ const approve = asyncHandler(async (req, res) => {
 const batchApprove = asyncHandler(async (req, res) => {
   const { approve = true, remark } = req.body;
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : String(req.body?.ids || '').split(','))
-    .map(Number).filter((n) => n > 0);
+    .map(Number)
+    .filter((n) => n > 0);
   if (!ids.length) return fail(res, '请选择放单记录', 1, 400);
   const succeeded = [];
   const failed = [];
   for (const id of ids) {
     const rec = await ReleaseRecord.findByPk(id);
-    if (!rec) { failed.push({ id, reason: '记录不存在' }); continue; }
+    if (!rec) {
+      failed.push({ id, reason: '记录不存在' });
+      continue;
+    }
     // P0 越权修复：批量审批同样只允许本组可见订单的放单
-    if (!(await assertRecordVisible(req, rec))) { failed.push({ id, reason: '无权访问' }); continue; }
-    if (rec.approvalStatus !== 'pending') { failed.push({ id, reason: `已处理(${rec.approvalStatus})` }); continue; }
+    if (!(await assertRecordVisible(req, rec))) {
+      failed.push({ id, reason: '无权访问' });
+      continue;
+    }
+    if (rec.approvalStatus !== 'pending') {
+      failed.push({ id, reason: `已处理(${rec.approvalStatus})` });
+      continue;
+    }
     try {
       await withTransaction(async (t) => {
         const finalStatus = approve ? 'approved' : 'rejected';
@@ -129,27 +156,37 @@ const batchApprove = asyncHandler(async (req, res) => {
           },
           { transaction: t }
         );
-        await Order.update({ releaseStatus: approve ? 'approved' : 'none' }, { where: { id: rec.orderId }, transaction: t });
+        await Order.update(
+          { releaseStatus: approve ? 'approved' : 'none' },
+          { where: { id: rec.orderId }, transaction: t }
+        );
       });
       succeeded.push(id);
     } catch (e) {
       failed.push({ id, reason: e.message || '审批失败' });
     }
   }
-  ok(res, { succeeded, failed, total: succeeded.length + failed.length }, `批量审批完成：成功 ${succeeded.length} 条，失败 ${failed.length} 条`);
+  ok(
+    res,
+    { succeeded, failed, total: succeeded.length + failed.length },
+    `批量审批完成：成功 ${succeeded.length} 条，失败 ${failed.length} 条`
+  );
 });
 
 // 放单记录（含订单信息，用于详情）
 const records = asyncHandler(async (req, res) => {
   // P0 越权修复：确认订单对当前用户可见后再返回其放单记录与应收结余
-  if (!(await assertOrderVisible(req, req.params.id))) return fail(res, '订单不存在或无权访问', 1, 404);
+  if (!(await assertOrderVisible(req, req.params.id)))
+    return fail(res, '订单不存在或无权访问', 1, 404);
   const recs = await ReleaseRecord.findAll({
     where: { orderId: req.params.id },
     include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo', 'releaseStatus'] }],
     order: [['id', 'DESC']],
   });
   const bal = await receivableBalance(req.params.id);
-  const order = await Order.findByPk(req.params.id, { attributes: ['id', 'orderNo', 'releaseStatus'] });
+  const order = await Order.findByPk(req.params.id, {
+    attributes: ['id', 'orderNo', 'releaseStatus'],
+  });
   ok(res, { order, receivableBalance: bal, records: recs });
 });
 

@@ -25,14 +25,15 @@ const list = asyncHandler(async (req, res) => {
   const { q, enabled } = req.query;
   const where = {};
   if (q) {
-    where[Op.or] = [
-      { name: { [Op.like]: `%${q}%` } },
-      { code: { [Op.like]: `%${q}%` } },
-    ];
+    where[Op.or] = [{ name: { [Op.like]: `%${q}%` } }, { code: { [Op.like]: `%${q}%` } }];
   }
   if (enabled === 'true' || enabled === 'false') where.enabled = enabled === 'true';
   const { rows, count } = await IntegrationClient.findAndCountAll({
-    where, order: [['id', 'DESC']], limit, offset, distinct: true,
+    where,
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+    distinct: true,
   });
   ok(res, { list: rows.map((r) => toSafe(r)), total: count, page, pageSize });
 });
@@ -44,7 +45,14 @@ const create = asyncHandler(async (req, res) => {
   if (!code || !name) return fail(res, '缺少 code 或 name', 1, 400);
   const exists = await IntegrationClient.findOne({ where: { code } });
   if (exists) return fail(res, `调用方编码 ${code} 已存在`, 1, 409);
-  const item = await IntegrationClient.create({ code, name, apiKey: apiKey || '', enabled, config, remark });
+  const item = await IntegrationClient.create({
+    code,
+    name,
+    apiKey: apiKey || '',
+    enabled,
+    config,
+    remark,
+  });
   // beforeSave 会把 apiKey 加密入库，create 返回实例上已是密文；仅本响应回显本次提交的明文留档
   const json = toSafe(item, true);
   if (apiKey) json.apiKey = apiKey;

@@ -7,7 +7,12 @@ async function send({ channel = 'edi', message, destination }) {
   const client = await IntegrationClient.get(channel);
   if (!client.cfg || !client.cfg.enabled) {
     // 未启用：模拟发送成功，便于联调
-    return { ok: true, simulated: true, message: 'EDI 传输通道未启用，已模拟发送', length: String(message).length };
+    return {
+      ok: true,
+      simulated: true,
+      message: 'EDI 传输通道未启用，已模拟发送',
+      length: String(message).length,
+    };
   }
   try {
     const result = await client.send({ message, destination });

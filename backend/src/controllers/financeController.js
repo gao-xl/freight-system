@@ -1,4 +1,16 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../services/dataAccess');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler, genCode } = require('../utils/response');
 const { Op } = require('sequelize');
@@ -72,9 +84,12 @@ function enrichInvoiceItems(inv, rawItems, fees) {
 
   const items = rawItems.map((item) => {
     const fee = feeMap[item.financeId];
-    const cnyAmount = inv.currency === 'CNY'
-      ? Number(item.amount || 0)
-      : (fee ? Number(fee.localAmount || 0) : Number(item.amount || 0));
+    const cnyAmount =
+      inv.currency === 'CNY'
+        ? Number(item.amount || 0)
+        : fee
+          ? Number(fee.localAmount || 0)
+          : Number(item.amount || 0);
     const category = fee?.category || 'other';
     const taxInfo = getTaxInfo(category);
     return {
@@ -161,9 +176,10 @@ const monthlyTrend = asyncHandler(async (req, res) => {
 const profitCompare = asyncHandler(async (req, res) => {
   const type = req.query.type === 'yoy' ? 'yoy' : 'mom';
   const now = new Date();
-  const rangeStart = type === 'yoy'
-    ? new Date(now.getFullYear() - 1, now.getMonth(), 1)
-    : new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const rangeStart =
+    type === 'yoy'
+      ? new Date(now.getFullYear() - 1, now.getMonth(), 1)
+      : new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const baseWhere = { createdAt: { [Op.gte]: rangeStart, [Op.lt]: rangeEnd } };
   const finalWhere = await scopedWhere(req, baseWhere);
@@ -205,7 +221,10 @@ const exportExcel = asyncHandler(async (req, res) => {
     ],
     '财务流水'
   );
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', 'attachment; filename="finance.xlsx"');
   res.send(Buffer.from(buf));
 });
@@ -246,7 +265,8 @@ const invoiceList = asyncHandler(async (req, res) => {
       { model: Supplier, as: 'supplier', attributes: ['id', 'name'] },
     ],
     order: [['id', 'DESC']],
-    limit: pageLimit, offset: (pageNum - 1) * pageLimit,
+    limit: pageLimit,
+    offset: (pageNum - 1) * pageLimit,
   });
   ok(res, { list: rows, total: count, page: pageNum, pageSize: pageLimit });
 });
@@ -254,12 +274,14 @@ const invoiceList = asyncHandler(async (req, res) => {
 // 创建开票记录（含税率计算）
 // B2 数据隔离：订单须在用户可见范围内；D13 发票号并发冲突自动重试
 const createInvoice = asyncHandler(async (req, res) => {
-  const { invoiceType, orderId, customerId, supplierId, amount, currency, taxRate, remark } = req.body;
+  const { invoiceType, orderId, customerId, supplierId, amount, currency, taxRate, remark } =
+    req.body;
   if (!invoiceType) return fail(res, '请选择开票类型', 1, 400);
   const amt = Number(amount || 0);
   const tax = taxRate ? (amt * Number(taxRate)) / 100 : 0;
   // 有订单时自动填充收付对象（不可见订单视为不存在）
-  let cid = customerId, sid = supplierId;
+  let cid = customerId,
+    sid = supplierId;
   if (orderId && !cid && !sid) {
     const order = await scopedFindOne(req, Order, { id: orderId });
     if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
@@ -270,12 +292,26 @@ const createInvoice = asyncHandler(async (req, res) => {
   const t = await sequelize.transaction();
   try {
     const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
-    const inv = await Invoice.create({
-      invoiceNo, invoiceType, orderId, customerId: cid, supplierId: sid,
-      amount: amt, currency: currency || 'USD', taxRate: taxRate || 0, taxAmount: tax, totalAmount: amt + tax,
-      status: 'draft', remark, createdBy: req.user?.id,
-      groupId: me?.groupId || null, ownerId: req.user.id,
-    }, { transaction: t });
+    const inv = await Invoice.create(
+      {
+        invoiceNo,
+        invoiceType,
+        orderId,
+        customerId: cid,
+        supplierId: sid,
+        amount: amt,
+        currency: currency || 'USD',
+        taxRate: taxRate || 0,
+        taxAmount: tax,
+        totalAmount: amt + tax,
+        status: 'draft',
+        remark,
+        createdBy: req.user?.id,
+        groupId: me?.groupId || null,
+        ownerId: req.user.id,
+      },
+      { transaction: t }
+    );
     await t.commit();
     ok(res, inv, '开票记录已创建');
   } catch (e) {
@@ -297,23 +333,34 @@ const issueInvoice = asyncHandler(async (req, res) => {
 // 批量开票：POST /finance/invoices/batch-issue { ids: [] }
 const batchIssueInvoice = asyncHandler(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : String(req.body?.ids || '').split(','))
-    .map(Number).filter((n) => n > 0);
+    .map(Number)
+    .filter((n) => n > 0);
   if (!ids.length) return fail(res, '请选择要开具的发票', 1, 400);
   const succeeded = [];
   const failed = [];
   for (const id of ids) {
     const inv = await scopedFindOne(req, Invoice, { id });
-    if (!inv) { failed.push({ id, reason: '发票不存在' }); continue; }
+    if (!inv) {
+      failed.push({ id, reason: '发票不存在' });
+      continue;
+    }
     try {
       await assertOrderEditable(inv.orderId);
-      if (inv.status !== 'draft') { failed.push({ id, reason: `非草稿状态(${inv.status})` }); continue; }
+      if (inv.status !== 'draft') {
+        failed.push({ id, reason: `非草稿状态(${inv.status})` });
+        continue;
+      }
       await inv.update({ status: 'issued', issuedAt: new Date() });
       succeeded.push(id);
     } catch (e) {
       failed.push({ id, reason: e.message || '开票失败' });
     }
   }
-  ok(res, { succeeded, failed, total: succeeded.length + failed.length }, `批量开票完成：成功 ${succeeded.length} 张，失败 ${failed.length} 张`);
+  ok(
+    res,
+    { succeeded, failed, total: succeeded.length + failed.length },
+    `批量开票完成：成功 ${succeeded.length} 张，失败 ${failed.length} 张`
+  );
 });
 
 // N2 从费用勾选生成发票：POST /finance/invoices/from-fees { orderId, feeIds?, invoiceType, taxRate }
@@ -330,8 +377,16 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
   if (Array.isArray(feeIds) && feeIds.length) whereFees.id = { [Op.in]: feeIds };
   const fees = await FinanceRecord.findAll({ where: whereFees });
   const wantDir = invoiceType === 'payable' ? 'payable' : 'receivable';
-  const candidates = fees.filter((f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0);
-  if (!candidates.length) return fail(res, `该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`, 1, 400);
+  const candidates = fees.filter(
+    (f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0
+  );
+  if (!candidates.length)
+    return fail(
+      res,
+      `该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`,
+      1,
+      400
+    );
 
   // 按币种分组（同币种一张票）
   const byCurrency = {};
@@ -345,17 +400,35 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
   try {
     for (const [currency, list] of Object.entries(byCurrency)) {
       const amt = Number(list.reduce((s, f) => s + Number(f.amount), 0).toFixed(2));
-      const tax = Number(taxRate) ? Number((amt * Number(taxRate) / 100).toFixed(2)) : 0;
+      const tax = Number(taxRate) ? Number(((amt * Number(taxRate)) / 100).toFixed(2)) : 0;
       const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
-      const inv = await Invoice.create({
-        invoiceNo, invoiceType, orderId,
-        customerId: invoiceType === 'receivable' ? order.customerId : null,
-        supplierId: null,
-        amount: amt, currency, taxRate: Number(taxRate) || 0, taxAmount: tax, totalAmount: Number((amt + tax).toFixed(2)),
-        items: JSON.stringify(list.map((f) => ({ financeId: f.id, description: f.description, amount: Number(f.amount), currency: f.currency }))),
-        status: 'draft', createdBy: req.user?.id,
-        groupId: me?.groupId || null, ownerId: req.user.id,
-      }, { transaction: t });
+      const inv = await Invoice.create(
+        {
+          invoiceNo,
+          invoiceType,
+          orderId,
+          customerId: invoiceType === 'receivable' ? order.customerId : null,
+          supplierId: null,
+          amount: amt,
+          currency,
+          taxRate: Number(taxRate) || 0,
+          taxAmount: tax,
+          totalAmount: Number((amt + tax).toFixed(2)),
+          items: JSON.stringify(
+            list.map((f) => ({
+              financeId: f.id,
+              description: f.description,
+              amount: Number(f.amount),
+              currency: f.currency,
+            }))
+          ),
+          status: 'draft',
+          createdBy: req.user?.id,
+          groupId: me?.groupId || null,
+          ownerId: req.user.id,
+        },
+        { transaction: t }
+      );
       for (const f of list) await f.update({ invoiceNo: inv.invoiceNo }, { transaction: t });
       created.push(inv);
     }
@@ -364,7 +437,11 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
     await t.rollback();
     throw e;
   }
-  ok(res, { count: created.length, invoices: created.map((i) => i.toJSON()) }, `已生成 ${created.length} 张发票`);
+  ok(
+    res,
+    { count: created.length, invoices: created.map((i) => i.toJSON()) },
+    `已生成 ${created.length} 张发票`
+  );
 });
 
 // 作废发票
@@ -386,14 +463,20 @@ const writeoff = asyncHandler(async (req, res) => {
   const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
   if (!rec) return fail(res, '费用记录不存在', 1, 404);
   await assertRecordEditable(rec);
-  if (rec.status === 'paid' || rec.status === 'waived') return fail(res, '该记录已完成，无需核销', 1, 400);
+  if (rec.status === 'paid' || rec.status === 'waived')
+    return fail(res, '该记录已完成，无需核销', 1, 400);
 
   const total = Number(rec.amount);
   const paidPrev = Number(rec.paidAmount);
   const newPaid = Math.min(paidPrev + amt, total);
   const status = newPaid >= total ? 'paid' : 'partial';
 
-  await rec.update({ paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : rec.paidAt, remark: remark || rec.remark });
+  await rec.update({
+    paidAmount: newPaid,
+    status,
+    paidAt: status === 'paid' ? new Date() : rec.paidAt,
+    remark: remark || rec.remark,
+  });
   ok(res, { ...rec.toJSON(), applied: newPaid - paidPrev, leftover: total - newPaid }, '核销成功');
 });
 
@@ -401,32 +484,56 @@ const writeoff = asyncHandler(async (req, res) => {
 // 默认将所选记录一次性全额收/付完成；amount 存在时按统一金额部分核销
 const batchWriteoff = asyncHandler(async (req, res) => {
   const { ids, amount } = req.body;
-  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(',')).map(Number).filter((n) => n > 0);
+  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(','))
+    .map(Number)
+    .filter((n) => n > 0);
   if (!idList.length) return fail(res, '请先选择要核销的费用记录', 1, 400);
   const fixedAmt = amount ? Number(amount) : null;
   const fsWhere = await scopedWhere(req, { id: { [Op.in]: idList } });
   const recs = await FinanceRecord.findAll({ where: fsWhere });
   await assertRecordsEditable(recs);
-  const done = [], skipped = [];
+  const done = [],
+    skipped = [];
   for (const rec of recs) {
-    if (rec.status === 'paid' || rec.status === 'waived') { skipped.push(rec.id); continue; }
+    if (rec.status === 'paid' || rec.status === 'waived') {
+      skipped.push(rec.id);
+      continue;
+    }
     const total = Number(rec.amount);
     const paidPrev = Number(rec.paidAmount);
     const newPaid = fixedAmt ? Math.min(paidPrev + fixedAmt, total) : total;
     const status = newPaid >= total ? 'paid' : 'partial';
-    await rec.update({ paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : rec.paidAt });
+    await rec.update({
+      paidAmount: newPaid,
+      status,
+      paidAt: status === 'paid' ? new Date() : rec.paidAt,
+    });
     done.push(rec.id);
   }
-  ok(res, { done: done.length, skipped: skipped.length }, `已核销 ${done.length} 条${skipped.length ? `，跳过已完成 ${skipped.length} 条` : ''}`);
+  ok(
+    res,
+    { done: done.length, skipped: skipped.length },
+    `已核销 ${done.length} 条${skipped.length ? `，跳过已完成 ${skipped.length} 条` : ''}`
+  );
 });
 
 // N3 收款/付款单：一笔到账按顺序分摊核销多张费用，联动发票状态
 // POST /finance/payments { customerId|supplierId, direction, amount, currency, paidAt, financeIds, remark }
 const createPayment = asyncHandler(async (req, res) => {
-  const { customerId, supplierId, direction = 'received', amount, currency, paidAt, financeIds = [], remark } = req.body || {};
+  const {
+    customerId,
+    supplierId,
+    direction = 'received',
+    amount,
+    currency,
+    paidAt,
+    financeIds = [],
+    remark,
+  } = req.body || {};
   const amt = Number(amount || 0);
   if (amt <= 0) return fail(res, '到账金额必须大于 0', 1, 400);
-  if (!Array.isArray(financeIds) || !financeIds.length) return fail(res, '请选择要核销的费用', 1, 400);
+  if (!Array.isArray(financeIds) || !financeIds.length)
+    return fail(res, '请选择要核销的费用', 1, 400);
   if (direction === 'received' && !customerId) return fail(res, '收款需指定客户', 1, 400);
   if (direction === 'paid' && !supplierId) return fail(res, '付款需指定供应商', 1, 400);
   const idList = financeIds.map(Number).filter((n) => n > 0);
@@ -436,13 +543,16 @@ const createPayment = asyncHandler(async (req, res) => {
   await assertRecordsEditable(fees);
   if (!fees.length) return fail(res, '未找到费用记录', 1, 404);
   const wantDir = direction === 'received' ? 'receivable' : 'payable';
-  const targets = fees.filter((f) => f.direction === wantDir && f.status !== 'paid' && f.status !== 'waived');
+  const targets = fees.filter(
+    (f) => f.direction === wantDir && f.status !== 'paid' && f.status !== 'waived'
+  );
   if (!targets.length) return fail(res, '所选费用无需核销（已结清或方向不符）', 1, 400);
 
   const t = await sequelize.transaction();
   try {
     let remaining = amt;
-    let appliedCount = 0, appliedAmount = 0;
+    let appliedCount = 0,
+      appliedAmount = 0;
     const updated = [];
     for (const f of targets) {
       if (remaining <= 0) break;
@@ -453,7 +563,10 @@ const createPayment = asyncHandler(async (req, res) => {
       const pay = Math.min(open, remaining);
       const newPaid = Number((paidPrev + pay).toFixed(2));
       const status = newPaid >= total - 0.001 ? 'paid' : 'partial';
-      await f.update({ paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : f.paidAt }, { transaction: t });
+      await f.update(
+        { paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : f.paidAt },
+        { transaction: t }
+      );
       remaining = Number((remaining - pay).toFixed(2));
       appliedCount += 1;
       appliedAmount += pay;
@@ -462,16 +575,36 @@ const createPayment = asyncHandler(async (req, res) => {
       if (status === 'paid' && f.invoiceNo) await syncInvoiceStatusByNo(f.invoiceNo, t);
     }
     const code = `${direction === 'received' ? 'REC' : 'PAY'}${Date.now()}`;
-    const rec = await PaymentRecord.create({
-      code, direction, customerId: customerId || null, supplierId: supplierId || null,
-      amount: amt, currency: currency || 'CNY', paidAt: paidAt || new Date().toISOString().slice(0, 10),
-      appliedCount, appliedAmount: Number(appliedAmount.toFixed(2)), remark,
-      groupId: req.user?.groupId || null, ownerId: req.user?.id || null,
-    }, { transaction: t });
-    for (const f of updated) events.emit('finance.updated', { id: f.id, data: f.toJSON(), user: req.user });
+    const rec = await PaymentRecord.create(
+      {
+        code,
+        direction,
+        customerId: customerId || null,
+        supplierId: supplierId || null,
+        amount: amt,
+        currency: currency || 'CNY',
+        paidAt: paidAt || new Date().toISOString().slice(0, 10),
+        appliedCount,
+        appliedAmount: Number(appliedAmount.toFixed(2)),
+        remark,
+        groupId: req.user?.groupId || null,
+        ownerId: req.user?.id || null,
+      },
+      { transaction: t }
+    );
+    for (const f of updated)
+      events.emit('finance.updated', { id: f.id, data: f.toJSON(), user: req.user });
     await t.commit();
-    ok(res, { payment: rec.toJSON(), appliedCount, appliedAmount: Number(appliedAmount.toFixed(2)), leftover: remaining },
-      `核销 ${appliedCount} 条费用，金额 ${appliedAmount.toFixed(2)}${remaining > 0 ? `，余 ${remaining.toFixed(2)} 未核销` : ''}`);
+    ok(
+      res,
+      {
+        payment: rec.toJSON(),
+        appliedCount,
+        appliedAmount: Number(appliedAmount.toFixed(2)),
+        leftover: remaining,
+      },
+      `核销 ${appliedCount} 条费用，金额 ${appliedAmount.toFixed(2)}${remaining > 0 ? `，余 ${remaining.toFixed(2)} 未核销` : ''}`
+    );
   } catch (e) {
     await t.rollback();
     throw e;
@@ -506,13 +639,16 @@ const paymentList = asyncHandler(async (req, res) => {
       { model: Customer, as: 'customer', attributes: ['id', 'name'] },
       { model: Supplier, as: 'supplier', attributes: ['id', 'name'] },
     ],
-    order: [['id', 'DESC']], limit: pageLimit, offset: (pageNum - 1) * pageLimit,
+    order: [['id', 'DESC']],
+    limit: pageLimit,
+    offset: (pageNum - 1) * pageLimit,
   });
   ok(res, { list: rows, total: count, page: pageNum, pageSize: pageLimit });
 });
 
 // B6 多币种汇总：按币种分组并换算为基准币种
-const currencySummary = asyncHandler(async (req, res) => {  const base = (req.query.base || 'USD').toUpperCase();
+const currencySummary = asyncHandler(async (req, res) => {
+  const base = (req.query.base || 'USD').toUpperCase();
   // B2 数据隔离：汇总仅统计当前用户可见范围的财务记录（admin=all 不受限）
   const where = await scopedWhere(req, {});
   const data = await financeSummaryByCurrency(base, where);
@@ -570,9 +706,22 @@ const closePeriod = asyncHandler(async (req, res) => {
   const period = await getOrCreatePeriod(code);
   if (period.status === 'locked') return fail(res, `账期 ${code} 已锁帐，请先解锁`, 1, 400);
   const summary = await computePeriodSummary(code);
-  await period.update({ ...summary, status: 'closed', closedBy: req.user?.id || null, closedAt: new Date(), closeNote: note });
+  await period.update({
+    ...summary,
+    status: 'closed',
+    closedBy: req.user?.id || null,
+    closedAt: new Date(),
+    closeNote: note,
+  });
   // A1 审计：结账为财务合规关键操作，须留痕（失败不抛错，不阻断主流程）
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'close_period', targetId: code, summary: `账期 ${code} 已结账（扎帐）` });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'close_period',
+    targetId: code,
+    summary: `账期 ${code} 已结账（扎帐）`,
+  });
   ok(res, period, '结账（扎帐）完成');
 });
 
@@ -582,8 +731,20 @@ const lockPeriod = asyncHandler(async (req, res) => {
   const note = (req.body || {}).note || null;
   const period = await getOrCreatePeriod(code);
   if (period.status === 'locked') return fail(res, `账期 ${code} 已锁帐`, 1, 400);
-  await period.update({ status: 'locked', lockedBy: req.user?.id || null, lockedAt: new Date(), lockNote: note });
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'lock_period', targetId: code, summary: `账期 ${code} 已锁帐` });
+  await period.update({
+    status: 'locked',
+    lockedBy: req.user?.id || null,
+    lockedAt: new Date(),
+    lockNote: note,
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'lock_period',
+    targetId: code,
+    summary: `账期 ${code} 已锁帐`,
+  });
   ok(res, period, '已锁帐');
 });
 
@@ -594,8 +755,20 @@ const unlockPeriod = asyncHandler(async (req, res) => {
   if (!reason) return fail(res, '解锁必须填写原因', 1, 400);
   const period = await getOrCreatePeriod(code);
   if (period.status !== 'locked') return fail(res, '仅已锁帐账期可解锁', 1, 400);
-  await period.update({ status: 'open', unlockedBy: req.user?.id || null, unlockedAt: new Date(), unlockReason: reason });
-  await auditService.record({ userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'unlock_period', targetId: code, summary: `账期 ${code} 已解锁（${reason}）` });
+  await period.update({
+    status: 'open',
+    unlockedBy: req.user?.id || null,
+    unlockedAt: new Date(),
+    unlockReason: reason,
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'unlock_period',
+    targetId: code,
+    summary: `账期 ${code} 已解锁（${reason}）`,
+  });
   ok(res, period, '已解锁，账期回到未结账状态');
 });
 
@@ -623,20 +796,26 @@ const batchCreate = asyncHandler(async (req, res) => {
   for (const it of list) {
     if (it.settleMonth) await assertBodyEditable({ settleMonth: it.settleMonth });
   }
-  const rows = await FinanceRecord.bulkCreate(list.map((it) => ({
-    orderId,
-    direction: it.direction === 'payable' ? 'payable' : 'receivable',
-    category: it.category || 'other',
-    description: String(it.description || '').slice(0, 255),
-    amount: Number(it.amount) || 0,
-    currency: String(it.currency || 'USD').toUpperCase().slice(0, 10),
-    dueDate: it.dueDate || null,
-    settleMonth: it.settleMonth || null,
-    remark: String(it.remark || '').slice(0, 500),
-    groupId: req.user?.groupId || null,
-    ownerId: req.user?.id || null,
-  })), { validate: true, individualHooks: true }); // individualHooks 触发每条 beforeCreate 汇率折算
-  for (const r of rows) events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
+  const rows = await FinanceRecord.bulkCreate(
+    list.map((it) => ({
+      orderId,
+      direction: it.direction === 'payable' ? 'payable' : 'receivable',
+      category: it.category || 'other',
+      description: String(it.description || '').slice(0, 255),
+      amount: Number(it.amount) || 0,
+      currency: String(it.currency || 'USD')
+        .toUpperCase()
+        .slice(0, 10),
+      dueDate: it.dueDate || null,
+      settleMonth: it.settleMonth || null,
+      remark: String(it.remark || '').slice(0, 500),
+      groupId: req.user?.groupId || null,
+      ownerId: req.user?.id || null,
+    })),
+    { validate: true, individualHooks: true }
+  ); // individualHooks 触发每条 beforeCreate 汇率折算
+  for (const r of rows)
+    events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
   ok(res, { count: rows.length }, `已创建 ${rows.length} 条费用`);
 });
 
@@ -657,7 +836,8 @@ const reverse = asyncHandler(async (req, res) => {
   const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
   if (!rec) return fail(res, '费用记录不存在', 1, 404);
   await assertRecordEditable(rec);
-  if (rec.status === 'paid' || rec.status === 'waived') return fail(res, '已完成记录不可冲销', 1, 400);
+  if (rec.status === 'paid' || rec.status === 'waived')
+    return fail(res, '已完成记录不可冲销', 1, 400);
   if (rec.reverseRef) return fail(res, '该记录已是冲销记录，不可再次冲销', 1, 400);
 
   // 查找是否存在已冲销的记录（防止重复冲销）
@@ -670,45 +850,59 @@ const reverse = asyncHandler(async (req, res) => {
   try {
     // 1. 创建冲销记录（方向相反、金额相同、币种一致）
     const reverseDir = rec.direction === 'receivable' ? 'payable' : 'receivable';
-    const reverseRecord = await FinanceRecord.create({
-      orderId: rec.orderId,
-      direction: reverseDir,
-      category: rec.category,
-      description: `[红冲] ${rec.description}（${reason}）`,
-      amount: rec.amount,
-      currency: rec.currency,
-      exchangeRate: rec.exchangeRate,
-      localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
-      status: 'paid',  // 冲销记录直接标记为已完成
-      counterpartyId: rec.counterpartyId,
-      dueDate: rec.dueDate,
-      settleMonth: rec.settleMonth,
-      remark: `冲销原记录 #${rec.id}，${reason}`,
-      groupId: rec.groupId,
-      ownerId: req.user?.id || rec.ownerId,
-      // 冲销关联
-      reverseRef: rec.id,
-      reverseType: 'full',
-      reversedAt: new Date(),
-      reversedBy: req.user?.id || null,
-      reversedReason: reason,
-    }, { transaction: t });
+    const reverseRecord = await FinanceRecord.create(
+      {
+        orderId: rec.orderId,
+        direction: reverseDir,
+        category: rec.category,
+        description: `[红冲] ${rec.description}（${reason}）`,
+        amount: rec.amount,
+        currency: rec.currency,
+        exchangeRate: rec.exchangeRate,
+        localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
+        status: 'paid', // 冲销记录直接标记为已完成
+        counterpartyId: rec.counterpartyId,
+        dueDate: rec.dueDate,
+        settleMonth: rec.settleMonth,
+        remark: `冲销原记录 #${rec.id}，${reason}`,
+        groupId: rec.groupId,
+        ownerId: req.user?.id || rec.ownerId,
+        // 冲销关联
+        reverseRef: rec.id,
+        reverseType: 'full',
+        reversedAt: new Date(),
+        reversedBy: req.user?.id || null,
+        reversedReason: reason,
+      },
+      { transaction: t }
+    );
 
     // 2. 将原记录标记为已冲销（保留原记录，不删除）
-    await rec.update({
-      status: 'paid',
-      paidAmount: rec.amount,  // 全额冲销
-      paidAt: new Date(),
-      remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
-    }, { transaction: t });
+    await rec.update(
+      {
+        status: 'paid',
+        paidAmount: rec.amount, // 全额冲销
+        paidAt: new Date(),
+        remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
+      },
+      { transaction: t }
+    );
 
     await t.commit();
-    events.emit('finance.created', { id: reverseRecord.id, data: reverseRecord.toJSON(), user: req.user });
+    events.emit('finance.created', {
+      id: reverseRecord.id,
+      data: reverseRecord.toJSON(),
+      user: req.user,
+    });
     events.emit('finance.updated', { id: rec.id, data: rec.toJSON(), user: req.user });
     // A2 审计：红字冲销直接影响账务，事务提交后留痕
     await auditService.record({
-      userId: req.user?.id, username: req.user?.username, module: 'finance', action: 'red_letter_reversal',
-      targetId: rec.id, summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
+      userId: req.user?.id,
+      username: req.user?.username,
+      module: 'finance',
+      action: 'red_letter_reversal',
+      targetId: rec.id,
+      summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
     });
     ok(res, { original: rec.toJSON(), reversed: reverseRecord.toJSON() }, '红字冲销成功');
   } catch (e) {
@@ -726,7 +920,18 @@ const getReversals = asyncHandler(async (req, res) => {
   // 如果该记录本身就是冲销记录，查找原记录
   let original = null;
   if (rec.reverseRef) {
-    original = await FinanceRecord.findByPk(rec.reverseRef, { attributes: ['id', 'orderId', 'direction', 'category', 'description', 'amount', 'currency', 'status'] });
+    original = await FinanceRecord.findByPk(rec.reverseRef, {
+      attributes: [
+        'id',
+        'orderId',
+        'direction',
+        'category',
+        'description',
+        'amount',
+        'currency',
+        'status',
+      ],
+    });
   }
   ok(res, { reversals, original });
 });
@@ -800,10 +1005,17 @@ async function loadInvoiceForDigitalTax(req, invoiceId) {
     bankAccount: '',
   };
 
-  // CNY 金额汇总
-  const totalJe = enrichedItems.reduce((s, i) => s + Number(i.amount), 0);
+  // CNY 金额汇总（税额按明细行各自税率逐行计算：混合税率/免税均正确）
+  const totalJe = Number(enrichedItems.reduce((s, i) => s + Number(i.amount), 0).toFixed(2));
+  const totalSe = Number(
+    enrichedItems
+      .reduce((s, i) => {
+        const rate = i.sl != null && i.sl !== '' ? Number(i.sl) : 0;
+        return s + Number(((Number(i.amount) * rate) / 100).toFixed(2));
+      }, 0)
+      .toFixed(2)
+  );
   const taxRate = Number(inv.taxRate) || 0;
-  const totalSe = Number((totalJe * taxRate / 100).toFixed(2));
   const totalJshj = Number((totalJe + totalSe).toFixed(2));
 
   return {
@@ -812,31 +1024,36 @@ async function loadInvoiceForDigitalTax(req, invoiceId) {
     originalCurrency: inv.currency,
     taxRate,
     buyer,
-    order: order ? {
-      orderNo: order.orderNo,
-      mode: order.mode,
-      originPlace: order.originPlace || '',
-      destPlace: order.destPlace || '',
-      cargoDesc: order.cargoDesc || '',
-      vehiclePlate,
-    } : null,
+    order: order
+      ? {
+          orderNo: order.orderNo,
+          mode: order.mode,
+          originPlace: order.originPlace || '',
+          destPlace: order.destPlace || '',
+          cargoDesc: order.cargoDesc || '',
+          vehiclePlate,
+        }
+      : null,
     items: enrichedItems,
     isFreight,
-    transport: isFreight ? {
-      qyd: order.originPlace || '',
-      ddd: order.destPlace || '',
-      ysgjzl: transportMode || '',
-      ysgjhp: vehiclePlate || '',
-      yshwmc: order.cargoDesc || '',
-    } : null,
+    transport: isFreight
+      ? {
+          qyd: order.originPlace || '',
+          ddd: order.destPlace || '',
+          ysgjzl: transportMode || '',
+          ysgjhp: vehiclePlate || '',
+          yshwmc: order.cargoDesc || '',
+        }
+      : null,
     remark: '',
     amount: totalJe,
     taxAmount: totalSe,
     totalAmount: totalJshj,
     // 非人民币发票无法转换时标记
-    currencyWarning: inv.currency !== 'CNY' && !enrichedItems.length
-      ? `发票原币 ${inv.currency}，需关联费用记录才能折算人民币`
-      : null,
+    currencyWarning:
+      inv.currency !== 'CNY' && !enrichedItems.length
+        ? `发票原币 ${inv.currency}，需关联费用记录才能折算人民币`
+        : null,
   };
 }
 
@@ -889,7 +1106,10 @@ const exportDigitalTax = asyncHandler(async (req, res) => {
   const buf = await buildDigitalTaxExcel(clientInvoices, seller, options);
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const filename = encodeURIComponent(`数电票批量导入_${dateStr}.xlsx`);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
   res.send(Buffer.from(buf));
 });
@@ -923,7 +1143,10 @@ const exportReconciliation = asyncHandler(async (req, res) => {
   const label = { ar: '应收对账', ap: '应付对账', shipment: '单票对账' }[type] || '对账';
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const filename = encodeURIComponent(`${label}_${dateStr}.xlsx`);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
   res.send(Buffer.from(buf));
 });
@@ -936,10 +1159,40 @@ const autoMatchReconcile = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  ...base, summary, monthlyTrend, profitCompare, exportExcel, reconcile, invoiceList, createInvoice, issueInvoice, batchIssueInvoice, createInvoiceFromFees,
-  cancelInvoice, writeoff, batchWriteoff, currencySummary, currencyReconcile, creditCheck, createPayment, paymentList,
-  periods, ensurePeriods, closePeriod, lockPeriod, unlockPeriod, periodStatement, batchCreate, aging,
-  reverse, getReversals, digitalTaxPreview, exportDigitalTax,
-  reconcileReceivable, reconcilePayable, reconcilePerShipment,
-  exportReconciliation, autoMatchReconcile,
+  ...base,
+  summary,
+  monthlyTrend,
+  profitCompare,
+  exportExcel,
+  reconcile,
+  invoiceList,
+  createInvoice,
+  issueInvoice,
+  batchIssueInvoice,
+  createInvoiceFromFees,
+  cancelInvoice,
+  writeoff,
+  batchWriteoff,
+  currencySummary,
+  currencyReconcile,
+  creditCheck,
+  createPayment,
+  paymentList,
+  periods,
+  ensurePeriods,
+  closePeriod,
+  lockPeriod,
+  unlockPeriod,
+  periodStatement,
+  batchCreate,
+  aging,
+  reverse,
+  getReversals,
+  digitalTaxPreview,
+  exportDigitalTax,
+  reconcileReceivable,
+  reconcilePayable,
+  reconcilePerShipment,
+  exportReconciliation,
+  autoMatchReconcile,
 };

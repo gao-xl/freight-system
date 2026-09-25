@@ -48,7 +48,7 @@ async function getRate(base = 'USD', target = 'CNY', period) {
   if (isExactDate(period)) {
     // 优先查这一天的真实汇率
     hit = await ExchangeRate.findOne({
-      where: { baseCurrency: base, targetCurrency: target, rateDate: period }
+      where: { baseCurrency: base, targetCurrency: target, rateDate: period },
     });
     // 如果没有，触发实时抓取逻辑（这里为了稳定，如果在 ExchangeRate 里没找到，可以用免费公共 API 抓取一次并落库，或继续回退到当月汇率）
     if (!hit) {
@@ -70,7 +70,8 @@ async function getRate(base = 'USD', target = 'CNY', period) {
     const { start, next } = monthRange(period);
     hit = await ExchangeRate.findOne({
       where: {
-        baseCurrency: base, targetCurrency: target,
+        baseCurrency: base,
+        targetCurrency: target,
         rateDate: { [Op.gte]: start, [Op.lt]: next },
       },
       order: [['rateDate', 'DESC']],
@@ -83,7 +84,8 @@ async function getRate(base = 'USD', target = 'CNY', period) {
   const { start } = monthRange(period);
   const prev = await ExchangeRate.findOne({
     where: {
-      baseCurrency: base, targetCurrency: target,
+      baseCurrency: base,
+      targetCurrency: target,
       rateDate: { [Op.lt]: start },
     },
     order: [['rateDate', 'DESC']],
@@ -116,7 +118,8 @@ async function refreshExchangeRates(targets, base, period, opts = {}) {
     if (!rate) continue;
     const monthRows = await ExchangeRate.findAll({
       where: {
-        baseCurrency: based, targetCurrency: t,
+        baseCurrency: based,
+        targetCurrency: t,
         rateDate: { [Op.gte]: start, [Op.lt]: next },
       },
     });
@@ -148,7 +151,9 @@ async function rate(payload) {
   const base = (payload?.base || 'USD').toUpperCase();
   const target = (payload?.target || 'CNY').toUpperCase();
   const period = payload?.period ? periodOf(payload.period) : '';
-  return withCache(`rate:${base}:${target}:${period}`, 6 * 3600 * 1000, () => getRate(base, target, period));
+  return withCache(`rate:${base}:${target}:${period}`, 6 * 3600 * 1000, () =>
+    getRate(base, target, period)
+  );
 }
 
 // C4 运价查询
@@ -159,7 +164,9 @@ async function freightRate(payload) {
     return {
       ok: true,
       simulated: true,
-      from: payload?.from, to: payload?.to, containerType: payload?.containerType,
+      from: payload?.from,
+      to: payload?.to,
+      containerType: payload?.containerType,
       rates: [
         { carrier: 'COSCO', price: 1650, currency: 'USD', transitDays: 18 },
         { carrier: 'MAERSK', price: 1720, currency: 'USD', transitDays: 17 },
@@ -171,4 +178,13 @@ async function freightRate(payload) {
   return withCache(key, 6 * 3600 * 1000, () => client.query(payload));
 }
 
-module.exports = { getRate, refreshExchangeRates, periodOf, monthRange, vessel, schedule, rate, freightRate };
+module.exports = {
+  getRate,
+  refreshExchangeRates,
+  periodOf,
+  monthRange,
+  vessel,
+  schedule,
+  rate,
+  freightRate,
+};

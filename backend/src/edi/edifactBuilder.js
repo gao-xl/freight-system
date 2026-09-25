@@ -20,13 +20,28 @@ function seg(tag, elements) {
 }
 
 // 构建 IFTMBF 订舱确认报文
-function buildIFTMBF({ refNo, sender, receiver, bookingNo, orderNo, containerNo, vesselName, voyageNo, originPort, destPort, cargoDesc }) {
+function buildIFTMBF({
+  refNo,
+  sender,
+  receiver,
+  bookingNo,
+  orderNo,
+  containerNo,
+  vesselName,
+  voyageNo,
+  originPort,
+  destPort,
+  cargoDesc,
+}) {
   const now = new Date();
   const timestamp = now.toISOString().replace(/[-:]/g, '').slice(0, 12);
   let out = '';
   out += seg('UNB', [['UNOC', '3'], sender, receiver, [timestamp, `${now.getTime()}`], ['IFTMBF']]);
   out += seg('UNH', [refNo || '1', ['IFTMIN', 'D', '95A', 'UN']]);
-  out += seg('BGM', [['700', '1'], ['900', bookingNo || '']]);
+  out += seg('BGM', [
+    ['700', '1'],
+    ['900', bookingNo || ''],
+  ]);
   out += seg('DTM', [['137'], timestamp]);
   if (orderNo) out += seg('RFF', [['AEO', orderNo]]);
   if (containerNo) out += seg('EQD', [['CN'], containerNo]);

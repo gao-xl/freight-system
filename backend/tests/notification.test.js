@@ -31,7 +31,10 @@ let fetchBehavior = { ok: true, errcode: 0 }; // 切换失败场景用
 function installMocks() {
   sendMailCalls = 0;
   nodemailer.createTransport = () => ({
-    sendMail: async () => { sendMailCalls += 1; return { messageId: 'mock-1' }; },
+    sendMail: async () => {
+      sendMailCalls += 1;
+      return { messageId: 'mock-1' };
+    },
   });
   global.fetch = async () => {
     if (fetchBehavior.ok === false) return { ok: false, status: 500, json: async () => ({}) };
@@ -64,9 +67,17 @@ function enableAllChannels() {
 
 function disableAllChannels() {
   config.notification = {
-    smtpHost: '', smtpPort: 465, smtpUser: '', smtpPass: '', smtpFrom: '', emailTo: '', smtpEnabled: true,
-    wechatWebhook: '', wechatEnabled: true,
-    webhookUrl: '', webhookEnabled: true,
+    smtpHost: '',
+    smtpPort: 465,
+    smtpUser: '',
+    smtpPass: '',
+    smtpFrom: '',
+    emailTo: '',
+    smtpEnabled: true,
+    wechatWebhook: '',
+    wechatEnabled: true,
+    webhookUrl: '',
+    webhookEnabled: true,
     businessEvents: '',
   };
 }
@@ -140,10 +151,16 @@ describe('通知推送（E2）', () => {
   });
 
   test('推送记录可查询（listRecords 按事件/渠道/状态过滤）', async () => {
-    const byEvent = await notificationService.listRecords({ eventType: 'alert.created', pageSize: 50 });
+    const byEvent = await notificationService.listRecords({
+      eventType: 'alert.created',
+      pageSize: 50,
+    });
     assert.ok(byEvent.total >= 3, '应可查预警推送记录');
 
-    const byChannel = await notificationService.listRecords({ channel: 'wechat_webhook', status: 'sent' });
+    const byChannel = await notificationService.listRecords({
+      channel: 'wechat_webhook',
+      status: 'sent',
+    });
     assert.ok(byChannel.total >= 1, '按渠道+状态过滤应命中');
 
     const byTarget = await notificationService.listRecords({ targetId: alertId });

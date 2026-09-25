@@ -6,7 +6,8 @@ export const roleAPI = {
   create: (data) => request.post('/roles', data),
   update: (id, data) => request.put(`/roles/${id}`, data),
   remove: (id) => request.delete(`/roles/${id}`),
-  assignPermissions: (id, permissionIds) => request.put(`/roles/${id}/permissions`, { permissionIds }),
+  assignPermissions: (id, permissionIds) =>
+    request.put(`/roles/${id}/permissions`, { permissionIds }),
 };
 export const permissionAPI = () => request.get('/permissions');
 export const userAPI = {

@@ -53,26 +53,37 @@ class MemoryBackend {
   async invalidatePrefix(prefix) {
     let n = 0;
     for (const k of this.map.keys()) {
-      if (k.startsWith(prefix)) { this.map.delete(k); n += 1; }
+      if (k.startsWith(prefix)) {
+        this.map.delete(k);
+        n += 1;
+      }
     }
     return n;
   }
 
-  async flush() { this.map.clear(); }
+  async flush() {
+    this.map.clear();
+  }
 }
 
 // ── Redis 后端（可选，ioredis） ──
 class RedisBackend {
-  constructor(client) { this.client = client; }
+  constructor(client) {
+    this.client = client;
+  }
 
-  async get(key) { return this.client.get(key); }
+  async get(key) {
+    return this.client.get(key);
+  }
 
   async set(key, value, ttlSeconds) {
     const v = typeof value === 'string' ? value : JSON.stringify(value);
     await this.client.set(key, v, 'EX', normalizeTtl(ttlSeconds));
   }
 
-  async del(key) { await this.client.del(key); }
+  async del(key) {
+    await this.client.del(key);
+  }
 
   async invalidatePrefix(prefix) {
     const keys = await this.client.keys(`${prefix}*`);
@@ -80,7 +91,9 @@ class RedisBackend {
     return keys.length;
   }
 
-  async flush() { await this.client.flushdb(); }
+  async flush() {
+    await this.client.flushdb();
+  }
 }
 
 // 序列化：只在跨后端需要时使用；内存后端直接存原始引用
@@ -153,9 +166,15 @@ async function safeOp(fnMap) {
 
 async function get(key) {
   const raw = await safeOp((b) => b.get(key));
-  if (raw === null || raw === undefined) { stats.misses += 1; return null; }
+  if (raw === null || raw === undefined) {
+    stats.misses += 1;
+    return null;
+  }
   // Redis 返回字符串需解码；内存返回原始引用需判断是否命中
-  if (mode === 'redis') { stats.hits += 1; return decode(raw); }
+  if (mode === 'redis') {
+    stats.hits += 1;
+    return decode(raw);
+  }
   stats.hits += 1;
   return raw;
 }
@@ -169,13 +188,23 @@ async function set(key, value, ttlSeconds) {
   }
 }
 
-async function del(key) { return safeOp((b) => b.del(key)); }
+async function del(key) {
+  return safeOp((b) => b.del(key));
+}
 
-async function invalidatePrefix(prefix) { return safeOp((b) => b.invalidatePrefix(prefix)); }
+async function invalidatePrefix(prefix) {
+  return safeOp((b) => b.invalidatePrefix(prefix));
+}
 
-async function flush() { return safeOp((b) => b.flush()); }
+async function flush() {
+  return safeOp((b) => b.flush());
+}
 
-function getMode() { return mode; }
-function getStats() { return { ...stats, mode }; }
+function getMode() {
+  return mode;
+}
+function getStats() {
+  return { ...stats, mode };
+}
 
 module.exports = { get, set, del, invalidatePrefix, flush, getMode, getStats };

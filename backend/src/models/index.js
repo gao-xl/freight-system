@@ -90,7 +90,11 @@ Customer.hasMany(PortalSubscription, { as: 'portalSubscriptions', foreignKey: 'c
 // P3-2 预算关联（Budget 按小组隔离由 scopedWhere 处理；部门仅作预算归属维度）
 Budget.hasMany(BudgetLine, { as: 'lines', foreignKey: 'budgetId', onDelete: 'CASCADE' });
 BudgetLine.belongsTo(Budget, { as: 'budget', foreignKey: 'budgetId' });
-Budget.hasMany(BudgetAdjustment, { as: 'adjustments', foreignKey: 'budgetId', onDelete: 'CASCADE' });
+Budget.hasMany(BudgetAdjustment, {
+  as: 'adjustments',
+  foreignKey: 'budgetId',
+  onDelete: 'CASCADE',
+});
 BudgetAdjustment.belongsTo(Budget, { as: 'budget', foreignKey: 'budgetId' });
 Budget.belongsTo(Department, { as: 'department', foreignKey: 'departmentId' });
 Department.hasMany(Budget, { as: 'budgets', foreignKey: 'departmentId' });
@@ -122,8 +126,16 @@ QuotationItem.belongsTo(Supplier, { as: 'supplier', foreignKey: 'supplierId' });
 // RBAC 关联
 User.belongsToMany(Role, { through: UserRole, as: 'roles', foreignKey: 'userId' });
 Role.belongsToMany(User, { through: UserRole, as: 'users', foreignKey: 'roleId' });
-Role.belongsToMany(Permission, { through: RolePermission, as: 'permissions', foreignKey: 'roleId' });
-Permission.belongsToMany(Role, { through: RolePermission, as: 'roles', foreignKey: 'permissionId' });
+Role.belongsToMany(Permission, {
+  through: RolePermission,
+  as: 'permissions',
+  foreignKey: 'roleId',
+});
+Permission.belongsToMany(Role, {
+  through: RolePermission,
+  as: 'roles',
+  foreignKey: 'permissionId',
+});
 
 // 青岛港专项节点关联
 QingdaoNode.belongsTo(Order, { as: 'order', foreignKey: 'orderId' });

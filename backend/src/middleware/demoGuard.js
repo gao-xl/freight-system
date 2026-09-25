@@ -1,3 +1,5 @@
+'use strict';
+
 const { fail } = require('../utils/response');
 
 function demoGuard(req, res, next) {
@@ -11,9 +13,9 @@ function demoGuard(req, res, next) {
     '/auth/password',
     '/system/settings',
     '/system/api-keys',
-    '/system/audit-logs'
+    '/system/audit-logs',
   ];
-  if (sensitivePaths.some(p => req.path.includes(p))) {
+  if (sensitivePaths.some((p) => req.path.includes(p))) {
     return fail(res, '演示环境已禁用该敏感操作', 1, 403);
   }
 
@@ -24,7 +26,7 @@ function demoGuard(req, res, next) {
 
   // 3. 允许认证相关的写操作
   const allowedWritePaths = ['/auth/login', '/auth/logout', '/system/client-error'];
-  if (allowedWritePaths.some(p => req.path.includes(p))) {
+  if (allowedWritePaths.some((p) => req.path.includes(p))) {
     return next();
   }
 
@@ -33,7 +35,12 @@ function demoGuard(req, res, next) {
     return next();
   }
 
-  return fail(res, '演示环境写操作受限：当前账号仅拥有只读权限，请使用 admin 账号登录或在本地部署体验。', 1, 403);
+  return fail(
+    res,
+    '演示环境写操作受限：当前账号仅拥有只读权限，请使用 admin 账号登录或在本地部署体验。',
+    1,
+    403
+  );
 }
 
 module.exports = { demoGuard };

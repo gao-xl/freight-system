@@ -1,7 +1,9 @@
 const { Client } = require('pg');
 const c = new Client({
-  host: '127.0.0.1', port: 5432,
-  user: 'freight', password: '12345678',
+  host: '127.0.0.1',
+  port: 5432,
+  user: 'freight',
+  password: '12345678',
   database: 'freight_test',
 });
 c.connect()

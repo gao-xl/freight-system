@@ -79,7 +79,11 @@ async function main() {
     // 服务正常
     if (state.down) {
       // 从故障恢复 → 发恢复通知
-      const meta = { url, downFor: state.downSince ? Math.round((now - state.downSince) / 1000) : null, time: new Date().toISOString() };
+      const meta = {
+        url,
+        downFor: state.downSince ? Math.round((now - state.downSince) / 1000) : null,
+        time: new Date().toISOString(),
+      };
       await notify({
         eventType: 'ops.recovered',
         title: '服务已恢复',
@@ -109,7 +113,9 @@ async function main() {
   const inCooldown = state.down && now - (state.lastAlertAt || 0) < cooldownMin * 60000;
   if (inCooldown) {
     writeState(state);
-    console.log(`[健康检查] 故障持续中，冷却期内不重复告警（距上次告警 ${Math.round((now - state.lastAlertAt) / 60000)} 分钟）`);
+    console.log(
+      `[健康检查] 故障持续中，冷却期内不重复告警（距上次告警 ${Math.round((now - state.lastAlertAt) / 60000)} 分钟）`
+    );
     return;
   }
 
@@ -130,7 +136,9 @@ async function main() {
       `健康检查 ${url} 连续 ${state.consecutiveFails} 次失败，系统可能已宕机！`,
       state.downSince ? `疑似宕机时间：${new Date(state.downSince).toLocaleString('zh-CN')}` : '',
       '请立即检查：docker ps / docker logs freight-backend / 服务器负载与磁盘',
-    ].filter(Boolean).join('\n'),
+    ]
+      .filter(Boolean)
+      .join('\n'),
     payload: meta,
   });
   writeState(state);

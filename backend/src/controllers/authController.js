@@ -31,7 +31,11 @@ function parseCookies(header) {
     if (k) {
       // 恶意或损坏的 Cookie 编码不应导致刷新接口 500；把原始值交给后续
       // 会话校验统一按无效 token 处理。
-      try { out[k] = decodeURIComponent(v); } catch { out[k] = v; }
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
     }
   }
   return out;
@@ -55,12 +59,16 @@ const login = asyncHandler(async (req, res) => {
   if (await twoFactorService.needs2fa(user)) {
     const settings = await twoFactorService.getSecuritySettings();
     const pendingToken = twoFactorService.signPendingToken(user);
-    return ok(res, {
-      pending: true,
-      pendingToken,
-      channels: twoFactorService.channelsFor(user, settings),
-      mustChangePassword: !!user.mustChangePassword,
-    }, '登录成功，请完成二次验证');
+    return ok(
+      res,
+      {
+        pending: true,
+        pendingToken,
+        channels: twoFactorService.channelsFor(user, settings),
+        mustChangePassword: !!user.mustChangePassword,
+      },
+      '登录成功，请完成二次验证'
+    );
   }
   // 统一签发会话（refresh httpOnly cookie + access token）
   const data = await issueSession(user, req, res);
@@ -97,11 +105,23 @@ const refresh = asyncHandler(async (req, res) => {
   const permissions = await getPermissions(user.id);
   // P1 加固：新 refresh 仅经 httpOnly cookie 下发，不在响应体暴露
   setRefreshCookie(res, newSession.refreshToken);
-  ok(res, {
-    token,
-    expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
-    user: { id: user.id, username: user.username, name: user.name, role: user.role, email: user.email, permissions, mustChangePassword: !!user.mustChangePassword },
-  }, '刷新成功');
+  ok(
+    res,
+    {
+      token,
+      expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        email: user.email,
+        permissions,
+        mustChangePassword: !!user.mustChangePassword,
+      },
+    },
+    '刷新成功'
+  );
 });
 
 // 端线下线：撤销当前会话（access token 中携带的 sid）
@@ -126,20 +146,36 @@ const logoutAll = asyncHandler(async (req, res) => {
 // 当前用户活跃会话列表（会话管理）
 const sessions = asyncHandler(async (req, res) => {
   const list = await sessionService.listActiveSessions(req.user.id);
-  ok(res, list.map((s) => ({
-    id: s.id,
-    deviceLabel: s.deviceLabel,
-    ip: s.ip,
-    expiresAt: s.expiresAt,
-    lastUsedAt: s.lastUsedAt,
-    createdAt: s.createdAt,
-    current: s.id === req.sessionId,
-  })));
+  ok(
+    res,
+    list.map((s) => ({
+      id: s.id,
+      deviceLabel: s.deviceLabel,
+      ip: s.ip,
+      expiresAt: s.expiresAt,
+      lastUsedAt: s.lastUsedAt,
+      createdAt: s.createdAt,
+      current: s.id === req.sessionId,
+    }))
+  );
 });
 
 const me = asyncHandler(async (req, res) => {
   const user = await User.findByPk(req.user.id, {
-    attributes: ['id', 'username', 'name', 'role', 'email', 'phone', 'lastLoginAt', 'customerId', 'mustChangePassword', 'twoFactorEnabled', 'twoFactorType', 'totpVerifiedAt'],
+    attributes: [
+      'id',
+      'username',
+      'name',
+      'role',
+      'email',
+      'phone',
+      'lastLoginAt',
+      'customerId',
+      'mustChangePassword',
+      'twoFactorEnabled',
+      'twoFactorType',
+      'totpVerifiedAt',
+    ],
   });
   const permissions = await getPermissions(user.id);
   ok(res, { ...user.toJSON(), permissions });
@@ -148,7 +184,7 @@ const me = asyncHandler(async (req, res) => {
 const changePassword = asyncHandler(async (req, res) => {
   const { oldPassword, newPassword } = req.body || {};
   const user = await User.findByPk(req.user.id);
-  if (!await bcrypt.compare(oldPassword, user.password)) return fail(res, '原密码错误');
+  if (!(await bcrypt.compare(oldPassword, user.password))) return fail(res, '原密码错误');
   user.password = await bcrypt.hash(newPassword, 10);
   // D8：改密后递增版本号，使该用户此前签发的所有 token 失效
   user.tokenVersion = (user.tokenVersion || 0) + 1;
@@ -190,16 +226,29 @@ const post2faVerify = asyncHandler(async (req, res) => {
   const user = await userFromPending(pendingToken);
   if (!user) return fail(res, '暂态凭证无效或已过期，请重新登录', 1, 401);
   if (!code) return fail(res, '请输入验证码');
-  if (!await twoFactorService.verifyAny(user, code)) return fail(res, '验证码错误或已过期', 1, 401);
+  if (!(await twoFactorService.verifyAny(user, code)))
+    return fail(res, '验证码错误或已过期', 1, 401);
   const session = await sessionService.createSession(user, deviceInfo(req));
   const token = signAccessToken(user, session.sessionId);
   const permissions = await getPermissions(user.id);
   setRefreshCookie(res, session.refreshToken);
-  ok(res, {
-    token,
-    expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
-    user: { id: user.id, username: user.username, name: user.name, role: user.role, email: user.email, permissions, mustChangePassword: !!user.mustChangePassword },
-  }, '二次验证通过');
+  ok(
+    res,
+    {
+      token,
+      expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        email: user.email,
+        permissions,
+        mustChangePassword: !!user.mustChangePassword,
+      },
+    },
+    '二次验证通过'
+  );
 });
 
 // TOTP 绑定（登录态）：返回 secret / otpauth URI / 二维码 + 备份码
@@ -208,7 +257,8 @@ const post2faVerify = asyncHandler(async (req, res) => {
 const setupTotp = asyncHandler(async (req, res) => {
   const { password } = req.body || {};
   const user = await User.findByPk(req.user.id);
-  if (!await bcrypt.compare(password || '', user.password)) return fail(res, '密码校验失败', 1, 403);
+  if (!(await bcrypt.compare(password || '', user.password)))
+    return fail(res, '密码校验失败', 1, 403);
   const { secret, otpauthUri, qrDataURL } = await twoFactorService.setupTotp(user);
   const { codes, hashes } = twoFactorService.generateBackupCodes();
   await twoFactorService.storeBackupHashes(user, hashes);
@@ -219,7 +269,7 @@ const setupTotp = asyncHandler(async (req, res) => {
 const disable2fa = asyncHandler(async (req, res) => {
   const { password } = req.body || {};
   const user = await User.findByPk(req.user.id);
-  if (!await bcrypt.compare(password || '', user.password)) return fail(res, '密码校验失败');
+  if (!(await bcrypt.compare(password || '', user.password))) return fail(res, '密码校验失败');
   user.twoFactorEnabled = false;
   user.twoFactorType = null;
   user.totpSecretEnc = null;
@@ -243,7 +293,8 @@ const reauthVerify = asyncHandler(async (req, res) => {
   const { code } = req.body || {};
   const user = await User.findByPk(req.user.id);
   if (!code) return fail(res, '请输入验证码');
-  if (!await twoFactorService.verifyAny(user, code)) return fail(res, '验证码错误或已过期', 1, 401);
+  if (!(await twoFactorService.verifyAny(user, code)))
+    return fail(res, '验证码错误或已过期', 1, 401);
   ok(res, { reauthToken: twoFactorService.signReauthToken(user) }, '验证通过');
 });
 
@@ -267,7 +318,11 @@ const unlockAccount = asyncHandler(async (req, res) => {
 // A4 OIDC：发起授权跳转（仅 provider 已配置且支持交互重定向时可用）
 const oidcAuthorize = asyncHandler(async (req, res) => {
   const provider = resolveAuthProvider(config);
-  if (!provider || !provider.isInteractiveOidc || typeof provider.buildAuthorizeUrl !== 'function') {
+  if (
+    !provider ||
+    !provider.isInteractiveOidc ||
+    typeof provider.buildAuthorizeUrl !== 'function'
+  ) {
     return fail(res, 'OIDC 登录未启用，请使用账号密码登录', 1, 400);
   }
   const url = await provider.buildAuthorizeUrl(req);
@@ -284,7 +339,20 @@ const oidcCallback = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  login, refresh, logout, logoutAll, sessions, me, changePassword,
-  post2faSend, post2faVerify, setupTotp, disable2fa, reauthSend, reauthVerify, unlockAccount,
-  oidcAuthorize, oidcCallback,
+  login,
+  refresh,
+  logout,
+  logoutAll,
+  sessions,
+  me,
+  changePassword,
+  post2faSend,
+  post2faVerify,
+  setupTotp,
+  disable2fa,
+  reauthSend,
+  reauthVerify,
+  unlockAccount,
+  oidcAuthorize,
+  oidcCallback,
 };

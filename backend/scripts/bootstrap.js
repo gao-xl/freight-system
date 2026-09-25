@@ -62,7 +62,12 @@ function run(cmd, args, timeoutMs = 8000) {
   try {
     const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
     if (r.error && r.error.code === 'ENOENT') return { ok: false, code: 'ENOENT' };
-    return { ok: r.status === 0, code: r.status, stdout: (r.stdout || '').trim(), stderr: (r.stderr || '').trim() };
+    return {
+      ok: r.status === 0,
+      code: r.status,
+      stdout: (r.stdout || '').trim(),
+      stderr: (r.stderr || '').trim(),
+    };
   } catch (e) {
     return { ok: false, code: e.code, stderr: e.message };
   }
@@ -72,18 +77,24 @@ function portFree(port, timeoutMs = 1200) {
   return new Promise((resolve) => {
     const s = net.connect({ port, host: '127.0.0.1' });
     s.setTimeout(timeoutMs);
-    s.once('connect', () => { s.destroy(); resolve(false); });
-    s.once('error', () => { s.destroy(); resolve(true); });
-    s.once('timeout', () => { s.destroy(); resolve(true); });
+    s.once('connect', () => {
+      s.destroy();
+      resolve(false);
+    });
+    s.once('error', () => {
+      s.destroy();
+      resolve(true);
+    });
+    s.once('timeout', () => {
+      s.destroy();
+      resolve(true);
+    });
   });
 }
 
 // 读取 .env（backend 优先，仓库根兜底），载入 process.env（不覆盖已存在的变量）
 function loadEnv() {
-  const candidates = [
-    path.join(BACKEND_ROOT, '.env'),
-    path.join(REPO_ROOT, '.env'),
-  ];
+  const candidates = [path.join(BACKEND_ROOT, '.env'), path.join(REPO_ROOT, '.env')];
   for (const abs of candidates) {
     if (fs.existsSync(abs)) {
       const content = fs.readFileSync(abs, 'utf8');
@@ -165,11 +176,13 @@ function checkNode() {
 function checkEnvFile() {
   const backend = path.join(BACKEND_ROOT, '.env');
   const root = path.join(REPO_ROOT, '.env');
-  const found = fs.existsSync(backend) ? backend : (fs.existsSync(root) ? root : null);
+  const found = fs.existsSync(backend) ? backend : fs.existsSync(root) ? root : null;
   return {
     mark: found ? PASS : FAIL,
     label: '.env 配置文件存在',
-    detail: found ? `已找到 ${path.basename(path.dirname(found))}/.env` : '未找到 backend/.env 或仓库根 .env',
+    detail: found
+      ? `已找到 ${path.basename(path.dirname(found))}/.env`
+      : '未找到 backend/.env 或仓库根 .env',
     fix: found ? null : '复制模板：cp backend/.env.example backend/.env，再按需填写',
   };
 }
@@ -183,11 +196,13 @@ function checkJwtSecret() {
       mark: isProd ? FAIL : WARN,
       label: 'JWT_SECRET 已配置',
       detail: `未设置（NODE_ENV=${envGet('NODE_ENV') || 'development'}）`,
-      fix: isProd ? '生产必填，生成高强度密钥：node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))" 后填入 .env' : '开发环境可留空（进程内随机生成）；生产必须设置',
+      fix: isProd
+        ? "生产必填，生成高强度密钥：node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\" 后填入 .env"
+        : '开发环境可留空（进程内随机生成）；生产必须设置',
     };
   }
   return {
-    mark: strength ? PASS : (isProd ? FAIL : WARN),
+    mark: strength ? PASS : isProd ? FAIL : WARN,
     label: `JWT_SECRET 强度（长度 ${secret.length}）`,
     detail: strength ? '达到生产级强度（>= 64 字符）' : '长度不足 64 字符',
     fix: !strength ? '生产环境请使用高强度随机串（>= 64 字符）' : null,
@@ -203,17 +218,25 @@ function checkDbConfig() {
   return {
     mark: miss.length === 0 ? PASS : FAIL,
     label: '数据库连接配置完整（DB_HOST/NAME/USER/PASSWORD）',
-    detail: miss.length ? `缺失: ${miss.join(', ')}` : `${envGet('DB_HOST')}:${envGet('DB_PORT') || 5432}/${envGet('DB_NAME')}（用户 ${envGet('DB_USER')}）`,
+    detail: miss.length
+      ? `缺失: ${miss.join(', ')}`
+      : `${envGet('DB_HOST')}:${envGet('DB_PORT') || 5432}/${envGet('DB_NAME')}（用户 ${envGet('DB_USER')}）`,
     fix: miss.length ? '在 .env 中补齐缺失的数据库连接变量' : null,
   };
 }
 
 async function checkDbReachable() {
-  if (!envGet('DB_HOST') || !envGet('DB_USER')) return { mark: WARN, label: '数据库可达性', detail: '连接配置缺失，跳过探测', fix: null };
+  if (!envGet('DB_HOST') || !envGet('DB_USER'))
+    return { mark: WARN, label: '数据库可达性', detail: '连接配置缺失，跳过探测', fix: null };
   try {
     // 连接 postgres 系统库验证服务器可达，而非目标业务库——后者在全新环境（all / CI）可能尚未创建。
     await pgQuery('postgres', 'SELECT 1');
-    return { mark: PASS, label: '数据库连通', detail: `${envGet('DB_HOST')}:${envGet('DB_PORT') || 5432}（postgres 库）连接成功`, fix: null };
+    return {
+      mark: PASS,
+      label: '数据库连通',
+      detail: `${envGet('DB_HOST')}:${envGet('DB_PORT') || 5432}（postgres 库）连接成功`,
+      fix: null,
+    };
   } catch (e) {
     return {
       mark: FAIL,
@@ -225,15 +248,25 @@ async function checkDbReachable() {
 }
 
 async function checkDbExists(asWarn = false) {
-  if (!envGet('DB_HOST') || !envGet('DB_USER')) return { mark: WARN, label: '数据库已存在', detail: '连接配置缺失，跳过探测', fix: null };
+  if (!envGet('DB_HOST') || !envGet('DB_USER'))
+    return { mark: WARN, label: '数据库已存在', detail: '连接配置缺失，跳过探测', fix: null };
   try {
-    const r = await pgQuery('postgres', 'SELECT 1 FROM pg_database WHERE datname = $1', [envGet('DB_NAME') || 'freight']);
+    const r = await pgQuery('postgres', 'SELECT 1 FROM pg_database WHERE datname = $1', [
+      envGet('DB_NAME') || 'freight',
+    ]);
     const exists = r.rows.length > 0;
     return {
-      mark: exists ? PASS : (asWarn ? WARN : FAIL),
+      mark: exists ? PASS : asWarn ? WARN : FAIL,
       label: `数据库 ${envGet('DB_NAME') || 'freight'} 已存在`,
-      detail: exists ? '库存在，可直接初始化' : (asWarn ? '库不存在（将交由 init-db 自动建库）' : '库不存在（需先建库）'),
-      fix: (!exists && !asWarn) ? '运行建库：node scripts/bootstrap.js init-db（幂等，自动 CREATE DATABASE；无权限时请手动建库）' : null,
+      detail: exists
+        ? '库存在，可直接初始化'
+        : asWarn
+          ? '库不存在（将交由 init-db 自动建库）'
+          : '库不存在（需先建库）',
+      fix:
+        !exists && !asWarn
+          ? '运行建库：node scripts/bootstrap.js init-db（幂等，自动 CREATE DATABASE；无权限时请手动建库）'
+          : null,
     };
   } catch (e) {
     return {
@@ -249,7 +282,12 @@ function checkCors() {
   const isProd = envGet('NODE_ENV') === 'production';
   const cors = envGet('CORS_ORIGIN');
   if (!cors) {
-    return { mark: isProd ? FAIL : WARN, label: 'CORS_ORIGIN 已配置', detail: '未设置', fix: isProd ? '生产必填：填入前端实际访问域名（逗号分隔）' : null };
+    return {
+      mark: isProd ? FAIL : WARN,
+      label: 'CORS_ORIGIN 已配置',
+      detail: '未设置',
+      fix: isProd ? '生产必填：填入前端实际访问域名（逗号分隔）' : null,
+    };
   }
   return { mark: PASS, label: 'CORS_ORIGIN 已配置', detail: `白名单: ${cors}`, fix: null };
 }
@@ -279,7 +317,11 @@ function checkFrontendBuild() {
 function checkFrontendDeps() {
   const ok = fs.existsSync(path.join(REPO_ROOT, 'frontend', 'node_modules'));
   return {
-    mark: ok ? PASS : (fs.existsSync(path.join(REPO_ROOT, 'frontend', 'dist', 'index.html')) ? PASS : FAIL),
+    mark: ok
+      ? PASS
+      : fs.existsSync(path.join(REPO_ROOT, 'frontend', 'dist', 'index.html'))
+        ? PASS
+        : FAIL,
     label: '前端依赖（构建所需）',
     detail: ok ? 'frontend/node_modules 存在' : 'frontend/node_modules 缺失',
     fix: ok ? null : '在 frontend 目录执行：npm ci（构建前需要）',
@@ -292,8 +334,12 @@ function checkDocsBuilt() {
   return {
     mark: ok ? PASS : WARN,
     label: '开发文档构建产物（/docs）',
-    detail: ok ? 'backend/public/docs 存在' : 'backend/public/docs 缺失（/docs 不可用，不影响业务）',
-    fix: ok ? null : '可选：cd docs-site && npm ci && npm run build（产物落到 backend/public/docs）',
+    detail: ok
+      ? 'backend/public/docs 存在'
+      : 'backend/public/docs 缺失（/docs 不可用，不影响业务）',
+    fix: ok
+      ? null
+      : '可选：cd docs-site && npm ci && npm run build（产物落到 backend/public/docs）',
   };
 }
 
@@ -302,7 +348,11 @@ function checkDocker() {
   return {
     mark: r.ok ? PASS : WARN,
     label: 'Docker 可用',
-    detail: r.ok ? 'Docker 守护进程运行中' : (r.code === 'ENOENT' ? '未找到 docker 命令' : 'Docker 守护进程未启动'),
+    detail: r.ok
+      ? 'Docker 守护进程运行中'
+      : r.code === 'ENOENT'
+        ? '未找到 docker 命令'
+        : 'Docker 守护进程未启动',
     fix: r.ok ? null : '容器部署需要 Docker；裸机开发可忽略此项',
   };
 }
@@ -357,13 +407,19 @@ async function cmdCheck(forAll = false) {
   }
 
   console.log('-'.repeat(64));
-  console.log(`汇总: ${checks.filter((c) => c.mark === PASS).length}/${checks.length} 通过，${failed} 失败，${warned} 建议/提示`);
+  console.log(
+    `汇总: ${checks.filter((c) => c.mark === PASS).length}/${checks.length} 通过，${failed} 失败，${warned} 建议/提示`
+  );
   console.log('');
 
   if (failed > 0) {
-    return fail(`存在 ${failed} 项未通过，请按上方修复指引处理后重试。修复后重跑：node scripts/bootstrap.js check`);
+    return fail(
+      `存在 ${failed} 项未通过，请按上方修复指引处理后重试。修复后重跑：node scripts/bootstrap.js check`
+    );
   }
-  return ok('环境就绪。下一步：node scripts/bootstrap.js init-db（建库/迁移）→ setup-admin（建管理员）→ verify（验证）');
+  return ok(
+    '环境就绪。下一步：node scripts/bootstrap.js init-db（建库/迁移）→ setup-admin（建管理员）→ verify（验证）'
+  );
 }
 
 // ---------------------------------------------------------------- init-db 子命令
@@ -383,7 +439,9 @@ async function ensureDatabaseExists() {
     console.warn(`[INIT] 无法自动建库（${e.message}）`);
     console.warn(`[INIT] 请手动创建数据库 ${dbName} 后重跑，例如：`);
     console.warn(`      createdb -U ${envGet('DB_USER') || 'freight'} ${dbName}`);
-    console.warn(`      或：psql -U ${envGet('DB_USER') || 'freight'} -c 'CREATE DATABASE "${dbName}"'`);
+    console.warn(
+      `      或：psql -U ${envGet('DB_USER') || 'freight'} -c 'CREATE DATABASE "${dbName}"'`
+    );
     return false;
   }
 }
@@ -396,7 +454,9 @@ async function cmdInitDb(demo) {
   const { sequelize } = require('../src/models');
 
   section('bootstrap init-db — 数据库初始化');
-  console.log(`目标库  ${config.db.host}:${config.db.port}/${config.db.name}（用户 ${config.db.user}）`);
+  console.log(
+    `目标库  ${config.db.host}:${config.db.port}/${config.db.name}（用户 ${config.db.user}）`
+  );
 
   // 1. 确保库存在（幂等）
   await ensureDatabaseExists();
@@ -404,7 +464,11 @@ async function cmdInitDb(demo) {
   // 2. 跑迁移（与生产启动一致，SequelizeMeta 幂等，绝不用 sync）
   try {
     const applied = await runMigrations();
-    console.log(applied.length ? `[INIT] 迁移完成：本次新增 ${applied.length} 个` : '[INIT] 迁移已是最新（无需执行）');
+    console.log(
+      applied.length
+        ? `[INIT] 迁移完成：本次新增 ${applied.length} 个`
+        : '[INIT] 迁移已是最新（无需执行）'
+    );
   } catch (e) {
     await sequelize.close().catch(() => {});
     return fail(`迁移失败：${e.message}（可用 AUTO_MIGRATE=false 关闭自动迁移后人工排查）`);
@@ -412,7 +476,9 @@ async function cmdInitDb(demo) {
 
   // 3. RBAC / 基准汇率预置
   const status = await ensureBootstrap();
-  console.log(`[INIT] Bootstrap 完成：needsSetup=${status.needsSetup} rbacSeeded=${status.rbacSeeded}`);
+  console.log(
+    `[INIT] Bootstrap 完成：needsSetup=${status.needsSetup} rbacSeeded=${status.rbacSeeded}`
+  );
 
   // 4. 可选演示数据
   if (demo) {
@@ -484,14 +550,17 @@ async function cmdSetupAdmin(opts) {
   const created = await User.sequelize.transaction(async (t) => {
     const count = await User.count({ transaction: t });
     if (count > 0) throw Object.assign(new Error('系统已完成初始化'), { status: 409 });
-    const user = await User.create({
-      username,
-      name,
-      role: 'admin',
-      password: bcrypt.hashSync(password, 10),
-      status: 'active',
-      mustChangePassword: false,
-    }, { transaction: t });
+    const user = await User.create(
+      {
+        username,
+        name,
+        role: 'admin',
+        password: bcrypt.hashSync(password, 10),
+        status: 'active',
+        mustChangePassword: false,
+      },
+      { transaction: t }
+    );
     if (adminRole) {
       await UserRole.create({ userId: user.id, roleId: adminRole.id }, { transaction: t });
     }
@@ -523,24 +592,39 @@ async function cmdVerify() {
   // 2. 迁移覆盖率（SequelizeMeta 记录数 vs migrations 文件数）
   try {
     const dir = path.join(BACKEND_ROOT, 'migrations');
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
-    const r = await pgQuery(envGet('DB_NAME') || 'freight', 'SELECT count(*)::int AS c FROM "SequelizeMeta"');
+    const files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.js'))
+      .sort();
+    const r = await pgQuery(
+      envGet('DB_NAME') || 'freight',
+      'SELECT count(*)::int AS c FROM "SequelizeMeta"'
+    );
     const applied = r.rows[0].c || 0;
     const ok = applied === files.length;
     results.push({
       mark: ok ? PASS : FAIL,
       label: `迁移覆盖（${applied}/${files.length}）`,
-      detail: ok ? '全部迁移已应用' : `还有 ${files.length - applied} 个未应用，请运行 node scripts/bootstrap.js init-db`,
+      detail: ok
+        ? '全部迁移已应用'
+        : `还有 ${files.length - applied} 个未应用，请运行 node scripts/bootstrap.js init-db`,
     });
     if (!ok) failed += 1;
   } catch (e) {
-    results.push({ mark: FAIL, label: '迁移覆盖', detail: `查询失败：${e.message}（可能未初始化）` });
+    results.push({
+      mark: FAIL,
+      label: '迁移覆盖',
+      detail: `查询失败：${e.message}（可能未初始化）`,
+    });
     failed += 1;
   }
 
   // 3. 管理员/用户存在
   try {
-    const r = await pgQuery(envGet('DB_NAME') || 'freight', 'SELECT count(*)::int AS c FROM "Users"');
+    const r = await pgQuery(
+      envGet('DB_NAME') || 'freight',
+      'SELECT count(*)::int AS c FROM "Users"'
+    );
     const c = r.rows[0].c || 0;
     results.push({
       mark: c > 0 ? PASS : FAIL,
@@ -566,10 +650,19 @@ async function cmdVerify() {
       });
       if (!(res.ok && body.db === 'up')) failed += 1;
     } catch (e) {
-      results.push({ mark: WARN, label: `后端健康端点（:${port}）`, detail: `服务在端口上但 /api/health 不可达（${e.message}）` });
+      results.push({
+        mark: WARN,
+        label: `后端健康端点（:${port}）`,
+        detail: `服务在端口上但 /api/health 不可达（${e.message}）`,
+      });
     }
   } else {
-    results.push({ mark: WARN, label: '后端运行状态', detail: `端口 ${port} 未监听（服务未启动或未映射）`, fix: '启动后端后再验证：node --watch src/server.js 或 docker compose up -d' });
+    results.push({
+      mark: WARN,
+      label: '后端运行状态',
+      detail: `端口 ${port} 未监听（服务未启动或未映射）`,
+      fix: '启动后端后再验证：node --watch src/server.js 或 docker compose up -d',
+    });
   }
 
   for (const r of results) {

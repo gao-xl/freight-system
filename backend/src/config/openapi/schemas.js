@@ -35,7 +35,10 @@ const LoginRequest = {
 const LoginData = {
   type: 'object',
   properties: {
-    token: { type: 'string', description: 'JWT，有效期 12 小时，放在 Authorization: Bearer <token>' },
+    token: {
+      type: 'string',
+      description: 'JWT，有效期 12 小时，放在 Authorization: Bearer <token>',
+    },
     user: {
       type: 'object',
       properties: {
@@ -93,7 +96,12 @@ const FinanceRecordCreate = {
     orderId: { type: 'integer', nullable: true, example: 1 },
     direction: { type: 'string', enum: ['receivable', 'payable'], description: '应收 / 应付' },
     category: { type: 'string', description: '费用科目', example: 'ocean_freight' },
-    amount: { type: 'number', format: 'double', example: 1000, description: '金额，服务端按 DECIMAL 存储' },
+    amount: {
+      type: 'number',
+      format: 'double',
+      example: 1000,
+      description: '金额，服务端按 DECIMAL 存储',
+    },
     currency: { type: 'string', example: 'USD' },
     dueDate: { type: 'string', format: 'date', nullable: true, example: '2026-09-30' },
     counterpartyId: { type: 'integer', nullable: true, description: '往来单位（客户或供应商）' },
@@ -108,7 +116,11 @@ const FinanceRecord = {
     orderId: { type: 'integer', nullable: true },
     direction: { type: 'string', enum: ['receivable', 'payable'] },
     category: { type: 'string' },
-    amount: { type: 'string', description: 'DECIMAL 序列化为字符串，避免浮点精度丢失', example: '1000.00' },
+    amount: {
+      type: 'string',
+      description: 'DECIMAL 序列化为字符串，避免浮点精度丢失',
+      example: '1000.00',
+    },
     currency: { type: 'string', example: 'USD' },
     status: { type: 'string', example: 'unpaid' },
     paidAmount: { type: 'string', example: '0.00' },
@@ -149,7 +161,12 @@ const ApiKeyCreateRequest = {
     name: { type: 'string', description: '用途备注，便于日后识别与撤销', example: '对账机器人' },
     role: { type: 'string', description: '该 Key 的角色，决定权限范围', example: 'op' },
     userId: { type: 'integer', nullable: true, description: '绑定用户，省略则绑定当前调用者' },
-    expiresAt: { type: 'string', format: 'date-time', nullable: true, description: '过期时间，省略表示长期有效' },
+    expiresAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description: '过期时间，省略表示长期有效',
+    },
     groupId: { type: 'integer', nullable: true, description: '数据隔离：归属小组' },
     ownerId: { type: 'integer', nullable: true, description: '数据隔离：归属操作员' },
   },

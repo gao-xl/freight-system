@@ -8,7 +8,7 @@ module.exports = {
     // 查询当前已存在的列
     const cols = await queryInterface.sequelize.query(
       `SELECT column_name FROM information_schema.columns WHERE table_name = $1`,
-      { bind: [table], type: Sequelize.QueryTypes.SELECT },
+      { bind: [table], type: Sequelize.QueryTypes.SELECT }
     );
     const existing = new Set(cols.map((r) => r.column_name));
 
@@ -29,7 +29,7 @@ module.exports = {
     // 索引幂等：已存在则跳过
     const idx = await queryInterface.sequelize.query(
       `SELECT indexname FROM pg_indexes WHERE tablename = $1 AND indexname = $2`,
-      { bind: [table, 'finance_records_reverse_ref'], type: Sequelize.QueryTypes.SELECT },
+      { bind: [table, 'finance_records_reverse_ref'], type: Sequelize.QueryTypes.SELECT }
     );
     if (idx.length === 0) {
       await queryInterface.addIndex(table, ['reverseRef'], { name: 'finance_records_reverse_ref' });

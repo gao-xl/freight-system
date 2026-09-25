@@ -40,9 +40,7 @@ const definition = {
     ].join('\n'),
     license: { name: 'MIT', url: 'https://opensource.org/licenses/MIT' },
   },
-  servers: [
-    { url: `http://localhost:${config.port}`, description: '本地开发环境' },
-  ],
+  servers: [{ url: `http://localhost:${config.port}`, description: '本地开发环境' }],
   tags: [
     { name: '认证', description: '登录与身份信息' },
     { name: '订单', description: '订单主流程' },

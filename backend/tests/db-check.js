@@ -16,7 +16,11 @@ const user = process.env.TEST_DB_USER || 'freight';
 const password = process.env.TEST_DB_PASSWORD || '';
 
 const client = new Client({
-  host, port, database, user, password,
+  host,
+  port,
+  database,
+  user,
+  password,
   connectionTimeoutMillis: parseInt(process.env.DB_CHECK_TIMEOUT_MS, 10) || 3000,
 });
 
@@ -34,6 +38,8 @@ const client = new Client({
   // eslint-disable-next-line no-console
   console.error(`[TEST-DB] 本机 PostgreSQL（${database} 测试库）未启动或不可达：${err.message}`);
   // eslint-disable-next-line no-console
-  console.error('提示：请先启动本地 PostgreSQL 并创建测试库 freight_test（见 backend/.env.test），再运行 npm run test:integration');
+  console.error(
+    '提示：请先启动本地 PostgreSQL 并创建测试库 freight_test（见 backend/.env.test），再运行 npm run test:integration'
+  );
   process.exit(1);
 });

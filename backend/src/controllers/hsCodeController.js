@@ -11,18 +11,18 @@ const search = asyncHandler(async (req, res) => {
   const { q = '', chapter = '' } = req.query;
   const where = {};
   if (q) {
-    where[Op.or] = [
-      { code: { [Op.like]: `%${q}%` } },
-      { name: { [Op.like]: `%${q}%` } },
-    ];
+    where[Op.or] = [{ code: { [Op.like]: `%${q}%` } }, { name: { [Op.like]: `%${q}%` } }];
   }
   if (chapter) where.chapter = chapter;
   const rows = await readThrough(req, 'hscode', `search:${q}:${chapter}`, HS_CACHE_TTL, () =>
     HsCode.findAll({
       where,
-      order: [['isCommon', 'DESC'], ['code', 'ASC']],
+      order: [
+        ['isCommon', 'DESC'],
+        ['code', 'ASC'],
+      ],
       limit: 50,
-    }),
+    })
   );
   ok(res, rows);
 });
@@ -35,7 +35,7 @@ const chapters = asyncHandler(async (req, res) => {
       group: ['chapter'],
       order: [['chapter', 'ASC']],
       raw: true,
-    }).then((r) => r.map((x) => ({ chapter: x.chapter, count: Number(x.cnt) }))),
+    }).then((r) => r.map((x) => ({ chapter: x.chapter, count: Number(x.cnt) })))
   );
   ok(res, rows);
 });

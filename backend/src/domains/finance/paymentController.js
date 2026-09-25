@@ -1,4 +1,17 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, PaymentTransaction, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  PaymentTransaction,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../../services/dataAccess');
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode, getPagination } = require('../../utils/response');
 const { Op } = require('sequelize');
@@ -66,46 +79,77 @@ const writeoff = asyncHandler(async (req, res) => {
   const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
   if (!rec) return fail(res, '费用记录不存在', 1, 404);
   await assertRecordEditable(rec);
-  if (rec.status === 'paid' || rec.status === 'waived') return fail(res, '该记录已完成，无需核销', 1, 400);
+  if (rec.status === 'paid' || rec.status === 'waived')
+    return fail(res, '该记录已完成，无需核销', 1, 400);
 
   const total = Number(rec.amount);
   const paidPrev = Number(rec.paidAmount);
   const newPaid = Math.min(paidPrev + amt, total);
   const status = newPaid >= total ? 'paid' : 'partial';
 
-  await rec.update({ paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : rec.paidAt, remark: remark || rec.remark });
+  await rec.update({
+    paidAmount: newPaid,
+    status,
+    paidAt: status === 'paid' ? new Date() : rec.paidAt,
+    remark: remark || rec.remark,
+  });
   ok(res, { ...rec.toJSON(), applied: newPaid - paidPrev, leftover: total - newPaid }, '核销成功');
 });
 
 // 批量核销（批量记为已收付）：POST /finance/batch-writeoff { ids: [] }
 const batchWriteoff = asyncHandler(async (req, res) => {
   const { ids, amount } = req.body;
-  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(',')).map(Number).filter((n) => n > 0);
+  const idList = (Array.isArray(ids) ? ids : String(ids || '').split(','))
+    .map(Number)
+    .filter((n) => n > 0);
   if (!idList.length) return fail(res, '请先选择要核销的费用记录', 1, 400);
   const fixedAmt = amount ? Number(amount) : null;
   const fsWhere = await scopedWhere(req, { id: { [Op.in]: idList } });
   const recs = await FinanceRecord.findAll({ where: fsWhere });
   await assertRecordsEditable(recs);
-  const done = [], skipped = [];
+  const done = [],
+    skipped = [];
   for (const rec of recs) {
-    if (rec.status === 'paid' || rec.status === 'waived') { skipped.push(rec.id); continue; }
+    if (rec.status === 'paid' || rec.status === 'waived') {
+      skipped.push(rec.id);
+      continue;
+    }
     const total = Number(rec.amount);
     const paidPrev = Number(rec.paidAmount);
     const newPaid = fixedAmt ? Math.min(paidPrev + fixedAmt, total) : total;
     const status = newPaid >= total ? 'paid' : 'partial';
-    await rec.update({ paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : rec.paidAt });
+    await rec.update({
+      paidAmount: newPaid,
+      status,
+      paidAt: status === 'paid' ? new Date() : rec.paidAt,
+    });
     done.push(rec.id);
   }
-  ok(res, { done: done.length, skipped: skipped.length }, `已核销 ${done.length} 条${skipped.length ? `，跳过已完成 ${skipped.length} 条` : ''}`);
+  ok(
+    res,
+    { done: done.length, skipped: skipped.length },
+    `已核销 ${done.length} 条${skipped.length ? `，跳过已完成 ${skipped.length} 条` : ''}`
+  );
 });
 
 // N3 收款/付款单：一笔到账按顺序分摊核销多张费用，自动计算汇兑损益
 // POST /finance/payments { customerId|supplierId, direction, amount, currency, paidAt, financeIds, remark, settlementRate }
 const createPayment = asyncHandler(async (req, res) => {
-  const { customerId, supplierId, direction = 'received', amount, currency, paidAt, financeIds = [], remark, settlementRate } = req.body || {};
+  const {
+    customerId,
+    supplierId,
+    direction = 'received',
+    amount,
+    currency,
+    paidAt,
+    financeIds = [],
+    remark,
+    settlementRate,
+  } = req.body || {};
   const amt = Number(amount || 0);
   if (amt <= 0) return fail(res, '到账金额必须大于 0', 1, 400);
-  if (!Array.isArray(financeIds) || !financeIds.length) return fail(res, '请选择要核销的费用', 1, 400);
+  if (!Array.isArray(financeIds) || !financeIds.length)
+    return fail(res, '请选择要核销的费用', 1, 400);
   if (direction === 'received' && !customerId) return fail(res, '收款需指定客户', 1, 400);
   if (direction === 'paid' && !supplierId) return fail(res, '付款需指定供应商', 1, 400);
   const idList = financeIds.map(Number).filter((n) => n > 0);
@@ -114,13 +158,16 @@ const createPayment = asyncHandler(async (req, res) => {
   await assertRecordsEditable(fees);
   if (!fees.length) return fail(res, '未找到费用记录', 1, 404);
   const wantDir = direction === 'received' ? 'receivable' : 'payable';
-  const targets = fees.filter((f) => f.direction === wantDir && f.status !== 'paid' && f.status !== 'waived');
+  const targets = fees.filter(
+    (f) => f.direction === wantDir && f.status !== 'paid' && f.status !== 'waived'
+  );
   if (!targets.length) return fail(res, '所选费用无需核销（已结清或方向不符）', 1, 400);
 
   const t = await sequelize.transaction();
   try {
     let remaining = amt;
-    let appliedCount = 0, appliedAmount = 0;
+    let appliedCount = 0,
+      appliedAmount = 0;
     const updated = [];
     for (const f of targets) {
       if (remaining <= 0) break;
@@ -131,9 +178,13 @@ const createPayment = asyncHandler(async (req, res) => {
       const pay = Math.min(open, remaining);
       const newPaid = Number((paidPrev + pay).toFixed(2));
       const status = newPaid >= total - 0.001 ? 'paid' : 'partial';
-      
-      const updateData = { paidAmount: newPaid, status, paidAt: status === 'paid' ? new Date() : f.paidAt };
-      
+
+      const updateData = {
+        paidAmount: newPaid,
+        status,
+        paidAt: status === 'paid' ? new Date() : f.paidAt,
+      };
+
       // P3 汇兑损益核算
       if (settlementRate) {
         const sRate = Number(settlementRate);
@@ -154,16 +205,36 @@ const createPayment = asyncHandler(async (req, res) => {
       if (status === 'paid' && f.invoiceNo) await syncInvoiceStatusByNo(f.invoiceNo, t);
     }
     const code = `${direction === 'received' ? 'REC' : 'PAY'}${Date.now()}`;
-    const rec = await PaymentRecord.create({
-      code, direction, customerId: customerId || null, supplierId: supplierId || null,
-      amount: amt, currency: currency || 'CNY', paidAt: paidAt || new Date().toISOString().slice(0, 10),
-      appliedCount, appliedAmount: Number(appliedAmount.toFixed(2)), remark,
-      groupId: req.user?.groupId || null, ownerId: req.user?.id || null,
-    }, { transaction: t });
-    for (const f of updated) events.emit('finance.updated', { id: f.id, data: f.toJSON(), user: req.user });
+    const rec = await PaymentRecord.create(
+      {
+        code,
+        direction,
+        customerId: customerId || null,
+        supplierId: supplierId || null,
+        amount: amt,
+        currency: currency || 'CNY',
+        paidAt: paidAt || new Date().toISOString().slice(0, 10),
+        appliedCount,
+        appliedAmount: Number(appliedAmount.toFixed(2)),
+        remark,
+        groupId: req.user?.groupId || null,
+        ownerId: req.user?.id || null,
+      },
+      { transaction: t }
+    );
+    for (const f of updated)
+      events.emit('finance.updated', { id: f.id, data: f.toJSON(), user: req.user });
     await t.commit();
-    ok(res, { payment: rec.toJSON(), appliedCount, appliedAmount: Number(appliedAmount.toFixed(2)), leftover: remaining },
-      `核销 ${appliedCount} 条费用，金额 ${appliedAmount.toFixed(2)}${remaining > 0 ? `，余 ${remaining.toFixed(2)} 未核销` : ''}`);
+    ok(
+      res,
+      {
+        payment: rec.toJSON(),
+        appliedCount,
+        appliedAmount: Number(appliedAmount.toFixed(2)),
+        leftover: remaining,
+      },
+      `核销 ${appliedCount} 条费用，金额 ${appliedAmount.toFixed(2)}${remaining > 0 ? `，余 ${remaining.toFixed(2)} 未核销` : ''}`
+    );
   } catch (e) {
     await t.rollback();
     throw e;
@@ -185,7 +256,9 @@ const paymentList = asyncHandler(async (req, res) => {
       { model: Customer, as: 'customer', attributes: ['id', 'name'] },
       { model: Supplier, as: 'supplier', attributes: ['id', 'name'] },
     ],
-    order: [['id', 'DESC']], limit: pageLimit, offset: (pageNum - 1) * pageLimit,
+    order: [['id', 'DESC']],
+    limit: pageLimit,
+    offset: (pageNum - 1) * pageLimit,
   });
   ok(res, { list: rows, total: count, page: pageNum, pageSize: pageLimit });
 });
@@ -213,13 +286,15 @@ async function assertPayableVisible(req, tx) {
 const create = asyncHandler(async (req, res) => {
   let { financeId, orderId, amount, currency, beneficiary, beneficiaryBank, type } = req.body || {};
   if (!amount || Number(amount) <= 0) return fail(res, '交易金额必须大于0');
-  if (financeId == null && orderId == null) return fail(res, '支付交易必须关联订单或费用记录', 1, 400);
+  if (financeId == null && orderId == null)
+    return fail(res, '支付交易必须关联订单或费用记录', 1, 400);
   // P0 资金越权修复：创建前必须确认关联订单/费用记录对当前用户可见，防止跨组建单
   if (financeId) {
     const rec = await scopedFindOne(req, FinanceRecord, { id: financeId });
     if (!rec) return fail(res, '费用记录不存在或无权访问', 1, 404);
     await assertRecordEditable(rec);
-    if (orderId != null && Number(orderId) !== Number(rec.orderId)) return fail(res, '订单与费用记录不匹配', 1, 400);
+    if (orderId != null && Number(orderId) !== Number(rec.orderId))
+      return fail(res, '订单与费用记录不匹配', 1, 400);
     // 以服务端费用归属订单为准，不接受客户端可篡改的关联关系。
     orderId = rec.orderId;
   } else if (orderId != null) {
@@ -229,8 +304,15 @@ const create = asyncHandler(async (req, res) => {
   }
   const txNo = `PAY${Date.now()}`;
   const tx = await PaymentTransaction.create({
-    txNo, orderId, financeId, amount: Number(amount), currency: currency || 'USD',
-    beneficiary, beneficiaryBank, type: type || 'outward', status: 'draft',
+    txNo,
+    orderId,
+    financeId,
+    amount: Number(amount),
+    currency: currency || 'USD',
+    beneficiary,
+    beneficiaryBank,
+    type: type || 'outward',
+    status: 'draft',
   });
   ok(res, tx, '支付交易已创建');
 });
@@ -244,7 +326,12 @@ const submit = asyncHandler(async (req, res) => {
   if (tx.status !== 'draft') return fail(res, '仅草稿可提交', 1, 400);
   const client = await IntegrationClient.get('usd_pay');
   try {
-    const result = await client.send({ amount: Number(tx.amount), currency: tx.currency, beneficiary: tx.beneficiary, orderId: tx.orderId });
+    const result = await client.send({
+      amount: Number(tx.amount),
+      currency: tx.currency,
+      beneficiary: tx.beneficiary,
+      orderId: tx.orderId,
+    });
     await tx.update({
       status: result.status === 'success' ? 'success' : 'processing',
       externalRef: result.externalRef || null,
@@ -267,7 +354,12 @@ const status = asyncHandler(async (req, res) => {
   if (tx.status !== 'processing' && tx.status !== 'success') return ok(res, tx);
   const client = await IntegrationClient.get('usd_pay');
   const result = await client.query({ externalRef: tx.externalRef });
-  if (result.status) await tx.update({ status: result.status === 'success' ? 'success' : 'processing', externalRef: result.externalRef || tx.externalRef, paidAt: result.status === 'success' ? new Date() : tx.paidAt });
+  if (result.status)
+    await tx.update({
+      status: result.status === 'success' ? 'success' : 'processing',
+      externalRef: result.externalRef || tx.externalRef,
+      paidAt: result.status === 'success' ? new Date() : tx.paidAt,
+    });
   ok(res, tx);
 });
 
@@ -287,10 +379,22 @@ const list = asyncHandler(async (req, res) => {
     where[Op.and] = [{ orderId: { [Op.in]: visibleOrderIds.length ? visibleOrderIds : [0] } }];
   }
   const { page, pageSize, offset, limit } = getPagination(req.query);
-  const { rows, count } = await PaymentTransaction.findAndCountAll({ where, order: [['id', 'DESC']], limit, offset });
+  const { rows, count } = await PaymentTransaction.findAndCountAll({
+    where,
+    order: [['id', 'DESC']],
+    limit,
+    offset,
+  });
   ok(res, { list: rows, total: count, page, pageSize });
 });
 
 module.exports = {
-  writeoff, batchWriteoff, createPayment, paymentList, create, submit, status, list
+  writeoff,
+  batchWriteoff,
+  createPayment,
+  paymentList,
+  create,
+  submit,
+  status,
+  list,
 };

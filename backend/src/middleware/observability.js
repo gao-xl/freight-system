@@ -1,3 +1,5 @@
+'use strict';
+
 // 可观测性中间件：请求关联 ID + RED 指标（Rate/Errors/Duration）+ 慢请求日志
 // 设计：
 //   - 每个请求注入 req.id（X-Request-Id 优先，否则生成），日志与跨调用串联
@@ -5,6 +7,7 @@
 //   - 打进日志的字段稳定：reqId / method / route / status / durationMs / ip
 // 零依赖、零副作用：失败不阻塞主流程，仅记录
 const crypto = require('crypto');
+
 const { logger } = require('../utils/logger');
 // F8 可观测性：RED 指标埋点（prometheus）
 const metricsService = require('../services/metricsService');
@@ -42,7 +45,8 @@ function observability(req, res, next) {
     // F8 指标埋点：RED 计数 + 耗时直方图（只对 API 路由埋点，健康检查除外避免噪音）
     if (urlPath.startsWith('/api') && urlPath !== '/api/health') {
       metricsService.recordHttp({ method: req.method, route: routePath, status, durationMs });
-      if (durationMs >= SLOW_THRESHOLD) metricsService.recordSlow({ method: req.method, route: routePath });
+      if (durationMs >= SLOW_THRESHOLD)
+        metricsService.recordSlow({ method: req.method, route: routePath });
       // A4 加固：区分 401 鉴权失败与 403 权限拒绝，供告警与趋势观察
       if (status === 401) metricsService.recordSecurityEvent('auth_fail');
       else if (status === 403) metricsService.recordSecurityEvent('permission_denied');

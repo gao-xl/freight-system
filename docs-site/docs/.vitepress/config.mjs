@@ -93,9 +93,7 @@ export default defineConfig({
       {
         text: '架构演进',
         collapsed: false,
-        items: [
-          { text: '架构与演进', link: '/dev/architecture' },
-        ],
+        items: [{ text: '架构与演进', link: '/dev/architecture' }],
       },
       {
         text: '参考',

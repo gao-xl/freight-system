@@ -14,14 +14,28 @@ async function convertTo(amount, currency, baseCurrency = 'USD') {
 // 财务汇总（按币种分组，再换算为基准币种）：应收/应付/已收/未收
 // where：数据隔离范围约束（由调用方传入 scopedWhere 结果；不传则统计全部）
 async function financeSummaryByCurrency(baseCurrency = 'USD', where = {}) {
-  const rows = await findRecordsForAggregation(where, { attributes: ['direction', 'currency', 'amount', 'paidAmount'] });
+  const rows = await findRecordsForAggregation(where, {
+    attributes: ['direction', 'currency', 'amount', 'paidAmount'],
+  });
   const byCurrency = new Map();
   for (const r of rows) {
     const key = r.currency || baseCurrency;
-    const g = byCurrency.get(key) || { currency: key, receivable: 0, received: 0, payable: 0, paid: 0 };
-    const amt = Number(r.amount), paidAmt = Number(r.paidAmount);
-    if (r.direction === 'receivable') { g.receivable += amt; g.received += paidAmt; }
-    else { g.payable += amt; g.paid += paidAmt; }
+    const g = byCurrency.get(key) || {
+      currency: key,
+      receivable: 0,
+      received: 0,
+      payable: 0,
+      paid: 0,
+    };
+    const amt = Number(r.amount),
+      paidAmt = Number(r.paidAmount);
+    if (r.direction === 'receivable') {
+      g.receivable += amt;
+      g.received += paidAmt;
+    } else {
+      g.payable += amt;
+      g.paid += paidAmt;
+    }
     byCurrency.set(key, g);
   }
   // 换算基准币种合计
@@ -41,7 +55,9 @@ async function financeSummaryByCurrency(baseCurrency = 'USD', where = {}) {
     if (conv.payableBase != null) total.payable += conv.payableBase;
     if (conv.paidBase != null) total.paid += conv.paidBase;
   }
-  Object.keys(total).forEach((k) => { total[k] = Number(total[k].toFixed(2)); });
+  Object.keys(total).forEach((k) => {
+    total[k] = Number(total[k].toFixed(2));
+  });
   return { baseCurrency, list, total };
 }
 
@@ -49,7 +65,11 @@ async function financeSummaryByCurrency(baseCurrency = 'USD', where = {}) {
 async function customerReceivableBalance(customerId) {
   const rows = await findRecordsForAggregation(
     { direction: 'receivable' },
-    { include: [{ model: Order, as: 'order', attributes: ['id', 'customerId'], where: { customerId } }] }
+    {
+      include: [
+        { model: Order, as: 'order', attributes: ['id', 'customerId'], where: { customerId } },
+      ],
+    }
   );
   const byCurrency = new Map();
   for (const r of rows) {
@@ -64,9 +84,23 @@ async function customerReceivableBalance(customerId) {
 // 返回 { ok, usedBase, limit, currency }
 async function checkCustomerCredit(customerId, baseCurrency = 'CNY') {
   const customer = await Customer.findByPk(customerId);
-  if (!customer) return { ok: true, usedBase: 0, limit: 0, currency: baseCurrency, message: '客户不存在，跳过额度校验' };
+  if (!customer)
+    return {
+      ok: true,
+      usedBase: 0,
+      limit: 0,
+      currency: baseCurrency,
+      message: '客户不存在，跳过额度校验',
+    };
   const limit = Number(customer.creditLimit) || 0;
-  if (limit <= 0) return { ok: true, usedBase: 0, limit, currency: baseCurrency, message: '未设置信用额度，不限制' };
+  if (limit <= 0)
+    return {
+      ok: true,
+      usedBase: 0,
+      limit,
+      currency: baseCurrency,
+      message: '未设置信用额度，不限制',
+    };
   const balances = await customerReceivableBalance(customerId);
   let usedBase = 0;
   for (const b of balances) {
@@ -74,31 +108,43 @@ async function checkCustomerCredit(customerId, baseCurrency = 'CNY') {
     if (conv != null) usedBase += conv;
   }
   usedBase = Number(usedBase.toFixed(2));
-  return { ok: usedBase <= limit, usedBase, limit, currency: baseCurrency, message: usedBase > limit ? `信用额度超限：已用 ${usedBase}，额度 ${limit}` : '' };
+  return {
+    ok: usedBase <= limit,
+    usedBase,
+    limit,
+    currency: baseCurrency,
+    message: usedBase > limit ? `信用额度超限：已用 ${usedBase}，额度 ${limit}` : '',
+  };
 }
 
 // P3 币种级对账：按币种统计应收/实收、应付/实付，并标记未核销（对账差异）
 // 返回每币种的对账明细与整体对账状态
 async function currencyReconcile(baseCurrency = 'USD', where = {}) {
-  const rows = await findRecordsForAggregation(where, { attributes: ['direction', 'currency', 'amount', 'paidAmount'] });
+  const rows = await findRecordsForAggregation(where, {
+    attributes: ['direction', 'currency', 'amount', 'paidAmount'],
+  });
   const byCurrency = new Map();
   for (const r of rows) {
     const key = (r.currency || baseCurrency).toUpperCase();
     const g = byCurrency.get(key) || {
       currency: key,
-      receivable: 0, received: 0,
-      payable: 0, paid: 0,
-      receivableBalance: 0, payableBalance: 0,
+      receivable: 0,
+      received: 0,
+      payable: 0,
+      paid: 0,
+      receivableBalance: 0,
+      payableBalance: 0,
     };
-    const amt = Number(r.amount), paidAmt = Number(r.paidAmount);
+    const amt = Number(r.amount),
+      paidAmt = Number(r.paidAmount);
     if (r.direction === 'receivable') {
       g.receivable += amt;
       g.received += paidAmt;
-      g.receivableBalance += (amt - paidAmt);
+      g.receivableBalance += amt - paidAmt;
     } else {
       g.payable += amt;
       g.paid += paidAmt;
-      g.payableBalance += (amt - paidAmt);
+      g.payableBalance += amt - paidAmt;
     }
     byCurrency.set(key, g);
   }
@@ -111,11 +157,34 @@ async function currencyReconcile(baseCurrency = 'USD', where = {}) {
     receivableBalance: Number(g.receivableBalance.toFixed(2)),
     payableBalance: Number(g.payableBalance.toFixed(2)),
     // 对账状态：余额接近 0 为已核销，否则未核销
-    receivableStatus: Math.abs(g.receivableBalance) < 0.01 ? 'settled' : (g.receivableBalance > 0 ? 'unsettled' : 'overpaid'),
-    payableStatus: Math.abs(g.payableBalance) < 0.01 ? 'settled' : (g.payableBalance > 0 ? 'unsettled' : 'overpaid'),
+    receivableStatus:
+      Math.abs(g.receivableBalance) < 0.01
+        ? 'settled'
+        : g.receivableBalance > 0
+          ? 'unsettled'
+          : 'overpaid',
+    payableStatus:
+      Math.abs(g.payableBalance) < 0.01
+        ? 'settled'
+        : g.payableBalance > 0
+          ? 'unsettled'
+          : 'overpaid',
   }));
-  const unsettled = list.filter((g) => g.receivableStatus !== 'settled' || g.payableStatus !== 'settled');
-  return { baseCurrency, list, unsettledCount: unsettled.length, reconciled: unsettled.length === 0 };
+  const unsettled = list.filter(
+    (g) => g.receivableStatus !== 'settled' || g.payableStatus !== 'settled'
+  );
+  return {
+    baseCurrency,
+    list,
+    unsettledCount: unsettled.length,
+    reconciled: unsettled.length === 0,
+  };
 }
 
-module.exports = { convertTo, financeSummaryByCurrency, customerReceivableBalance, checkCustomerCredit, currencyReconcile };
+module.exports = {
+  convertTo,
+  financeSummaryByCurrency,
+  customerReceivableBalance,
+  checkCustomerCredit,
+  currencyReconcile,
+};

@@ -3,25 +3,59 @@
     <div class="setup-card">
       <div class="setup-head">
         <div class="setup-logo">
-          <img src="/icons/icon-192.svg" alt="货代管理系统" />
+          <img
+            src="/icons/icon-192.svg"
+            alt="货代管理系统"
+          />
         </div>
         <h2>初始化系统</h2>
         <p>系统首次运行，请创建管理员账号（该账号拥有全部权限）</p>
       </div>
-      <el-form :model="form" @keyup.enter="submit" size="large" label-position="top">
+      <el-form
+        :model="form"
+        @keyup.enter="submit"
+        size="large"
+        label-position="top"
+      >
         <el-form-item label="管理员用户名">
-          <el-input v-model="form.username" placeholder="如 admin" :prefix-icon="User" />
+          <el-input
+            v-model="form.username"
+            placeholder="如 admin"
+            :prefix-icon="User"
+          />
         </el-form-item>
         <el-form-item label="姓名">
-          <el-input v-model="form.name" placeholder="如 张三" :prefix-icon="Postcard" />
+          <el-input
+            v-model="form.name"
+            placeholder="如 张三"
+            :prefix-icon="Postcard"
+          />
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" placeholder="至少 6 位" :prefix-icon="Lock" show-password />
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="至少 6 位"
+            :prefix-icon="Lock"
+            show-password
+          />
         </el-form-item>
         <el-form-item label="确认密码">
-          <el-input v-model="form.confirm" type="password" placeholder="再次输入密码" :prefix-icon="Lock" show-password />
+          <el-input
+            v-model="form.confirm"
+            type="password"
+            placeholder="再次输入密码"
+            :prefix-icon="Lock"
+            show-password
+          />
         </el-form-item>
-        <el-button type="primary" size="large" class="setup-btn" :loading="loading" @click="submit">
+        <el-button
+          type="primary"
+          size="large"
+          class="setup-btn"
+          :loading="loading"
+          @click="submit"
+        >
           创建并进入系统
         </el-button>
       </el-form>
@@ -50,7 +84,9 @@ onMounted(async () => {
   try {
     const status = await initStatusAPI();
     if (status.hasAdmin) router.replace('/login');
-  } catch { /* 网络异常时留在本页，提交时会再校验 */ }
+  } catch {
+    /* 网络异常时留在本页，提交时会再校验 */
+  }
 });
 
 async function submit() {
@@ -99,9 +135,31 @@ async function submit() {
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border);
 }
-.setup-head { text-align: center; margin-bottom: 24px; }
-.setup-logo img { width: 56px; height: 56px; margin-bottom: 12px; }
-.setup-head h2 { font-size: 22px; font-weight: 700; margin: 0 0 6px; color: var(--text-main); }
-.setup-head p { font-size: 13px; color: var(--text-muted); margin: 0; line-height: 1.6; }
-.setup-btn { width: 100%; margin-top: 6px; height: 44px; font-size: 15px; }
+.setup-head {
+  text-align: center;
+  margin-bottom: 24px;
+}
+.setup-logo img {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+}
+.setup-head h2 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: var(--text-main);
+}
+.setup-head p {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
+  line-height: 1.6;
+}
+.setup-btn {
+  width: 100%;
+  margin-top: 6px;
+  height: 44px;
+  font-size: 15px;
+}
 </style>

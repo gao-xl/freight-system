@@ -2,7 +2,13 @@
 
 // order 模块 —— 路由收敛（架构 P1-3）：从 routes/order.js 迁出全部订单域路由，
 // 与迁移前守卫/校验/注册顺序等价（含场站、客户门户、批量操作、报关单申报）。
-const { authRequired, requirePermission, requireRole, guard, requireReauthIfEnabled } = require('../../middleware/auth');
+const {
+  authRequired,
+  requirePermission,
+  requireRole,
+  guard,
+  requireReauthIfEnabled,
+} = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const S = require('../../validation/schemas');
 const { Order, OrderContainer, OrderNode, ReleaseRecord, Booking } = require('../../models');
@@ -58,13 +64,22 @@ module.exports = {
 
     // C6 一单多箱
     router.get('/orders/:orderId/containers', guard('order', 'read'), container.listByOrder);
-    router.put('/orders/:orderId/containers', guard('order', 'update'), validate(S.containerSave), container.saveByOrder);
+    router.put(
+      '/orders/:orderId/containers',
+      guard('order', 'update'),
+      validate(S.containerSave),
+      container.saveByOrder
+    );
     router.post('/orders/:id/release', guard('release', 'create'), release.apply);
     router.get('/orders/:orderId/bills-of-lading', guard('order', 'read'), billOfLading.byOrder);
 
     // P2-2 报关单申报/状态查询（海关单一窗口）
     router.post('/customs-declarations/:id/submit', guard('customs', 'update'), customsSync.submit);
-    router.get('/customs-declarations/:id/sync-status', guard('customs', 'read'), customsSync.query);
+    router.get(
+      '/customs-declarations/:id/sync-status',
+      guard('customs', 'read'),
+      customsSync.query
+    );
 
     // 场站信息查询
     router.get('/yards', guard('yard', 'read'), yard.yards);
@@ -100,7 +115,12 @@ module.exports = {
      *       401: { description: 未登录 }
      *       404: { description: 订单或账单不存在或无权访问 }
      */
-    router.get('/portal/orders/:id/invoices/:invoiceId/download', authRequired, portalRole, portal.downloadInvoice);
+    router.get(
+      '/portal/orders/:id/invoices/:invoiceId/download',
+      authRequired,
+      portalRole,
+      portal.downloadInvoice
+    );
     /**
      * @openapi
      * /api/portal/orders/{id}/documents/{docId}/download:
@@ -119,7 +139,12 @@ module.exports = {
      *       401: { description: 未登录 }
      *       404: { description: 订单或单证不存在或无权访问 }
      */
-    router.get('/portal/orders/:id/documents/:docId/download', authRequired, portalRole, portal.downloadDocument);
+    router.get(
+      '/portal/orders/:id/documents/:docId/download',
+      authRequired,
+      portalRole,
+      portal.downloadDocument
+    );
     /**
      * @openapi
      * /api/portal/orders/{id}/si:
@@ -149,10 +174,21 @@ module.exports = {
      *       401: { description: 未登录 }
      *       404: { description: 订单不存在或无权访问 }
      */
-    router.post('/portal/orders/:id/si', authRequired, portalRole, validate(S.portalSi), portal.submitSi);
+    router.post(
+      '/portal/orders/:id/si',
+      authRequired,
+      portalRole,
+      validate(S.portalSi),
+      portal.submitSi
+    );
 
     // P1-2 批量操作
-    router.post('/batch/bookings', authRequired, requirePermission('booking', 'create'), batch.batchBooking);
+    router.post(
+      '/batch/bookings',
+      authRequired,
+      requirePermission('booking', 'create'),
+      batch.batchBooking
+    );
   },
   services: {},
   menu: { path: '/orders', icon: 'Document', permission: 'order:read' },

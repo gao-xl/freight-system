@@ -17,7 +17,11 @@ const config = require('../config');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { getInitStatus } = require('../services/bootstrapService');
-const { generateDemoData, clearDemoData, getOnboardingStatus } = require('../services/demoDataService');
+const {
+  generateDemoData,
+  clearDemoData,
+  getOnboardingStatus,
+} = require('../services/demoDataService');
 const { getPermissions, invalidate } = require('../services/permissionService');
 const sessionService = require('../services/sessionService');
 
@@ -47,7 +51,8 @@ const initStatus = asyncHandler(async (req, res) => {
 const setupAdmin = asyncHandler(async (req, res) => {
   const { username, password, name } = req.body || {};
   if (!username || !password) return fail(res, '用户名和密码不能为空');
-  if (String(username).length < 2 || String(username).length > 50) return fail(res, '用户名长度需为 2-50 位');
+  if (String(username).length < 2 || String(username).length > 50)
+    return fail(res, '用户名长度需为 2-50 位');
   const pw = validatePassword(password);
   if (!pw.ok) return fail(res, pw.message);
   if (!name) return fail(res, '请填写管理员姓名');
@@ -57,28 +62,35 @@ const setupAdmin = asyncHandler(async (req, res) => {
 
   // 串行化首个管理员初始化：普通的 count + create 在并发请求下会产生写偏差。
   // PostgreSQL advisory lock 随事务自动释放；其他方言使用 SERIALIZABLE 隔离级别。
-  const user = await User.sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async (t) => {
-    if (User.sequelize.getDialect() === 'postgres') {
-      await User.sequelize.query('SELECT pg_advisory_xact_lock(:lockKey)', {
-        replacements: { lockKey: 18741001 }, transaction: t,
-      });
+  const user = await User.sequelize.transaction(
+    { isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE },
+    async (t) => {
+      if (User.sequelize.getDialect() === 'postgres') {
+        await User.sequelize.query('SELECT pg_advisory_xact_lock(:lockKey)', {
+          replacements: { lockKey: 18741001 },
+          transaction: t,
+        });
+      }
+      const count = await User.count({ transaction: t });
+      if (count > 0) throw Object.assign(new Error('系统已完成初始化'), { status: 409 });
+      const adminRole = await Role.findOne({ where: { code: 'admin' } });
+      const created = await User.create(
+        {
+          username: String(username).trim(),
+          name: String(name).trim() || '管理员',
+          role: 'admin',
+          password: bcrypt.hashSync(String(password), 10),
+          status: 'active',
+          mustChangePassword: false, // 向导内自行设置的密码，无需二次改密
+        },
+        { transaction: t }
+      );
+      if (adminRole) {
+        await UserRole.create({ userId: created.id, roleId: adminRole.id }, { transaction: t });
+      }
+      return created;
     }
-    const count = await User.count({ transaction: t });
-    if (count > 0) throw Object.assign(new Error('系统已完成初始化'), { status: 409 });
-    const adminRole = await Role.findOne({ where: { code: 'admin' } });
-    const created = await User.create({
-      username: String(username).trim(),
-      name: String(name).trim() || '管理员',
-      role: 'admin',
-      password: bcrypt.hashSync(String(password), 10),
-      status: 'active',
-      mustChangePassword: false, // 向导内自行设置的密码，无需二次改密
-    }, { transaction: t });
-    if (adminRole) {
-      await UserRole.create({ userId: created.id, roleId: adminRole.id }, { transaction: t });
-    }
-    return created;
-  });
+  );
 
   invalidate(user.id);
   // M3：与登录一致，登记会话并签发 access + refresh 对
@@ -89,18 +101,43 @@ const setupAdmin = asyncHandler(async (req, res) => {
     userAgent: ua,
   });
   const token = jwt.sign(
-    { id: user.id, username: user.username, name: user.name, role: user.role, ver: user.tokenVersion || 0, sid: session.sessionId, jti: crypto.randomUUID() },
+    {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      role: user.role,
+      ver: user.tokenVersion || 0,
+      sid: session.sessionId,
+      jti: crypto.randomUUID(),
+    },
     config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn, algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE }
+    {
+      expiresIn: config.jwtExpiresIn,
+      algorithm: 'HS256',
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    }
   );
   const permissions = await getPermissions(user.id);
   // refresh token 只允许通过 HttpOnly Cookie 下发，避免被前端脚本或响应日志长期保存。
   setRefreshCookie(res, session.refreshToken);
-  ok(res, {
-    token,
-    expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
-    user: { id: user.id, username: user.username, name: user.name, role: user.role, email: user.email, permissions, mustChangePassword: false },
-  }, '初始化完成，欢迎使用');
+  ok(
+    res,
+    {
+      token,
+      expiresIn: Math.floor(sessionService.exprToMs(config.jwtExpiresIn) / 1000),
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        email: user.email,
+        permissions,
+        mustChangePassword: false,
+      },
+    },
+    '初始化完成，欢迎使用'
+  );
 });
 
 /**

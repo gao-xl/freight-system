@@ -90,16 +90,36 @@ async function checkManifest(bookingId) {
   const checks = [];
   // 1. 报关是否放行
   const cRelease = nodeMap.get('customs_release') === 'done' || customs?.status === 'released';
-  checks.push({ item: '报关单放行', ok: cRelease, level: cRelease ? 'done' : 'blocked', message: cRelease ? '报关已放行' : '报关未放行，无法装船' });
+  checks.push({
+    item: '报关单放行',
+    ok: cRelease,
+    level: cRelease ? 'done' : 'blocked',
+    message: cRelease ? '报关已放行' : '报关未放行，无法装船',
+  });
   // 2. 预配舱单是否放行
   const premani = nodeMap.get('manifest_report') === 'done';
-  checks.push({ item: '预配舱单放行（运抵报告）', ok: premani, level: premani ? 'done' : 'blocked', message: premani ? '运抵报告已生成' : '运抵报告未生成' });
+  checks.push({
+    item: '预配舱单放行（运抵报告）',
+    ok: premani,
+    level: premani ? 'done' : 'blocked',
+    message: premani ? '运抵报告已生成' : '运抵报告未生成',
+  });
   // 3. 装载舱单是否已发送
   const lmani = nodeMap.get('loading_manifest') === 'done';
-  checks.push({ item: '装载舱单发送', ok: lmani, level: lmani ? 'done' : 'warning', message: lmani ? '装载舱单已发送' : '装载舱单未发送' });
+  checks.push({
+    item: '装载舱单发送',
+    ok: lmani,
+    level: lmani ? 'done' : 'warning',
+    message: lmani ? '装载舱单已发送' : '装载舱单未发送',
+  });
   // 4. 是否已装船
   const boarded = nodeMap.get('loaded_on_board') === 'done';
-  checks.push({ item: '装船', ok: boarded, level: boarded ? 'done' : 'warning', message: boarded ? '已装船' : '尚未装船' });
+  checks.push({
+    item: '装船',
+    ok: boarded,
+    level: boarded ? 'done' : 'warning',
+    message: boarded ? '已装船' : '尚未装船',
+  });
 
   const blocked = checks.some((c) => c.level === 'blocked');
   const warning = !blocked && checks.some((c) => c.level === 'warning');

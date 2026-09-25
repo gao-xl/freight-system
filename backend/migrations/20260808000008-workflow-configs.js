@@ -16,8 +16,16 @@ module.exports = {
       enabled: { type: Sequelize.BOOLEAN, defaultValue: true },
       sortOrder: { type: Sequelize.INTEGER, defaultValue: 0 },
       remark: { type: Sequelize.STRING(255) },
-      createdAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
-      updatedAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
+      createdAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
+      updatedAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
     });
     await queryInterface.addIndex('WorkflowConfigs', ['bizType', 'enabled']);
   },

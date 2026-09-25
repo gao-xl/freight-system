@@ -1,11 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: "💬 社区讨论 / 使用咨询"
+  - name: '💬 社区讨论 / 使用咨询'
     url: https://github.com/gao-xl/freight-system/discussions
     about: 使用问题、方案交流、二次开发经验，请到 Discussions（中文 / English 均可）
-  - name: "📖 文档导航"
+  - name: '📖 文档导航'
     url: https://github.com/gao-xl/freight-system/blob/main/docs/文档总览索引.md
     about: 先查文档，很多问题已有答案
-  - name: "🔐 报告安全漏洞（私密）"
+  - name: '🔐 报告安全漏洞（私密）'
     url: https://github.com/gao-xl/freight-system/security/advisories/new
     about: 请勿在公开 Issue 披露安全漏洞，请走私密渠道（详见 SECURITY.md）

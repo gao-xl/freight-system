@@ -8,7 +8,11 @@ const submit = asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   try {
     const result = await customsSync.submitDeclaration(id);
-    return ok(res, { synced: result.synced, requestId: result.requestId, attempt: result.attempt }, '报关单已推送');
+    return ok(
+      res,
+      { synced: result.synced, requestId: result.requestId, attempt: result.attempt },
+      '报关单已推送'
+    );
   } catch (e) {
     return fail(res, e.message, 1, e.statusCode || 502);
   }
@@ -19,7 +23,11 @@ const query = asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   try {
     const result = await customsSync.queryDeclaration(id);
-    return ok(res, { data: result.data, requestId: result.requestId, attempt: result.attempt }, '状态已同步');
+    return ok(
+      res,
+      { data: result.data, requestId: result.requestId, attempt: result.attempt },
+      '状态已同步'
+    );
   } catch (e) {
     return fail(res, e.message, 1, e.statusCode || 502);
   }

@@ -16,7 +16,12 @@ async function checkNode() {
   const v = process.version;
   const major = parseInt(v.replace('v', '').split('.')[0], 10);
   if (major >= 18) return { item: 'node', status: 'ok', detail: `Node 运行时 ${v}` };
-  return { item: 'node', status: 'fail', detail: `Node 运行时 ${v}`, fix: '请安装 Node 18 及以上版本' };
+  return {
+    item: 'node',
+    status: 'fail',
+    detail: `Node 运行时 ${v}`,
+    fix: '请安装 Node 18 及以上版本',
+  };
 }
 
 async function checkDisk() {
@@ -32,7 +37,12 @@ async function checkDisk() {
       ...(status === 'ok' ? {} : { fix: '请清理磁盘空间，保证数据目录剩余空间充足' }),
     };
   } catch (e) {
-    return { item: 'disk', status: 'warn', detail: '数据目录空间读取失败', fix: '请检查数据目录挂载与权限' };
+    return {
+      item: 'disk',
+      status: 'warn',
+      detail: '数据目录空间读取失败',
+      fix: '请检查数据目录挂载与权限',
+    };
   }
 }
 
@@ -44,9 +54,25 @@ function checkPort() {
       socket.destroy();
       resolve(result);
     };
-    socket.once('connect', () => done({ item: 'port', status: 'ok', detail: `服务端口 ${port} 可达` }));
-    socket.once('error', () => done({ item: 'port', status: 'fail', detail: `服务端口 ${port} 不可达`, fix: `请确认后端已启动并监听 ${port} 端口` }));
-    socket.setTimeout(2000, () => done({ item: 'port', status: 'fail', detail: `服务端口 ${port} 响应超时`, fix: `请确认后端已启动并监听 ${port} 端口` }));
+    socket.once('connect', () =>
+      done({ item: 'port', status: 'ok', detail: `服务端口 ${port} 可达` })
+    );
+    socket.once('error', () =>
+      done({
+        item: 'port',
+        status: 'fail',
+        detail: `服务端口 ${port} 不可达`,
+        fix: `请确认后端已启动并监听 ${port} 端口`,
+      })
+    );
+    socket.setTimeout(2000, () =>
+      done({
+        item: 'port',
+        status: 'fail',
+        detail: `服务端口 ${port} 响应超时`,
+        fix: `请确认后端已启动并监听 ${port} 端口`,
+      })
+    );
   });
 }
 
@@ -59,7 +85,12 @@ function checkDataDir() {
     fs.unlinkSync(probe);
     return { item: 'dataDir', status: 'ok', detail: '数据目录可写' };
   } catch (e) {
-    return { item: 'dataDir', status: 'fail', detail: '数据目录不可写', fix: '请检查数据目录权限（chmod 755）或磁盘只读状态' };
+    return {
+      item: 'dataDir',
+      status: 'fail',
+      detail: '数据目录不可写',
+      fix: '请检查数据目录权限（chmod 755）或磁盘只读状态',
+    };
   }
 }
 
@@ -68,7 +99,12 @@ async function checkDb() {
     await sequelize.authenticate();
     return { item: 'db', status: 'ok', detail: `数据库可达（${config.db.dialect}）` };
   } catch (e) {
-    return { item: 'db', status: 'fail', detail: '数据库连接失败', fix: '请检查数据库服务与连接配置（DB_HOST/DB_NAME/DB_USER）' };
+    return {
+      item: 'db',
+      status: 'fail',
+      detail: '数据库连接失败',
+      fix: '请检查数据库服务与连接配置（DB_HOST/DB_NAME/DB_USER）',
+    };
   }
 }
 
@@ -76,24 +112,52 @@ async function checkMigration() {
   const migDir = path.join(__dirname, '../../migrations');
   let files = [];
   try {
-    files = fs.readdirSync(migDir).filter((f) => f.endsWith('.js')).sort();
+    files = fs
+      .readdirSync(migDir)
+      .filter((f) => f.endsWith('.js'))
+      .sort();
   } catch (e) {
-    return { item: 'migration', status: 'warn', detail: '迁移目录读取失败', fix: '请检查后端安装完整性' };
+    return {
+      item: 'migration',
+      status: 'warn',
+      detail: '迁移目录读取失败',
+      fix: '请检查后端安装完整性',
+    };
   }
   try {
-    const rows = await sequelize.query('SELECT name FROM "SequelizeMeta"', { type: sequelize.QueryTypes.SELECT });
+    const rows = await sequelize.query('SELECT name FROM "SequelizeMeta"', {
+      type: sequelize.QueryTypes.SELECT,
+    });
     const done = new Set(rows.map((r) => r.name));
     const pending = files.filter((f) => !done.has(f));
-    if (pending.length === 0) return { item: 'migration', status: 'ok', detail: `迁移已全部执行（${files.length} 个）` };
-    return { item: 'migration', status: 'warn', detail: `有 ${pending.length} 个迁移待执行`, fix: '请重启后端自动执行迁移，或运行 npm run db:migrate' };
+    if (pending.length === 0)
+      return { item: 'migration', status: 'ok', detail: `迁移已全部执行（${files.length} 个）` };
+    return {
+      item: 'migration',
+      status: 'warn',
+      detail: `有 ${pending.length} 个迁移待执行`,
+      fix: '请重启后端自动执行迁移，或运行 npm run db:migrate',
+    };
   } catch (e) {
-    return { item: 'migration', status: 'warn', detail: '迁移状态读取失败', fix: '请重启后端自动执行迁移' };
+    return {
+      item: 'migration',
+      status: 'warn',
+      detail: '迁移状态读取失败',
+      fix: '请重启后端自动执行迁移',
+    };
   }
 }
 
 // 汇总：summary 取最差状态（任一 fail 为 fail，否则任一 warn 为 warn，全部 ok 为 ok）
 async function collectHealth() {
-  const checks = await Promise.all([checkNode(), checkDisk(), checkPort(), checkDataDir(), checkDb(), checkMigration()]);
+  const checks = await Promise.all([
+    checkNode(),
+    checkDisk(),
+    checkPort(),
+    checkDataDir(),
+    checkDb(),
+    checkMigration(),
+  ]);
   const rank = { ok: 0, warn: 1, fail: 2 };
   let summary = 'ok';
   for (const c of checks) {

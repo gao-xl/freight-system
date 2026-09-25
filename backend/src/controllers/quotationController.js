@@ -29,8 +29,9 @@ const list = asyncHandler(async (req, res) => {
     if (Quotation.rawAttributes[key]) where[key] = val;
   }
   if (req.query.keyword) {
-    where[require('sequelize').Op.or] = ['quoteNo', 'cargoDesc', 'originPort', 'destPort']
-      .map((f) => ({ [f]: { [require('sequelize').Op.like]: `%${req.query.keyword}%` } }));
+    where[require('sequelize').Op.or] = ['quoteNo', 'cargoDesc', 'originPort', 'destPort'].map(
+      (f) => ({ [f]: { [require('sequelize').Op.like]: `%${req.query.keyword}%` } })
+    );
   }
   const finalWhere = await scopedWhere(req, where);
   const { rows, count } = await Quotation.findAndCountAll({
@@ -51,7 +52,11 @@ const list = asyncHandler(async (req, res) => {
 const get = asyncHandler(async (req, res) => {
   const item = await scopedFindOne(req, Quotation, { id: req.params.id }, [
     { model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] },
-    { model: QuotationItem, as: 'items', include: [{ model: Supplier, as: 'supplier', attributes: ['id', 'code', 'name'] }] },
+    {
+      model: QuotationItem,
+      as: 'items',
+      include: [{ model: Supplier, as: 'supplier', attributes: ['id', 'code', 'name'] }],
+    },
   ]);
   if (!item) return fail(res, '报价单不存在', 1, 404);
   ok(res, item);
@@ -123,4 +128,17 @@ const aiGenerate = asyncHandler(async (req, res) => {
   ok(res, { emailDraft }, '邮件生成成功');
 });
 
-module.exports = { ...base, list, get, create, update, remove, send, confirm, convertOrder, stats, aiParse, aiGenerate };
+module.exports = {
+  ...base,
+  list,
+  get,
+  create,
+  update,
+  remove,
+  send,
+  confirm,
+  convertOrder,
+  stats,
+  aiParse,
+  aiGenerate,
+};

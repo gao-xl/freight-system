@@ -1,7 +1,7 @@
-"use strict";
+'use strict';
 
-const cron = require("node-cron");
-const config = require("../config");
+const cron = require('node-cron');
+const config = require('../config');
 
 /**
  * 定时任务调度器
@@ -25,31 +25,31 @@ class Scheduler {
 
     // 通关状态轮询（每30分钟）
     if (getPendingCustoms) {
-      this._addTask("customsStatus", config.scheduler.customsStatus, async () => {
+      this._addTask('customsStatus', config.scheduler.customsStatus, async () => {
         const items = await getPendingCustoms();
-        const { customsMonitor } = require("../services/customs-monitor");
+        const { customsMonitor } = require('../services/customs-monitor');
         await customsMonitor.run(items);
       });
     }
 
     // 集装箱状态轮询（每30分钟）
     if (getPendingContainers) {
-      this._addTask("container", config.scheduler.container, async () => {
+      this._addTask('container', config.scheduler.container, async () => {
         const items = await getPendingContainers();
-        const { containerTracker } = require("../services/container-tracker");
+        const { containerTracker } = require('../services/container-tracker');
         await containerTracker.run(items);
       });
     }
 
     // 船舶动态同步（每2小时）
     if (getPendingVessels !== false) {
-      this._addTask("vesselSchedule", config.scheduler.vesselSchedule, async () => {
-        const { vesselSync } = require("../services/vessel-sync");
+      this._addTask('vesselSchedule', config.scheduler.vesselSchedule, async () => {
+        const { vesselSync } = require('../services/vessel-sync');
         await vesselSync.syncPortVessels();
       });
     }
 
-    this._log("info", `调度器已启动，共 ${this._tasks.size} 个定时任务`);
+    this._log('info', `调度器已启动，共 ${this._tasks.size} 个定时任务`);
   }
 
   /**
@@ -58,7 +58,7 @@ class Scheduler {
   stop() {
     for (const [name, task] of this._tasks) {
       task.stop();
-      this._log("info", `任务 ${name} 已停止`);
+      this._log('info', `任务 ${name} 已停止`);
     }
     this._tasks.clear();
     this._running = false;
@@ -70,7 +70,7 @@ class Scheduler {
   async trigger(name) {
     const task = this._tasks.get(name);
     if (!task) throw new Error(`任务 ${name} 不存在`);
-    this._log("info", `手动触发任务: ${name}`);
+    this._log('info', `手动触发任务: ${name}`);
     await task.execute();
   }
 
@@ -94,7 +94,7 @@ class Scheduler {
     const wrapped = async () => {
       const task = this._tasks.get(name);
       if (task.running) {
-        this._log("warn", `任务 ${name} 正在执行中，跳过本次调度`);
+        this._log('warn', `任务 ${name} 正在执行中，跳过本次调度`);
         return;
       }
 
@@ -105,7 +105,7 @@ class Scheduler {
         task.lastError = null;
       } catch (err) {
         task.lastError = err.message;
-        this._log("error", `任务 ${name} 执行失败: ${err.message}`);
+        this._log('error', `任务 ${name} 执行失败: ${err.message}`);
       } finally {
         task.running = false;
       }
@@ -120,12 +120,12 @@ class Scheduler {
       lastError: null,
     });
 
-    this._log("info", `任务 ${name} 已注册: ${cronExpression}`);
+    this._log('info', `任务 ${name} 已注册: ${cronExpression}`);
   }
 
   _log(level, msg) {
     try {
-      const { logger } = require("../../utils/logger");
+      const { logger } = require('../../../utils/logger');
       logger[level](`[调度器] ${msg}`);
     } catch {
       console.log(`[调度器] ${msg}`);

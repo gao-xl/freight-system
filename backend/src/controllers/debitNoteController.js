@@ -1,4 +1,10 @@
-const { DebitNote, Order, Supplier, BillOfLading, FinanceRecord } = require('../services/dataAccess');
+const {
+  DebitNote,
+  Order,
+  Supplier,
+  BillOfLading,
+  FinanceRecord,
+} = require('../services/dataAccess');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { Op } = require('sequelize');

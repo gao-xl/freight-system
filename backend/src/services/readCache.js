@@ -30,7 +30,9 @@ async function scopeSignature(req) {
   const scope = await getScope(req); // dataScope 中间件已缓存到 req.dataScope
   if (scope.scope === 'all') return 'all';
   if (scope.scope === 'group') {
-    const gids = Array.isArray(scope.groupIds) ? [...scope.groupIds].sort((a, b) => a - b).join(',') : '';
+    const gids = Array.isArray(scope.groupIds)
+      ? [...scope.groupIds].sort((a, b) => a - b).join(',')
+      : '';
     return `group:${gids}`;
   }
   // self 或未知：按用户隔离最安全

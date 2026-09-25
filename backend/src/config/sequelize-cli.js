@@ -14,7 +14,8 @@ module.exports = {
     database: process.env.DB_NAME || 'freight',
     username: process.env.DB_USER || 'freight',
     password: process.env.DB_PASSWORD || '',
-    dialectOptions: process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
+    dialectOptions:
+      process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
     pool: { max: parseInt(process.env.DB_POOL_MAX) || 10, min: 0, idle: 10000 },
     logging: false,
   },
@@ -25,7 +26,8 @@ module.exports = {
     database: process.env.DB_NAME || 'freight',
     username: process.env.DB_USER || 'freight',
     password: process.env.DB_PASSWORD || '',
-    dialectOptions: process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
+    dialectOptions:
+      process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
     pool: { max: parseInt(process.env.DB_POOL_MAX) || 10, min: 0, idle: 10000 },
     logging: false,
   },
@@ -36,7 +38,8 @@ module.exports = {
     database: process.env.DB_NAME || 'freight',
     username: process.env.DB_USER || 'freight',
     password: process.env.DB_PASSWORD || '',
-    dialectOptions: process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
+    dialectOptions:
+      process.env.DB_SSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
     pool: { max: parseInt(process.env.DB_POOL_MAX) || 10, min: 0, idle: 10000 },
     logging: false,
   },

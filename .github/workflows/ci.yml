@@ -5,9 +5,31 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
-  workflow_dispatch:        # 支持手动触发全量 CI（含安全回归）
+  workflow_dispatch: # 支持手动触发全量 CI（含安全回归）
 
 jobs:
+  code-quality:
+    name: 代码格式与静态检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: 安装格式化工具
+        run: npm ci
+      - name: 安装后端依赖
+        run: npm ci --prefix backend
+      - name: 安装前端依赖
+        run: npm ci --prefix frontend
+      - name: 格式与静态检查
+        run: npm run check
+
   backend:
     name: 后端测试 (PostgreSQL)
     runs-on: ubuntu-latest

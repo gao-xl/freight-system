@@ -8,8 +8,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  ORDER_NODES, NODE_TRACK_STAGE,
-  computeReached, deriveOrderStatus, statusMapText, dict,
+  ORDER_NODES,
+  NODE_TRACK_STAGE,
+  computeReached,
+  deriveOrderStatus,
+  statusMapText,
+  dict,
 } = require('../src/domains/order/orderDomain');
 
 const exportNodes = ORDER_NODES.export;
@@ -47,7 +51,15 @@ test('computeReached：订舱/报关存在即到达', () => {
 });
 
 test('computeReached：跟踪阶段全覆盖（picked_up/received → gate_in）', () => {
-  const stages = ['picked_up', 'received', 'loaded', 'in_transit', 'arrived', 'cleared', 'delivered'];
+  const stages = [
+    'picked_up',
+    'received',
+    'loaded',
+    'in_transit',
+    'arrived',
+    'cleared',
+    'delivered',
+  ];
   const tracks = stages.map((stage) => ({ stage }));
   const reached = computeReached({}, [], [], tracks);
   assert.ok(reached.has('gate_in'));
@@ -76,7 +88,11 @@ test('deriveOrderStatus：cancelled 优先返回 cancelled（即使节点全到�
 test('deriveOrderStatus：0 到达 → draft / 全到达 → completed / 部分 → in_progress', () => {
   assert.equal(deriveOrderStatus({ status: 'draft' }, new Set(), exportNodes), 'draft');
   assert.equal(
-    deriveOrderStatus({ status: 'in_progress' }, new Set(exportNodes.map((n) => n.key)), exportNodes),
+    deriveOrderStatus(
+      { status: 'in_progress' },
+      new Set(exportNodes.map((n) => n.key)),
+      exportNodes
+    ),
     'completed'
   );
   const partial = new Set(['booked', 'gate_in']);

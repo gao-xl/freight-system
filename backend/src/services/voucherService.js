@@ -15,14 +15,14 @@ const { Op } = require('sequelize');
 
 // 费用类别 → 科目编码/名称（收入端借方/成本端贷方的费用科目）
 const CATEGORY_ACCOUNT = {
-  ocean_freight:  { code: '6001', name: '海运费收入', costCode: '6401', costName: '海运费成本' },
-  air_freight:    { code: '6001', name: '空运费收入', costCode: '6401', costName: '空运费成本' },
-  local_charge:   { code: '6002', name: '港口杂费收入', costCode: '6402', costName: '港口杂费成本' },
-  customs_fee:    { code: '6003', name: '报关费收入', costCode: '6403', costName: '报关费成本' },
-  document_fee:   { code: '6004', name: '单证费收入', costCode: '6404', costName: '单证费成本' },
-  warehouse_fee:  { code: '6005', name: '仓储费收入', costCode: '6405', costName: '仓储费成本' },
-  transport_fee:  { code: '6006', name: '内陆运费收入', costCode: '6406', costName: '内陆运费成本' },
-  other:          { code: '6051', name: '其他业务收入', costCode: '6451', costName: '其他业务成本' },
+  ocean_freight: { code: '6001', name: '海运费收入', costCode: '6401', costName: '海运费成本' },
+  air_freight: { code: '6001', name: '空运费收入', costCode: '6401', costName: '空运费成本' },
+  local_charge: { code: '6002', name: '港口杂费收入', costCode: '6402', costName: '港口杂费成本' },
+  customs_fee: { code: '6003', name: '报关费收入', costCode: '6403', costName: '报关费成本' },
+  document_fee: { code: '6004', name: '单证费收入', costCode: '6404', costName: '单证费成本' },
+  warehouse_fee: { code: '6005', name: '仓储费收入', costCode: '6405', costName: '仓储费成本' },
+  transport_fee: { code: '6006', name: '内陆运费收入', costCode: '6406', costName: '内陆运费成本' },
+  other: { code: '6051', name: '其他业务收入', costCode: '6451', costName: '其他业务成本' },
 };
 
 // 应收/应付往来科目
@@ -39,29 +39,52 @@ function feeAccount(category, direction) {
 // Sequelize 对 DATEONLY 通常返回字符串、对 DATETIME 返回 Date。不能直接对 Date
 // 调用 toString().slice()，否则会得到 "Wed Aug" 之类的本地化文本，破坏会计期间与凭证号。
 function toIsoDate(value) {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  if (value instanceof Date && !Number.isNaN(value.getTime()))
+    return value.toISOString().slice(0, 10);
   const raw = String(value || '');
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
   const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? new Date().toISOString().slice(0, 10) : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime())
+    ? new Date().toISOString().slice(0, 10)
+    : parsed.toISOString().slice(0, 10);
 }
 
 // 查询区间内费用流水（默认按 settleMonth 过滤，否则按 createdAt）
-async function queryFinance({ from, to, customerId, supplierId, direction, scopeWhere = {}, orderScopeWhere }) {
+async function queryFinance({
+  from,
+  to,
+  customerId,
+  supplierId,
+  direction,
+  scopeWhere = {},
+  orderScopeWhere,
+}) {
   // scopeWhere 由控制器根据当前用户生成；必须在服务层真正合并，不能只依赖路由权限。
   const where = { ...scopeWhere };
   if (from || to) {
-    where[Op.or] = [
-      { settleMonth: { [Op.ne]: null } },
-      { settleMonth: { [Op.eq]: null } },
-    ];
+    where[Op.or] = [{ settleMonth: { [Op.ne]: null } }, { settleMonth: { [Op.eq]: null } }];
     if (from) {
-      const dateClause = { [Op.or]: [
-        { settleMonth: { [Op.gte]: from, [Op.lte]: to || '9999-12-31' } },
-        { [Op.and]: [{ settleMonth: null }, { createdAt: { [Op.gte]: new Date(`${from}T00:00:00Z`), [Op.lte]: to ? new Date(`${to}T23:59:59Z`) : new Date() } }] },
-      ] };
+      const dateClause = {
+        [Op.or]: [
+          { settleMonth: { [Op.gte]: from, [Op.lte]: to || '9999-12-31' } },
+          {
+            [Op.and]: [
+              { settleMonth: null },
+              {
+                createdAt: {
+                  [Op.gte]: new Date(`${from}T00:00:00Z`),
+                  [Op.lte]: to ? new Date(`${to}T23:59:59Z`) : new Date(),
+                },
+              },
+            ],
+          },
+        ],
+      };
       const existingAnd = where[Op.and];
-      where[Op.and] = [...(existingAnd ? (Array.isArray(existingAnd) ? existingAnd : [existingAnd]) : []), dateClause];
+      where[Op.and] = [
+        ...(existingAnd ? (Array.isArray(existingAnd) ? existingAnd : [existingAnd]) : []),
+        dateClause,
+      ];
     }
   }
   if (customerId) where.counterpartyId = customerId;
@@ -72,13 +95,36 @@ async function queryFinance({ from, to, customerId, supplierId, direction, scope
   const include = orderScopeWhere
     ? [{ model: Order, as: 'order', attributes: [], required: true, where: orderScopeWhere }]
     : undefined;
-  const rows = await FinanceRecord.findAll({ where, include, order: [['settleMonth', 'ASC'], ['id', 'ASC']] });
+  const rows = await FinanceRecord.findAll({
+    where,
+    include,
+    order: [
+      ['settleMonth', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   return rows;
 }
 
 // 按 会计期间 + 方向 聚合成一张张凭证
-async function buildVouchers({ from, to, customerId, supplierId, direction, scopeWhere, orderScopeWhere } = {}) {
-  const rows = await queryFinance({ from, to, customerId, supplierId, direction, scopeWhere, orderScopeWhere });
+async function buildVouchers({
+  from,
+  to,
+  customerId,
+  supplierId,
+  direction,
+  scopeWhere,
+  orderScopeWhere,
+} = {}) {
+  const rows = await queryFinance({
+    from,
+    to,
+    customerId,
+    supplierId,
+    direction,
+    scopeWhere,
+    orderScopeWhere,
+  });
   const vouchers = new Map(); // key: `${settleMonth}|${direction}`
   for (const r of rows) {
     const accountingDate = toIsoDate(r.settleMonth || r.createdAt);
@@ -86,11 +132,13 @@ async function buildVouchers({ from, to, customerId, supplierId, direction, scop
     const key = `${period}|${r.direction}`;
     if (!vouchers.has(key)) {
       vouchers.set(key, {
-        period, direction: r.direction,
+        period,
+        direction: r.direction,
         no: `V${period.replace('-', '')}${r.direction === 'receivable' ? 'R' : 'P'}`,
         date: accountingDate,
         summary: r.direction === 'receivable' ? '确认应收收入' : '确认应付款',
-        lines: [], total: 0,
+        lines: [],
+        total: 0,
       });
     }
     const v = vouchers.get(key);
@@ -98,8 +146,10 @@ async function buildVouchers({ from, to, customerId, supplierId, direction, scop
     // 借/贷：应收→ 借费用科目(+收入)，贷应收账款；应付→ 借营业成本，贷应付账款
     const amount = Number(r.amount) || 0;
     // 本币折算优先；未折算或无有效值时回退原币金额，避免 NaN 写入凭证
-    const localAmount = r.localAmount != null && Number(r.localAmount) !== 0 && !Number.isNaN(Number(r.localAmount))
-      ? Number(r.localAmount) : amount;
+    const localAmount =
+      r.localAmount != null && Number(r.localAmount) !== 0 && !Number.isNaN(Number(r.localAmount))
+        ? Number(r.localAmount)
+        : amount;
     const party = {
       id: r.counterpartyId,
       type: r.direction === 'receivable' ? 'customer' : 'supplier',
@@ -107,13 +157,16 @@ async function buildVouchers({ from, to, customerId, supplierId, direction, scop
     };
     v.lines.push({
       summary: r.description || `${fee.name}（${r.category}）`,
-      account: fee.code, accountName: fee.name,
+      account: fee.code,
+      accountName: fee.name,
       debit: r.direction === 'receivable' ? localAmount : 0,
       credit: r.direction === 'payable' ? localAmount : 0,
       currency: r.currency || 'CNY',
-      originalAmount: amount, exchangeRate: Number(r.exchangeRate) || 1,
+      originalAmount: amount,
+      exchangeRate: Number(r.exchangeRate) || 1,
       orderNo: String(r.orderId || ''),
-      partyType: party.type, partyId: party.id,
+      partyType: party.type,
+      partyId: party.id,
     });
     // 对应往来科目贷/借行
     const receivable = party.type === 'customer';
@@ -124,9 +177,11 @@ async function buildVouchers({ from, to, customerId, supplierId, direction, scop
       debit: receivable ? 0 : localAmount,
       credit: receivable ? localAmount : 0,
       currency: r.currency || 'CNY',
-      originalAmount: amount, exchangeRate: Number(r.exchangeRate) || 1,
+      originalAmount: amount,
+      exchangeRate: Number(r.exchangeRate) || 1,
       orderNo: String(r.orderId || ''),
-      partyType: party.type, partyId: party.id,
+      partyType: party.type,
+      partyId: party.id,
     });
     v.total += localAmount;
   }
@@ -170,8 +225,11 @@ function toKingdeeJSON(vouchers) {
 // XML 实体转义
 function esc(s) {
   return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
 // 用友 U8 XML 凭证格式
@@ -179,11 +237,17 @@ function toYonyouXML(vouchers) {
   const head = `<?xml version="1.0" encoding="gb2312"?><ufinterface roottag="voucher" billtype="gl">`;
   const docNo = new Date().toISOString().slice(0, 10);
   const body = `<voucher><head><uaccount>${esc(process.env.U8_ACCOUNT || 'freight')}</uaccount><uname>freight-sys</uname><dbpw></dbpw><cdept>货代</cdept><ddate>${esc(docNo)}</ddate></head>`;
-  const entries = vouchers.map((v) => {
-    const lines = v.lines.map((l) =>
-      `<entry><zdb_0>${esc(l.summary)}</zdb_0><zdb_1>待核销</zdb_1><zdb_2>${l.debit > 0 ? '1' : '0'}</zdb_2><zdb_3>${esc(l.account)}</zdb_3><zdb_4>${l.debit || l.credit}</zdb_4><zdb_5>${l.debit > 0 ? esc(l.currency) : ''}</zdb_5><zdb_6>0</zdb_6><zdb_7>${l.debit > 0 ? '' : esc(l.currency)}</zdb_7><zdb_8>0</zdb_8></entry>`).join('');
-    return `<voucher><head><id1>${esc(v.no)}</id1><orig1>货代系统</orig1><ddate>${esc(v.date)}</ddate><category>${v.direction === 'receivable' ? '收款凭证' : '付款凭证'}</category></head><entry>${lines}</entry></voucher>`;
-  }).join('');
+  const entries = vouchers
+    .map((v) => {
+      const lines = v.lines
+        .map(
+          (l) =>
+            `<entry><zdb_0>${esc(l.summary)}</zdb_0><zdb_1>待核销</zdb_1><zdb_2>${l.debit > 0 ? '1' : '0'}</zdb_2><zdb_3>${esc(l.account)}</zdb_3><zdb_4>${l.debit || l.credit}</zdb_4><zdb_5>${l.debit > 0 ? esc(l.currency) : ''}</zdb_5><zdb_6>0</zdb_6><zdb_7>${l.debit > 0 ? '' : esc(l.currency)}</zdb_7><zdb_8>0</zdb_8></entry>`
+        )
+        .join('');
+      return `<voucher><head><id1>${esc(v.no)}</id1><orig1>货代系统</orig1><ddate>${esc(v.date)}</ddate><category>${v.direction === 'receivable' ? '收款凭证' : '付款凭证'}</category></head><entry>${lines}</entry></voucher>`;
+    })
+    .join('');
   return `${head}${body}${entries}</ufinterface>`;
 }
 
@@ -192,8 +256,18 @@ function summarize(vouchers) {
   return {
     count: vouchers.length,
     total: Number(vouchers.reduce((s, v) => s + v.total, 0).toFixed(2)),
-    receivable: Number(vouchers.filter((v) => v.direction === 'receivable').reduce((s, v) => s + v.total, 0).toFixed(2)),
-    payable: Number(vouchers.filter((v) => v.direction === 'payable').reduce((s, v) => s + v.total, 0).toFixed(2)),
+    receivable: Number(
+      vouchers
+        .filter((v) => v.direction === 'receivable')
+        .reduce((s, v) => s + v.total, 0)
+        .toFixed(2)
+    ),
+    payable: Number(
+      vouchers
+        .filter((v) => v.direction === 'payable')
+        .reduce((s, v) => s + v.total, 0)
+        .toFixed(2)
+    ),
   };
 }
 

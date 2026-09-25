@@ -16,7 +16,11 @@ const createLdap = require('../src/auth/providers/ldapProvider');
 const createOidc = require('../src/auth/providers/oidcProvider');
 
 after(() => {
-  try { require('../src/models').sequelize.close(); } catch { /* ignore */ }
+  try {
+    require('../src/models').sequelize.close();
+  } catch {
+    /* ignore */
+  }
 });
 
 describe('AuthProvider 工厂', () => {
@@ -41,7 +45,10 @@ describe('AuthProvider 工厂', () => {
   });
 
   test('oidc provider 缺 issuer / clientId 时抛出明确错误', () => {
-    assert.throws(() => createOidc({ auth: { oidc: { issuer: 'https://idp.example' } } }), /clientId/);
+    assert.throws(
+      () => createOidc({ auth: { oidc: { issuer: 'https://idp.example' } } }),
+      /clientId/
+    );
     assert.throws(() => createOidc({ auth: { oidc: {} } }), /issuer/);
   });
 });
@@ -67,9 +74,20 @@ describe('外部身份标准化（accountLink.normalizeIdentity）', () => {
   });
 
   test('保留映射所需字段并补全缺省', () => {
-    const ident = normalizeIdentity({ username: 'bob', email: 'bob@x.com', displayName: 'Bob', externalId: 'cn=bob,dc=e', provider: 'oidc' });
+    const ident = normalizeIdentity({
+      username: 'bob',
+      email: 'bob@x.com',
+      displayName: 'Bob',
+      externalId: 'cn=bob,dc=e',
+      provider: 'oidc',
+    });
     assert.deepEqual(ident, {
-      username: 'bob', email: 'bob@x.com', displayName: 'Bob', externalId: 'cn=bob,dc=e', provider: 'oidc', role: null,
+      username: 'bob',
+      email: 'bob@x.com',
+      displayName: 'Bob',
+      externalId: 'cn=bob,dc=e',
+      provider: 'oidc',
+      role: null,
     });
   });
 });

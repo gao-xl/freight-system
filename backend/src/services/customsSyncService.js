@@ -15,17 +15,17 @@ const eventBus = require('./eventBus');
 const { logger } = require('../utils/logger');
 
 const SW_STATUS_MAP = {
-  accepted: 'submitted',       // 审单通过
+  accepted: 'submitted', // 审单通过
   submitted: 'submitted',
-  inspection: 'inspecting',    // 布控查验
+  inspection: 'inspecting', // 布控查验
   inspecting: 'inspecting',
   checked: 'inspecting',
-  released: 'released',        // 放行
+  released: 'released', // 放行
   release: 'released',
-  rejected: 'rejected',        // 退单
+  rejected: 'rejected', // 退单
   return: 'rejected',
   unaccepted: 'rejected',
-  closed: 'closed',            // 结关
+  closed: 'closed', // 结关
   cancelled: 'closed',
 };
 
@@ -47,23 +47,28 @@ async function buildDeclarationPayload(decl) {
     customsValue: Number(decl.customsValue) || 0,
     taxAmount: Number(decl.taxAmount) || 0,
     remark: decl.remark || '',
-    order: order ? {
-      id: order.id,
-      orderNo: order.orderNo,
-      type: order.type,
-      mode: order.mode,
-      serviceType: order.serviceType,
-      originPort: order.originPort,
-      destPort: order.destPort,
-      cargoDesc: order.cargoDesc,
-      cargoWeight: Number(order.cargoWeight) || 0,
-      cargoVolume: Number(order.cargoVolume) || 0,
-      packageCount: order.packageCount || 0,
-      containerNo: order.containerNo,
-      currency: order.currency,
-      totalAmount: Number(order.totalAmount) || 0,
-    } : null,
-    supplier: order && order.supplier ? { id: order.supplier.id, code: order.supplier.code, name: order.supplier.name } : null,
+    order: order
+      ? {
+          id: order.id,
+          orderNo: order.orderNo,
+          type: order.type,
+          mode: order.mode,
+          serviceType: order.serviceType,
+          originPort: order.originPort,
+          destPort: order.destPort,
+          cargoDesc: order.cargoDesc,
+          cargoWeight: Number(order.cargoWeight) || 0,
+          cargoVolume: Number(order.cargoVolume) || 0,
+          packageCount: order.packageCount || 0,
+          containerNo: order.containerNo,
+          currency: order.currency,
+          totalAmount: Number(order.totalAmount) || 0,
+        }
+      : null,
+    supplier:
+      order && order.supplier
+        ? { id: order.supplier.id, code: order.supplier.code, name: order.supplier.name }
+        : null,
   };
 }
 
@@ -71,7 +76,8 @@ async function buildDeclarationPayload(decl) {
 async function submitDeclaration(declId) {
   const decl = await CustomsDeclaration.findByPk(declId);
   if (!decl) throw new Error(`报关单不存在: ${declId}`);
-  if (decl.status !== 'prepared') throw new Error(`仅 prepared 状态的报关单可申报（当前 ${decl.status}）`);
+  if (decl.status !== 'prepared')
+    throw new Error(`仅 prepared 状态的报关单可申报（当前 ${decl.status}）`);
 
   const payload = await buildDeclarationPayload(decl);
   const result = await gateway.send('customs', payload, {
@@ -89,7 +95,10 @@ async function submitDeclaration(declId) {
     submitDate: new Date(),
   });
   eventBus.emit('customs.submitted', {
-    declId: decl.id, declNo: decl.declNo, orderId: decl.orderId, customsNo,
+    declId: decl.id,
+    declNo: decl.declNo,
+    orderId: decl.orderId,
+    customsNo,
   });
   return { ...result, synced: { status: 'submitted', customsNo } };
 }
@@ -98,11 +107,15 @@ async function submitDeclaration(declId) {
 async function queryDeclaration(declId) {
   const decl = await CustomsDeclaration.findByPk(declId);
   if (!decl) throw new Error(`报关单不存在: ${declId}`);
-  const result = await gateway.query('customs', { declNo: decl.declNo }, {
-    messageType: 'DECL_STATUS',
-    refNo: decl.declNo,
-    idemKey: `decl-query-${decl.id}`,
-  });
+  const result = await gateway.query(
+    'customs',
+    { declNo: decl.declNo },
+    {
+      messageType: 'DECL_STATUS',
+      refNo: decl.declNo,
+      idemKey: `decl-query-${decl.id}`,
+    }
+  );
   const remote = (result.data && (result.data.data || result.data)) || {};
   if (remote.status) {
     const mapped = mapSwStatus(remote.status);
@@ -114,7 +127,11 @@ async function queryDeclaration(declId) {
       if (remote.customsNo) patch.customsNo = String(remote.customsNo);
       await decl.update(patch);
       eventBus.emit('customs.status', {
-        declId: decl.id, declNo: decl.declNo, orderId: decl.orderId, from: decl.status, to: mapped,
+        declId: decl.id,
+        declNo: decl.declNo,
+        orderId: decl.orderId,
+        from: decl.status,
+        to: mapped,
       });
     }
   }
@@ -137,7 +154,12 @@ async function applyReceipt(receipt) {
   if (mapped === 'released' && !patch.releaseDate) patch.releaseDate = new Date();
 
   if (Object.keys(patch).length === 0) {
-    return { declId: decl.id, declNo: decl.declNo, unchanged: true, receivedStatus: receipt.status };
+    return {
+      declId: decl.id,
+      declNo: decl.declNo,
+      unchanged: true,
+      receivedStatus: receipt.status,
+    };
   }
 
   const prevStatus = decl.status;
@@ -146,12 +168,21 @@ async function applyReceipt(receipt) {
 
   // 广播事件：状态变更 → 通知/流程节点联动
   eventBus.emit('customs.status', {
-    declId: decl.id, declNo: decl.declNo, orderId: decl.orderId,
-    from: prevStatus, to,
+    declId: decl.id,
+    declNo: decl.declNo,
+    orderId: decl.orderId,
+    from: prevStatus,
+    to,
     inspectionResult: receipt.inspectionResult || null,
     releaseDate: patch.releaseDate || decl.releaseDate || null,
   });
   return { declId: decl.id, declNo: decl.declNo, status: to, from: prevStatus, updated: true };
 }
 
-module.exports = { submitDeclaration, queryDeclaration, applyReceipt, mapSwStatus, buildDeclarationPayload };
+module.exports = {
+  submitDeclaration,
+  queryDeclaration,
+  applyReceipt,
+  mapSwStatus,
+  buildDeclarationPayload,
+};

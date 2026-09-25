@@ -1,24 +1,24 @@
-"use strict";
+'use strict';
 
 /**
  * 通关监控服务完整流程测试
  */
 
-const path = require("path");
-require("dotenv").config({ path: path.join(__dirname, "..", "..", "..", ".env") });
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env') });
 
-const customsMonitor = require("./services/customs-monitor");
+const customsMonitor = require('./services/customs-monitor');
 
-const TEST_BL = process.argv[2] || "OOLU1234567890";
+const TEST_BL = process.argv[2] || 'OOLU1234567890';
 
 async function main() {
-  console.log("=".repeat(64));
+  console.log('='.repeat(64));
   console.log(`  通关监控服务测试 - 提单号: ${TEST_BL}`);
-  console.log("=".repeat(64));
+  console.log('='.repeat(64));
 
   const items = [
-    { blNo: TEST_BL, ieFlag: "I" },
-    { blNo: TEST_BL, ieFlag: "E" },
+    { blNo: TEST_BL, ieFlag: 'I' },
+    { blNo: TEST_BL, ieFlag: 'E' },
   ];
 
   const { results, changes } = await customsMonitor.run(items);
@@ -43,12 +43,12 @@ async function main() {
     }
   }
 
-  console.log("\n" + "=".repeat(64));
-  console.log("  测试完成");
-  console.log("=".repeat(64));
+  console.log('\n' + '='.repeat(64));
+  console.log('  测试完成');
+  console.log('='.repeat(64));
 }
 
 main().catch((err) => {
-  console.error("❌ 异常:", err);
+  console.error('❌ 异常:', err);
   process.exit(1);
 });

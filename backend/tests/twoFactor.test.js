@@ -23,7 +23,9 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
-  PORT_SVC_URL: '', CUSTOMS_SVC_URL: '', FINANCE_SVC_URL: '',
+  PORT_SVC_URL: '',
+  CUSTOMS_SVC_URL: '',
+  FINANCE_SVC_URL: '',
 };
 for (const k of ['DB_DIALECT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) {
   process.env[k] = env[k];
@@ -41,7 +43,9 @@ async function waitForHealth(timeoutMs = 25000) {
     try {
       const r = await fetch(`${BASE}/api/health`);
       if (r.ok) return;
-    } catch { /* 还没起来，继续等 */ }
+    } catch {
+      /* 还没起来，继续等 */
+    }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`服务在 ${timeoutMs}ms 内未启动。server stderr:\n${serverStderr.slice(-2000)}`);
@@ -50,9 +54,17 @@ async function waitForHealth(timeoutMs = 25000) {
 async function post(pathname, body, token) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const r = await fetch(`${BASE}/api${pathname}`, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const r = await fetch(`${BASE}/api${pathname}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body || {}),
+  });
   let j = null;
-  try { j = await r.json(); } catch { /* 非 JSON */ }
+  try {
+    j = await r.json();
+  } catch {
+    /* 非 JSON */
+  }
   return { status: r.status, j };
 }
 async function login(username, password = '123456') {
@@ -64,7 +76,9 @@ describe('S4 二次认证', () => {
     // 1. 种子数据（force sync 重建含 twoFactor* 列的表）
     await new Promise((resolve, reject) => {
       const s = spawn(process.execPath, ['src/seed.js'], { cwd: BACKEND, env, stdio: 'inherit' });
-      s.on('close', (code) => (code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))));
+      s.on('close', (code) =>
+        code === 0 ? resolve() : reject(new Error('seed 失败 code=' + code))
+      );
     });
 
     // 2. 开启总开关 + TOTP 通道，并给 finance 用户绑定 TOTP
@@ -73,25 +87,43 @@ describe('S4 二次认证', () => {
     const { authenticator } = require('otplib');
     TEST_SECRET = authenticator.generateSecret();
     // seed 不创建 CompanyProfile 行，需先建单行配置（生产环境由 onboarding 创建）
-    const [profile] = await CompanyProfile.findOrCreate({ where: { id: 1 }, defaults: { companyName: '' } });
+    const [profile] = await CompanyProfile.findOrCreate({
+      where: { id: 1 },
+      defaults: { companyName: '' },
+    });
     await profile.update({ security2faEnabled: true, securityTotpEnabled: true });
     await User.update(
-      { twoFactorEnabled: true, twoFactorType: 'totp', totpSecretEnc: encryptSecret(TEST_SECRET), totpVerifiedAt: new Date() },
-      { where: { username: 'finance' } },
+      {
+        twoFactorEnabled: true,
+        twoFactorType: 'totp',
+        totpSecretEnc: encryptSecret(TEST_SECRET),
+        totpVerifiedAt: new Date(),
+      },
+      { where: { username: 'finance' } }
     );
 
     // 3. 启动后端
     serverProc = spawn(process.execPath, ['src/server.js'], { cwd: BACKEND, env });
-    serverProc.stderr.on('data', (d) => { serverStderr += d.toString(); });
+    serverProc.stderr.on('data', (d) => {
+      serverStderr += d.toString();
+    });
     await waitForHealth();
   });
 
   after(async () => {
-    if (serverProc) { try { serverProc.kill('SIGTERM'); } catch { /* ignore */ } }
+    if (serverProc) {
+      try {
+        serverProc.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+    }
     try {
       const { sequelize } = require('../src/models');
       await sequelize.close();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     mock.restoreAll();
   });
 
@@ -106,7 +138,10 @@ describe('S4 二次认证', () => {
 
   test('错误验证码被拒绝(401)', async () => {
     const r = await login('finance');
-    const v = await post('/auth/2fa/verify', { pendingToken: r.j.data.pendingToken, code: '000000' });
+    const v = await post('/auth/2fa/verify', {
+      pendingToken: r.j.data.pendingToken,
+      code: '000000',
+    });
     assert.equal(v.status, 401, `错误验证码应返回 401，实际 ${v.status}`);
   });
 
@@ -147,7 +182,10 @@ describe('S4 二次认证', () => {
     // 重新开启总开关
     await CompanyProfile.update({ security2faEnabled: true }, { where: {} });
     const lg = await login('finance');
-    const v = await post('/auth/2fa/verify', { pendingToken: lg.j.data.pendingToken, code: authenticator.generate(TEST_SECRET) });
+    const v = await post('/auth/2fa/verify', {
+      pendingToken: lg.j.data.pendingToken,
+      code: authenticator.generate(TEST_SECRET),
+    });
     const token = v.j.data.token;
 
     // 无 reauth 头 → 428
@@ -155,13 +193,21 @@ describe('S4 二次认证', () => {
     assert.equal(deny.status, 428, `敏感操作无复核应 428，实际 ${deny.status}`);
 
     // 复核 → 拿到 reauthToken
-    const ra = await post('/auth/2fa/reauth/verify', { code: authenticator.generate(TEST_SECRET) }, token);
+    const ra = await post(
+      '/auth/2fa/reauth/verify',
+      { code: authenticator.generate(TEST_SECRET) },
+      token
+    );
     assert.equal(ra.status, 200, `复核应返回 200，实际 ${ra.status}`);
     const reauthToken = ra.j.data.reauthToken;
 
     // 带 reauth 头重试 → 不再 428（期次可能不存在返回其它状态，但只要不是 428 即证明复核通过）
     const headers = { 'Content-Type': 'application/json', 'X-Reauth-Token': reauthToken };
-    const r2 = await fetch(`${BASE}/api/finance/periods/2026-08/close`, { method: 'POST', headers, body: JSON.stringify({}) });
+    const r2 = await fetch(`${BASE}/api/finance/periods/2026-08/close`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
     assert.notEqual(r2.status, 428, `带有效 reauth 头不应再 428，实际 ${r2.status}`);
   });
 
@@ -179,7 +225,12 @@ describe('S4 二次认证', () => {
     // 直接注入一个已知码以绕过限频
     const crypto = require('node:crypto');
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-    svc.emailStore.set(user.id, { code, expiresAt: Date.now() + 60000, lastSentAt: Date.now() - 70000, attempts: 0 });
+    svc.emailStore.set(user.id, {
+      code,
+      expiresAt: Date.now() + 60000,
+      lastSentAt: Date.now() - 70000,
+      attempts: 0,
+    });
     assert.equal(svc.verifyEmailCode(user, code), true, '正确验证码应通过');
     assert.equal(svc.verifyEmailCode(user, code), false, '验证码应一次性，二次使用应失败');
   });

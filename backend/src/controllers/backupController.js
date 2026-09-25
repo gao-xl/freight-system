@@ -86,7 +86,13 @@ const inspect = asyncHandler(async (req, res) => {
     if (!r.ok) return fail(res, r.message, 1, 400);
     ok(res, { details: r.details }, '备份内容检查完成');
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch (e) { /* ignore */ } }
+    if (tmp) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch (e) {
+        /* ignore */
+      }
+    }
   }
 });
 
@@ -127,7 +133,13 @@ const restore = asyncHandler(async (req, res) => {
     try {
       tables = typeof req.body.tables === 'string' ? JSON.parse(req.body.tables) : req.body.tables;
     } catch (e) {
-      if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch (e2) { /* ignore */ } }
+      if (tmp) {
+        try {
+          fs.rmSync(tmp, { force: true });
+        } catch (e2) {
+          /* ignore */
+        }
+      }
       return fail(res, 'tables 参数格式错误（应为 JSON 数组）', 1, 400);
     }
   }
@@ -147,7 +159,13 @@ const restore = asyncHandler(async (req, res) => {
   } catch (e) {
     return fail(res, e.message, 1, 500);
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { force: true }); } catch (e) { /* ignore */ } }
+    if (tmp) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch (e) {
+        /* ignore */
+      }
+    }
   }
 });
 

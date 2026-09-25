@@ -11,8 +11,16 @@ module.exports = {
       groupId: { type: Sequelize.INTEGER, allowNull: true },
       ownerId: { type: Sequelize.INTEGER, allowNull: true },
       version: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
-      createdAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
-      updatedAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
+      createdAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
+      updatedAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
     });
   },
   async down() {

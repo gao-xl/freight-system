@@ -30,7 +30,8 @@ async function send(cfg, payload) {
 }
 
 async function query(cfg, payload) {
-  if (!cfg || !cfg.enabled) return { ok: true, simulated: true, status: 'success', externalRef: payload.externalRef };
+  if (!cfg || !cfg.enabled)
+    return { ok: true, simulated: true, status: 'success', externalRef: payload.externalRef };
   return call(cfg, payload, 'query');
 }
 

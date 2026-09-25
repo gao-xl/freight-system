@@ -6,18 +6,42 @@ const { scopedFindOne } = require('../middleware/dataScope');
 const list = asyncHandler(async (req, res) => {
   const { bizType } = req.query;
   const where = bizType ? { bizType } : {};
-  const rows = await CustomField.findAll({ where, order: [['bizType', 'ASC'], ['sort', 'ASC'], ['id', 'ASC']] });
+  const rows = await CustomField.findAll({
+    where,
+    order: [
+      ['bizType', 'ASC'],
+      ['sort', 'ASC'],
+      ['id', 'ASC'],
+    ],
+  });
   ok(res, rows);
 });
 
 const create = asyncHandler(async (req, res) => {
-  const { bizType, fieldKey, label, fieldType = 'string', options, required = false, isList = false, enabled = true, sort = 10 } = req.body;
+  const {
+    bizType,
+    fieldKey,
+    label,
+    fieldType = 'string',
+    options,
+    required = false,
+    isList = false,
+    enabled = true,
+    sort = 10,
+  } = req.body;
   if (!bizType || !fieldKey || !label) return fail(res, 'bizType/fieldKey/label 必填');
   const exists = await CustomField.findOne({ where: { bizType, fieldKey } });
   if (exists) return fail(res, '该业务下字段标识已存在');
   const field = await CustomField.create({
-    bizType, fieldKey, label, fieldType, options: options ? JSON.stringify(options) : null,
-    required, isList, enabled, sort,
+    bizType,
+    fieldKey,
+    label,
+    fieldType,
+    options: options ? JSON.stringify(options) : null,
+    required,
+    isList,
+    enabled,
+    sort,
   });
   ok(res, field, '字段已创建');
 });
@@ -48,13 +72,28 @@ function customFieldValues(bizType, model) {
   const getValues = asyncHandler(async (req, res) => {
     const record = await scopedFindOne(req, model, { id: req.params.id });
     if (!record) return fail(res, '记录不存在', 1, 404);
-    const defs = await CustomField.findAll({ where: { bizType, enabled: true }, order: [['sort', 'ASC']] });
+    const defs = await CustomField.findAll({
+      where: { bizType, enabled: true },
+      order: [['sort', 'ASC']],
+    });
     let current = {};
-    try { current = record.customFields ? JSON.parse(record.customFields) : {}; } catch { /* ignore */ }
+    try {
+      current = record.customFields ? JSON.parse(record.customFields) : {};
+    } catch {
+      /* ignore */
+    }
     const fields = defs.map((d) => ({
       ...d.toJSON(),
       value: current[d.fieldKey] ?? '',
-      options: d.options ? (() => { try { return JSON.parse(d.options); } catch { return []; } })() : [],
+      options: d.options
+        ? (() => {
+            try {
+              return JSON.parse(d.options);
+            } catch {
+              return [];
+            }
+          })()
+        : [],
     }));
     ok(res, fields);
   });
@@ -64,7 +103,11 @@ function customFieldValues(bizType, model) {
     if (!record) return fail(res, '记录不存在', 1, 404);
     const defs = await CustomField.findAll({ where: { bizType, enabled: true } });
     let current = {};
-    try { current = record.customFields ? JSON.parse(record.customFields) : {}; } catch { /* ignore */ }
+    try {
+      current = record.customFields ? JSON.parse(record.customFields) : {};
+    } catch {
+      /* ignore */
+    }
     const updates = req.body; // { fieldKey: value, ... }
     // 仅保存已定义的字段
     const validKeys = new Set(defs.map((d) => d.fieldKey));

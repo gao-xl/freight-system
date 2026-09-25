@@ -65,7 +65,7 @@ async function queryContainer({ containerNo, billNo, yardCode }, userId) {
     containerNo,
     billNo,
     yardCode,
-    yardName: meta?.name || (YARD_LIST.find((y) => y.code === yardCode)?.name) || yardCode,
+    yardName: meta?.name || YARD_LIST.find((y) => y.code === yardCode)?.name || yardCode,
     status: result?.status || '在场',
     location: result?.location || '',
     eventTime: result?.eventTime || now,
@@ -105,7 +105,10 @@ async function records({ orderId, containerNo, billNo }) {
 }
 
 // 人工录入/修正场站状态
-async function manualUpsert({ orderId, containerNo, billNo, yardCode, yardName, status, location, eventTime }, userId) {
+async function manualUpsert(
+  { orderId, containerNo, billNo, yardCode, yardName, status, location, eventTime },
+  userId
+) {
   const rec = await YardRecord.create({
     orderId: orderId || null,
     containerNo,

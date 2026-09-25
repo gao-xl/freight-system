@@ -11,7 +11,9 @@ export const useQuotationTemplateStore = defineStore('quotationTemplate', {
         this.list = data.list;
         this.total = data.total;
         return data;
-      } finally { this.loading = false; }
+      } finally {
+        this.loading = false;
+      }
     },
     async match(params) {
       return await quotationTemplateAPI.match(params);

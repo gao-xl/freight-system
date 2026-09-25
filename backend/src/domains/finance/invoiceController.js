@@ -1,4 +1,16 @@
-const { FinanceRecord, Order, Customer, Supplier, Invoice, AccountingPeriod, PaymentRecord, CompanyProfile, CompanyAccount, InvoiceTitle, User } = require('../../services/dataAccess');
+const {
+  FinanceRecord,
+  Order,
+  Customer,
+  Supplier,
+  Invoice,
+  AccountingPeriod,
+  PaymentRecord,
+  CompanyProfile,
+  CompanyAccount,
+  InvoiceTitle,
+  User,
+} = require('../../services/dataAccess');
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode } = require('../../utils/response');
 const { Op } = require('sequelize');
@@ -31,6 +43,7 @@ const {
 const reconciliation = require('./reconciliationService');
 const { nextNumber } = require('../../services/numberingService');
 const events = require('../../services/eventBus');
+const { resolveTaxRate } = require('../../services/taxRateService');
 const auditService = require('../../core/auditService'); // A1/A2 加固：财务合规操作审计留痕
 
 // 发票号：优先按配置号段顺序发号，未配置则回退随机号（AR/AP 前缀）
@@ -43,17 +56,23 @@ async function issueInvoiceNo(invoiceType, groupId, transaction) {
 }
 
 // 构建数电票 CNY 明细行：原币 CNY 直接取，非 CNY 取费用本币折算；无明细时用发票金额兜底
+// 税率按「费用类别 + 国内外标志」自动带出（明细行已显式指定 sl 则优先，支持人工修改）
 function enrichInvoiceItems(inv, rawItems, fees) {
   const feeMap = {};
   for (const f of fees) feeMap[f.id] = f;
 
   const items = rawItems.map((item) => {
     const fee = feeMap[item.financeId];
-    const cnyAmount = inv.currency === 'CNY'
-      ? Number(item.amount || 0)
-      : (fee ? Number(fee.localAmount || 0) : Number(item.amount || 0));
-    const category = fee?.category || 'other';
+    const cnyAmount =
+      inv.currency === 'CNY'
+        ? Number(item.amount || 0)
+        : fee
+          ? Number(fee.localAmount || 0)
+          : Number(item.amount || 0);
+    const category = fee?.category || item.category || 'other';
+    const transportScope = fee?.transportScope || item.transportScope || null;
     const taxInfo = getTaxInfo(category);
+    const resolved = resolveTaxRate(category, transportScope);
     return {
       financeId: item.financeId || null,
       description: item.description || '',
@@ -62,6 +81,9 @@ function enrichInvoiceItems(inv, rawItems, fees) {
       originalAmount: Number(item.amount || 0),
       originalCurrency: item.currency || inv.currency || 'CNY',
       category,
+      transportScope,
+      sl: item.sl != null && item.sl !== '' ? Number(item.sl) : resolved.rate,
+      exempt: item.exempt != null ? !!item.exempt : resolved.exempt,
       spmc: taxInfo.name,
       spbm: taxInfo.code,
       spsl: 1,
@@ -73,12 +95,16 @@ function enrichInvoiceItems(inv, rawItems, fees) {
   // 无明细时用发票金额兜底（仅 CNY 发票）
   if (!items.length && inv.currency === 'CNY') {
     const taxInfo = getTaxInfo('transport_fee');
+    const resolved = resolveTaxRate('transport_fee', 'domestic');
     items.push({
       financeId: null,
       description: '货物运输服务',
       amount: Number(inv.amount) || 0,
       currency: 'CNY',
       category: 'transport_fee',
+      transportScope: 'domestic',
+      sl: resolved.rate,
+      exempt: resolved.exempt,
       spmc: taxInfo.name,
       spbm: taxInfo.code,
       spsl: 1,
@@ -157,10 +183,17 @@ async function loadInvoiceForDigitalTax(req, invoiceId) {
     bankAccount: '',
   };
 
-  // CNY 金额汇总
-  const totalJe = enrichedItems.reduce((s, i) => s + Number(i.amount), 0);
-  const taxRate = Number(inv.taxRate) || 0;
-  const totalSe = Number((totalJe * taxRate / 100).toFixed(2));
+  // CNY 金额汇总（税额按明细行各自税率逐行计算：混合税率/免税均正确）
+  const totalJe = Number(enrichedItems.reduce((s, i) => s + Number(i.amount), 0).toFixed(2));
+  const totalSe = Number(
+    enrichedItems
+      .reduce((s, i) => {
+        const rate = i.sl != null && i.sl !== '' ? Number(i.sl) : 0;
+        return s + Number(((Number(i.amount) * rate) / 100).toFixed(2));
+      }, 0)
+      .toFixed(2)
+  );
+  const taxRate = Number(inv.taxRate) || 0; // 发票层税率（信息性，沿用历史字段）
   const totalJshj = Number((totalJe + totalSe).toFixed(2));
 
   return {
@@ -169,31 +202,36 @@ async function loadInvoiceForDigitalTax(req, invoiceId) {
     originalCurrency: inv.currency,
     taxRate,
     buyer,
-    order: order ? {
-      orderNo: order.orderNo,
-      mode: order.mode,
-      originPlace: order.originPlace || '',
-      destPlace: order.destPlace || '',
-      cargoDesc: order.cargoDesc || '',
-      vehiclePlate,
-    } : null,
+    order: order
+      ? {
+          orderNo: order.orderNo,
+          mode: order.mode,
+          originPlace: order.originPlace || '',
+          destPlace: order.destPlace || '',
+          cargoDesc: order.cargoDesc || '',
+          vehiclePlate,
+        }
+      : null,
     items: enrichedItems,
     isFreight,
-    transport: isFreight ? {
-      qyd: order.originPlace || '',
-      ddd: order.destPlace || '',
-      ysgjzl: transportMode || '',
-      ysgjhp: vehiclePlate || '',
-      yshwmc: order.cargoDesc || '',
-    } : null,
+    transport: isFreight
+      ? {
+          qyd: order.originPlace || '',
+          ddd: order.destPlace || '',
+          ysgjzl: transportMode || '',
+          ysgjhp: vehiclePlate || '',
+          yshwmc: order.cargoDesc || '',
+        }
+      : null,
     remark: '',
     amount: totalJe,
     taxAmount: totalSe,
     totalAmount: totalJshj,
     // 非人民币发票无法转换时标记
-    currencyWarning: inv.currency !== 'CNY' && !enrichedItems.length
-      ? `发票原币 ${inv.currency}，需关联费用记录才能折算人民币`
-      : null,
+    currencyWarning:
+      inv.currency !== 'CNY' && !enrichedItems.length
+        ? `发票原币 ${inv.currency}，需关联费用记录才能折算人民币`
+        : null,
   };
 }
 
@@ -226,7 +264,8 @@ const invoiceList = asyncHandler(async (req, res) => {
       { model: Supplier, as: 'supplier', attributes: ['id', 'name'] },
     ],
     order: [['id', 'DESC']],
-    limit: pageLimit, offset: (pageNum - 1) * pageLimit,
+    limit: pageLimit,
+    offset: (pageNum - 1) * pageLimit,
   });
   ok(res, { list: rows, total: count, page: pageNum, pageSize: pageLimit });
 });
@@ -234,12 +273,14 @@ const invoiceList = asyncHandler(async (req, res) => {
 // 创建开票记录（含税率计算）
 // B2 数据隔离：订单须在用户可见范围内；D13 发票号并发冲突自动重试
 const createInvoice = asyncHandler(async (req, res) => {
-  const { invoiceType, orderId, customerId, supplierId, amount, currency, taxRate, remark } = req.body;
+  const { invoiceType, orderId, customerId, supplierId, amount, currency, taxRate, remark } =
+    req.body;
   if (!invoiceType) return fail(res, '请选择开票类型', 1, 400);
   const amt = Number(amount || 0);
   const tax = taxRate ? (amt * Number(taxRate)) / 100 : 0;
   // 有订单时自动填充收付对象（不可见订单视为不存在）
-  let cid = customerId, sid = supplierId;
+  let cid = customerId,
+    sid = supplierId;
   if (orderId && !cid && !sid) {
     const order = await scopedFindOne(req, Order, { id: orderId });
     if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
@@ -250,12 +291,26 @@ const createInvoice = asyncHandler(async (req, res) => {
   const t = await sequelize.transaction();
   try {
     const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
-    const inv = await Invoice.create({
-      invoiceNo, invoiceType, orderId, customerId: cid, supplierId: sid,
-      amount: amt, currency: currency || 'USD', taxRate: taxRate || 0, taxAmount: tax, totalAmount: amt + tax,
-      status: 'draft', remark, createdBy: req.user?.id,
-      groupId: me?.groupId || null, ownerId: req.user.id,
-    }, { transaction: t });
+    const inv = await Invoice.create(
+      {
+        invoiceNo,
+        invoiceType,
+        orderId,
+        customerId: cid,
+        supplierId: sid,
+        amount: amt,
+        currency: currency || 'USD',
+        taxRate: taxRate || 0,
+        taxAmount: tax,
+        totalAmount: amt + tax,
+        status: 'draft',
+        remark,
+        createdBy: req.user?.id,
+        groupId: me?.groupId || null,
+        ownerId: req.user.id,
+      },
+      { transaction: t }
+    );
     await t.commit();
     ok(res, inv, '开票记录已创建');
   } catch (e) {
@@ -277,23 +332,34 @@ const issueInvoice = asyncHandler(async (req, res) => {
 // 批量开票：POST /finance/invoices/batch-issue { ids: [] }
 const batchIssueInvoice = asyncHandler(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : String(req.body?.ids || '').split(','))
-    .map(Number).filter((n) => n > 0);
+    .map(Number)
+    .filter((n) => n > 0);
   if (!ids.length) return fail(res, '请选择要开具的发票', 1, 400);
   const succeeded = [];
   const failed = [];
   for (const id of ids) {
     const inv = await scopedFindOne(req, Invoice, { id });
-    if (!inv) { failed.push({ id, reason: '发票不存在' }); continue; }
+    if (!inv) {
+      failed.push({ id, reason: '发票不存在' });
+      continue;
+    }
     try {
       await assertOrderEditable(inv.orderId);
-      if (inv.status !== 'draft') { failed.push({ id, reason: `非草稿状态(${inv.status})` }); continue; }
+      if (inv.status !== 'draft') {
+        failed.push({ id, reason: `非草稿状态(${inv.status})` });
+        continue;
+      }
       await inv.update({ status: 'issued', issuedAt: new Date() });
       succeeded.push(id);
     } catch (e) {
       failed.push({ id, reason: e.message || '开票失败' });
     }
   }
-  ok(res, { succeeded, failed, total: succeeded.length + failed.length }, `批量开票完成：成功 ${succeeded.length} 张，失败 ${failed.length} 张`);
+  ok(
+    res,
+    { succeeded, failed, total: succeeded.length + failed.length },
+    `批量开票完成：成功 ${succeeded.length} 张，失败 ${failed.length} 张`
+  );
 });
 
 // N2 从费用勾选生成发票：POST /finance/invoices/from-fees { orderId, feeIds?, invoiceType, taxRate }
@@ -310,8 +376,16 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
   if (Array.isArray(feeIds) && feeIds.length) whereFees.id = { [Op.in]: feeIds };
   const fees = await FinanceRecord.findAll({ where: whereFees });
   const wantDir = invoiceType === 'payable' ? 'payable' : 'receivable';
-  const candidates = fees.filter((f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0);
-  if (!candidates.length) return fail(res, `该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`, 1, 400);
+  const candidates = fees.filter(
+    (f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0
+  );
+  if (!candidates.length)
+    return fail(
+      res,
+      `该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`,
+      1,
+      400
+    );
 
   // 按币种分组（同币种一张票）
   const byCurrency = {};
@@ -322,20 +396,56 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
   const me = await User.findByPk(req.user.id);
   const created = [];
   const t = await sequelize.transaction();
+  // 税率带出：显式传入 taxRate(>0) 视为全局覆盖；否则按「费用类别 + 国内外标志」逐行自动解析
+  const applyTax = (f) =>
+    Number(taxRate) > 0
+      ? { rate: Number(taxRate), exempt: false }
+      : resolveTaxRate(f.category, f.transportScope);
   try {
     for (const [currency, list] of Object.entries(byCurrency)) {
+      const lines = list.map((f) => {
+        const tx = applyTax(f);
+        return {
+          financeId: f.id,
+          description: f.description,
+          amount: Number(f.amount),
+          currency: f.currency,
+          category: f.category,
+          transportScope: f.transportScope,
+          sl: tx.rate,
+          exempt: tx.exempt,
+        };
+      });
       const amt = Number(list.reduce((s, f) => s + Number(f.amount), 0).toFixed(2));
-      const tax = Number(taxRate) ? Number((amt * Number(taxRate) / 100).toFixed(2)) : 0;
+      const tax = Number(
+        lines
+          .reduce((s, l) => s + Number(((Number(l.amount) * Number(l.sl)) / 100).toFixed(2)), 0)
+          .toFixed(2)
+      );
+      // 发票层税率：明细行税率一致时取该值，混合时置 0（税额以明细行逐行累加为准）
+      const distinctRates = new Set(lines.map((l) => (l.exempt ? 0 : Number(l.sl))));
+      const invTaxRate = distinctRates.size === 1 ? [...distinctRates][0] : 0;
       const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
-      const inv = await Invoice.create({
-        invoiceNo, invoiceType, orderId,
-        customerId: invoiceType === 'receivable' ? order.customerId : null,
-        supplierId: null,
-        amount: amt, currency, taxRate: Number(taxRate) || 0, taxAmount: tax, totalAmount: Number((amt + tax).toFixed(2)),
-        items: JSON.stringify(list.map((f) => ({ financeId: f.id, description: f.description, amount: Number(f.amount), currency: f.currency }))),
-        status: 'draft', createdBy: req.user?.id,
-        groupId: me?.groupId || null, ownerId: req.user.id,
-      }, { transaction: t });
+      const inv = await Invoice.create(
+        {
+          invoiceNo,
+          invoiceType,
+          orderId,
+          customerId: invoiceType === 'receivable' ? order.customerId : null,
+          supplierId: null,
+          amount: amt,
+          currency,
+          taxRate: invTaxRate,
+          taxAmount: tax,
+          totalAmount: Number((amt + tax).toFixed(2)),
+          items: JSON.stringify(lines),
+          status: 'draft',
+          createdBy: req.user?.id,
+          groupId: me?.groupId || null,
+          ownerId: req.user.id,
+        },
+        { transaction: t }
+      );
       for (const f of list) await f.update({ invoiceNo: inv.invoiceNo }, { transaction: t });
       created.push(inv);
     }
@@ -344,7 +454,11 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
     await t.rollback();
     throw e;
   }
-  ok(res, { count: created.length, invoices: created.map((i) => i.toJSON()) }, `已生成 ${created.length} 张发票`);
+  ok(
+    res,
+    { count: created.length, invoices: created.map((i) => i.toJSON()) },
+    `已生成 ${created.length} 张发票`
+  );
 });
 
 // 作废发票
@@ -398,11 +512,21 @@ const exportDigitalTax = asyncHandler(async (req, res) => {
   const buf = await buildDigitalTaxExcel(clientInvoices, seller, options);
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const filename = encodeURIComponent(`数电票批量导入_${dateStr}.xlsx`);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
   res.send(Buffer.from(buf));
 });
 
 module.exports = {
-  invoiceList, createInvoice, issueInvoice, batchIssueInvoice, createInvoiceFromFees, cancelInvoice, digitalTaxPreview, exportDigitalTax
+  invoiceList,
+  createInvoice,
+  issueInvoice,
+  batchIssueInvoice,
+  createInvoiceFromFees,
+  cancelInvoice,
+  digitalTaxPreview,
+  exportDigitalTax,
 };

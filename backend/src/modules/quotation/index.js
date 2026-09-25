@@ -19,27 +19,112 @@ module.exports = {
   models: [],
   routes(router) {
     // 报价
-    router.get('/quotations', authRequired, requirePermission('quotation', 'read'), quotationController.list);
-    router.get('/quotations/stats', authRequired, requirePermission('quotation', 'read'), quotationController.stats);
-    router.get('/quotations/:id', authRequired, requirePermission('quotation', 'read'), quotationController.get);
-    router.post('/quotations', authRequired, requirePermission('quotation', 'create'), quotationController.create);
-    router.put('/quotations/:id', authRequired, requirePermission('quotation', 'update'), quotationController.update);
-    router.delete('/quotations/:id', authRequired, requirePermission('quotation', 'delete'), quotationController.remove);
-    router.post('/quotations/:id/send', authRequired, requirePermission('quotation', 'update'), quotationController.send);
-    router.post('/quotations/:id/confirm', authRequired, requirePermission('quotation', 'update'), quotationController.confirm);
-    router.post('/quotations/:id/convert-order', authRequired, requirePermission('quotation', 'convert'), quotationController.convertOrder);
-    
+    router.get(
+      '/quotations',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationController.list
+    );
+    router.get(
+      '/quotations/stats',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationController.stats
+    );
+    router.get(
+      '/quotations/:id',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationController.get
+    );
+    router.post(
+      '/quotations',
+      authRequired,
+      requirePermission('quotation', 'create'),
+      quotationController.create
+    );
+    router.put(
+      '/quotations/:id',
+      authRequired,
+      requirePermission('quotation', 'update'),
+      quotationController.update
+    );
+    router.delete(
+      '/quotations/:id',
+      authRequired,
+      requirePermission('quotation', 'delete'),
+      quotationController.remove
+    );
+    router.post(
+      '/quotations/:id/send',
+      authRequired,
+      requirePermission('quotation', 'update'),
+      quotationController.send
+    );
+    router.post(
+      '/quotations/:id/confirm',
+      authRequired,
+      requirePermission('quotation', 'update'),
+      quotationController.confirm
+    );
+    router.post(
+      '/quotations/:id/convert-order',
+      authRequired,
+      requirePermission('quotation', 'convert'),
+      quotationController.convertOrder
+    );
+
     // AI 智能报价
-    router.post('/quotations/ai-parse', authRequired, requirePermission('quotation', 'read'), quotationController.aiParse);
-    router.post('/quotations/ai-generate', authRequired, requirePermission('quotation', 'read'), quotationController.aiGenerate);
+    router.post(
+      '/quotations/ai-parse',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationController.aiParse
+    );
+    router.post(
+      '/quotations/ai-generate',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationController.aiGenerate
+    );
 
     // 报价模板（P1-1）：/match 须在 /:id 之前
-    router.get('/quotation-templates', authRequired, requirePermission('quotation', 'read'), quotationTemplate.list);
-    router.get('/quotation-templates/match', authRequired, requirePermission('quotation', 'read'), quotationTemplate.match);
-    router.get('/quotation-templates/:id', authRequired, requirePermission('quotation', 'read'), quotationTemplate.get);
-    router.post('/quotation-templates', authRequired, requirePermission('quotation', 'create'), quotationTemplate.create);
-    router.put('/quotation-templates/:id', authRequired, requirePermission('quotation', 'update'), quotationTemplate.update);
-    router.delete('/quotation-templates/:id', authRequired, requirePermission('quotation', 'delete'), quotationTemplate.remove);
+    router.get(
+      '/quotation-templates',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationTemplate.list
+    );
+    router.get(
+      '/quotation-templates/match',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationTemplate.match
+    );
+    router.get(
+      '/quotation-templates/:id',
+      authRequired,
+      requirePermission('quotation', 'read'),
+      quotationTemplate.get
+    );
+    router.post(
+      '/quotation-templates',
+      authRequired,
+      requirePermission('quotation', 'create'),
+      quotationTemplate.create
+    );
+    router.put(
+      '/quotation-templates/:id',
+      authRequired,
+      requirePermission('quotation', 'update'),
+      quotationTemplate.update
+    );
+    router.delete(
+      '/quotation-templates/:id',
+      authRequired,
+      requirePermission('quotation', 'delete'),
+      quotationTemplate.remove
+    );
     // 运价（权限点仍为 quotation）：检索/比价/推荐须在 /:id 之前
     const g = (...args) => guard('quotation', ...args);
     router.get('/freight-rates/search', g('read'), freightRate.search);
@@ -51,7 +136,12 @@ module.exports = {
     router.post('/freight-rates/batch-update', g('update'), freightRate.batchUpdate);
     router.post('/freight-rates/:id/restore', g('update'), freightRate.restore); // U5 回收站恢复
     router.post('/freight-rates', g('create'), validate(S.freightRateCreate), freightRate.create);
-    router.put('/freight-rates/:id', g('update'), validate(S.freightRateUpdate), freightRate.update);
+    router.put(
+      '/freight-rates/:id',
+      g('update'),
+      validate(S.freightRateUpdate),
+      freightRate.update
+    );
     router.delete('/freight-rates/:id', g('delete'), freightRate.remove);
 
     // N1 费用模板
@@ -78,9 +168,20 @@ module.exports = {
      *         description: 运价列表
      *       401: { description: 未登录 }
      */
-    router.get('/portal/rates', authRequired, requireRole('customer', 'admin', 'manager', 'operator', 'finance', 'viewer'), portal.rates);
+    router.get(
+      '/portal/rates',
+      authRequired,
+      requireRole('customer', 'admin', 'manager', 'operator', 'finance', 'viewer'),
+      portal.rates
+    );
   },
   services: {},
   menu: { path: '/quotations', icon: 'PriceTag', permission: 'quotation:read' },
-  events: ['quotation.created', 'quotation.updated', 'quotation.deleted', 'quotation.confirmed', 'quotation.converted'],
+  events: [
+    'quotation.created',
+    'quotation.updated',
+    'quotation.deleted',
+    'quotation.confirmed',
+    'quotation.converted',
+  ],
 };

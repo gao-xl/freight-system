@@ -9,13 +9,30 @@
     @update:model-value="$emit('update:modelValue', $event)"
     @open="load"
   >
-    <div class="preview-body" v-loading="loading">
-      <iframe v-if="html" :srcdoc="html" class="preview-frame" title="模板预览" />
-      <el-empty v-else description="暂无预览内容" :image-size="80" />
+    <div
+      class="preview-body"
+      v-loading="loading"
+    >
+      <iframe
+        v-if="html"
+        :srcdoc="html"
+        class="preview-frame"
+        title="模板预览"
+      />
+      <el-empty
+        v-else
+        description="暂无预览内容"
+        :image-size="80"
+      />
     </div>
     <template #footer>
       <el-button @click="openNewWindow">在新窗口打开</el-button>
-      <el-button type="primary" :loading="loading" @click="refresh">刷新预览</el-button>
+      <el-button
+        type="primary"
+        :loading="loading"
+        @click="refresh"
+        >刷新预览</el-button
+      >
     </template>
   </el-dialog>
 </template>
@@ -49,11 +66,16 @@ async function load() {
   }
 }
 
-function refresh() { return load(); }
+function refresh() {
+  return load();
+}
 
 function openNewWindow() {
   const w = window.open('', '_blank');
-  if (w) { w.document.write(html.value); w.document.close(); }
+  if (w) {
+    w.document.write(html.value);
+    w.document.close();
+  }
 }
 
 defineExpose({ refresh });

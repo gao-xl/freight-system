@@ -7,21 +7,44 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { normalizeTables, groupTablesByModule, allowedTables, BACKUP_MODULES } = require('../src/services/backupModules');
-const { parsePgRestoreList, listServerBackups, deleteServerBackup } = require('../src/services/backupRestoreService');
+const {
+  normalizeTables,
+  groupTablesByModule,
+  allowedTables,
+  BACKUP_MODULES,
+} = require('../src/services/backupModules');
+const {
+  parsePgRestoreList,
+  listServerBackups,
+  deleteServerBackup,
+} = require('../src/services/backupRestoreService');
 const { sanitizeEnvFile } = require('../scripts/backup');
 
 describe('业务模块-表映射（backupModules）', () => {
   test('allowedTables 覆盖全部业务表', () => {
     const allowed = allowedTables();
     // 关键业务表必须可恢复
-    for (const t of ['Orders', 'Customers', 'FinanceRecords', 'Bookings', 'Suppliers', 'Users', 'Invoices']) {
+    for (const t of [
+      'Orders',
+      'Customers',
+      'FinanceRecords',
+      'Bookings',
+      'Suppliers',
+      'Users',
+      'Invoices',
+    ]) {
       assert.ok(allowed.has(t), `应允许表 ${t}`);
     }
   });
 
   test('normalizeTables 只保留白名单表并去重', () => {
-    const { valid, invalid } = normalizeTables(['Orders', 'Orders', 'Customers', "users'; DROP TABLE Orders;--", 'NotATable']);
+    const { valid, invalid } = normalizeTables([
+      'Orders',
+      'Orders',
+      'Customers',
+      "users'; DROP TABLE Orders;--",
+      'NotATable',
+    ]);
     assert.deepEqual(valid, ['Orders', 'Customers']);
     assert.deepEqual(invalid, ["users'; DROP TABLE Orders;--", 'NotATable']);
   });
@@ -70,7 +93,8 @@ describe('pg_restore --list 解析（parsePgRestoreList）', () => {
   test('引号内含空格或空输入均安全', () => {
     assert.deepEqual(parsePgRestoreList(''), []);
     assert.deepEqual(parsePgRestoreList(';;;;;'), []);
-    const quoted = '2; 16385 16385 TABLE public "Weird Name" postgres\n3; 0 0 TABLE DATA public "Weird Name" postgres';
+    const quoted =
+      '2; 16385 16385 TABLE public "Weird Name" postgres\n3; 0 0 TABLE DATA public "Weird Name" postgres';
     assert.deepEqual(parsePgRestoreList(quoted), ['Weird Name']);
   });
 
@@ -93,7 +117,10 @@ describe('服务器备份列表 / 删除（listServerBackups / deleteServerBacku
     process.env.BACKUP_DIR = dir;
     try {
       fs.writeFileSync(path.join(dir, 'freight-backup-20260809-120000.tar.gz'), Buffer.alloc(10));
-      fs.writeFileSync(path.join(dir, 'freight-prerestore-20260809-130000.tar.gz'), Buffer.alloc(20));
+      fs.writeFileSync(
+        path.join(dir, 'freight-prerestore-20260809-130000.tar.gz'),
+        Buffer.alloc(20)
+      );
       fs.writeFileSync(path.join(dir, 'notes.txt'), 'ignored');
       const items = listServerBackups();
       assert.equal(items.length, 2);
@@ -118,7 +145,11 @@ describe('服务器备份列表 / 删除（listServerBackups / deleteServerBacku
       const r = deleteServerBackup('freight-backup-20260809-120000.tar.gz');
       assert.equal(r.ok, true);
       assert.equal(fs.existsSync(path.join(dir, 'freight-backup-20260809-120000.tar.gz')), false);
-      assert.equal(deleteServerBackup('freight-backup-20260809-120000.tar.gz').ok, false, '重复删除应报不存在');
+      assert.equal(
+        deleteServerBackup('freight-backup-20260809-120000.tar.gz').ok,
+        false,
+        '重复删除应报不存在'
+      );
     } finally {
       process.env.BACKUP_DIR = oldDir;
       fs.rmSync(dir, { recursive: true, force: true });

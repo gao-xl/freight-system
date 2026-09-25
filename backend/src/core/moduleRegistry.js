@@ -29,8 +29,17 @@ const { logger } = require('../utils/logger');
 
 // 协议白名单：用于拼写纠错提示（例如把 routes 写成 route）
 const PROTOCOL_FIELDS = new Set([
-  'name', 'title', 'dependencies', 'models', 'routes',
-  'services', 'seed', 'menu', 'events', 'autoMount', 'legacy',
+  'name',
+  'title',
+  'dependencies',
+  'models',
+  'routes',
+  'services',
+  'seed',
+  'menu',
+  'events',
+  'autoMount',
+  'legacy',
 ]);
 
 class ModuleRegistryImpl {
@@ -45,16 +54,22 @@ class ModuleRegistryImpl {
   validate(mod) {
     const errors = [];
     if (!mod || typeof mod !== 'object') return ['模块导出不是对象'];
-    if (typeof mod.name !== 'string' || !mod.name.trim()) errors.push('缺少必填字段 name（非空字符串）');
-    if (mod.dependencies !== undefined && !Array.isArray(mod.dependencies)) errors.push('dependencies 必须是数组');
+    if (typeof mod.name !== 'string' || !mod.name.trim())
+      errors.push('缺少必填字段 name（非空字符串）');
+    if (mod.dependencies !== undefined && !Array.isArray(mod.dependencies))
+      errors.push('dependencies 必须是数组');
     if (mod.models !== undefined && !Array.isArray(mod.models)) errors.push('models 必须是数组');
-    if (mod.routes !== undefined && typeof mod.routes !== 'function') errors.push('routes 必须是函数 (router, mw) => void');
-    if (mod.services !== undefined && (typeof mod.services !== 'object' || mod.services === null)) errors.push('services 必须是对象');
+    if (mod.routes !== undefined && typeof mod.routes !== 'function')
+      errors.push('routes 必须是函数 (router, mw) => void');
+    if (mod.services !== undefined && (typeof mod.services !== 'object' || mod.services === null))
+      errors.push('services 必须是对象');
     if (mod.seed !== undefined && typeof mod.seed !== 'function') errors.push('seed 必须是函数');
-    if (mod.menu !== undefined && (typeof mod.menu !== 'object' || mod.menu === null)) errors.push('menu 必须是对象');
+    if (mod.menu !== undefined && (typeof mod.menu !== 'object' || mod.menu === null))
+      errors.push('menu 必须是对象');
     if (mod.events !== undefined) {
       if (!Array.isArray(mod.events)) errors.push('events 必须是数组');
-      else if (mod.events.some((e) => typeof e !== 'string')) errors.push('events 数组元素必须是字符串');
+      else if (mod.events.some((e) => typeof e !== 'string'))
+        errors.push('events 数组元素必须是字符串');
     }
     return errors;
   }
@@ -155,9 +170,9 @@ class ModuleRegistryImpl {
 
     logger.info(
       `[MODULE] 目录扫描完成: 已加载 ${result.loaded.length} 个` +
-      `${result.loaded.length ? ` (${result.loaded.join(', ')})` : ''}` +
-      `${result.skipped.length ? `，跳过 ${result.skipped.length} 个` : ''}` +
-      `${result.errors.length ? `，失败 ${result.errors.length} 个` : ''}`
+        `${result.loaded.length ? ` (${result.loaded.join(', ')})` : ''}` +
+        `${result.skipped.length ? `，跳过 ${result.skipped.length} 个` : ''}` +
+        `${result.errors.length ? `，失败 ${result.errors.length} 个` : ''}`
     );
     return result;
   }

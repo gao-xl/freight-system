@@ -1,6 +1,15 @@
 <template>
-  <el-drawer v-model="show" :title="doc.title || doc.docNo || '单证识别'" size="72%" destroy-on-close @open="loadDetail">
-    <div v-loading="loading" class="rec-wrap">
+  <el-drawer
+    v-model="show"
+    :title="doc.title || doc.docNo || '单证识别'"
+    size="72%"
+    destroy-on-close
+    @open="loadDetail"
+  >
+    <div
+      v-loading="loading"
+      class="rec-wrap"
+    >
       <div class="rec-left">
         <div class="rec-label">识别文本（{{ methodText }}）</div>
         <pre class="raw-body">{{ doc.extractedText || '（暂无识别文本）' }}</pre>
@@ -12,23 +21,71 @@
         <template v-else>
           <div class="rec-label">
             AI 抽取字段
-            <el-tag size="small" :type="confidenceType">{{ confidenceText }}</el-tag>
-            <el-tag v-if="doc.aiAppliedAt" size="small" type="info">已应用 {{ shortTime(doc.aiAppliedAt) }}</el-tag>
+            <el-tag
+              size="small"
+              :type="confidenceType"
+              >{{ confidenceText }}</el-tag
+            >
+            <el-tag
+              v-if="doc.aiAppliedAt"
+              size="small"
+              type="info"
+              >已应用 {{ shortTime(doc.aiAppliedAt) }}</el-tag
+            >
           </div>
           <div class="fields-form">
-            <div v-for="f in fieldDefs" :key="f.key" class="field-item">
-              <el-checkbox v-model="checked[f.key]" :disabled="isEmpty(form[f.key])" />
+            <div
+              v-for="f in fieldDefs"
+              :key="f.key"
+              class="field-item"
+            >
+              <el-checkbox
+                v-model="checked[f.key]"
+                :disabled="isEmpty(form[f.key])"
+              />
               <span class="field-name">{{ f.label }}</span>
-              <el-input-number v-if="f.numeric" v-model="form[f.key]" :controls="false" style="width:140px" />
-              <el-input v-else v-model="form[f.key]" style="width:220px" />
+              <el-input-number
+                v-if="f.numeric"
+                v-model="form[f.key]"
+                :controls="false"
+                style="width: 140px"
+              />
+              <el-input
+                v-else
+                v-model="form[f.key]"
+                style="width: 220px"
+              />
             </div>
           </div>
-          <div v-if="ai.notes" class="ai-notes">AI 说明：{{ ai.notes }}</div>
+          <div
+            v-if="ai.notes"
+            class="ai-notes"
+          >
+            AI 说明：{{ ai.notes }}
+          </div>
           <div class="apply-bar">
-            <el-select v-model="orderId" filterable remote :remote-method="searchOrders" placeholder="选择要应用的订单" style="width:100%" clearable>
-              <el-option v-for="o in orders" :key="o.id" :label="`${o.orderNo}${o.cargoDesc ? ' - ' + o.cargoDesc : ''}`" :value="o.id" />
+            <el-select
+              v-model="orderId"
+              filterable
+              remote
+              :remote-method="searchOrders"
+              placeholder="选择要应用的订单"
+              style="width: 100%"
+              clearable
+            >
+              <el-option
+                v-for="o in orders"
+                :key="o.id"
+                :label="`${o.orderNo}${o.cargoDesc ? ' - ' + o.cargoDesc : ''}`"
+                :value="o.id"
+              />
             </el-select>
-            <el-button type="primary" :loading="applying" @click="apply">应用到订单</el-button>
+            <el-button
+              type="primary"
+              :loading="applying"
+              @click="apply"
+              >应用到订单</el-button
+            >
           </div>
         </template>
       </div>
@@ -41,7 +98,11 @@ import { ref, reactive, computed, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { documentAPI, orderAPI, documentApplyAI } from '@/api';
 
-const props = defineProps({ modelValue: Boolean, docId: [Number, String], linkedOrderId: [Number, String, null] });
+const props = defineProps({
+  modelValue: Boolean,
+  docId: [Number, String],
+  linkedOrderId: [Number, String, null],
+});
 const emit = defineEmits(['update:modelValue', 'refresh']);
 
 const show = computed({
@@ -84,9 +145,13 @@ const fieldDefs = [
 
 const methodText = computed(() => (ai.method === 'ocr' ? '图片/扫描件 OCR' : '文件文本层'));
 const confidenceText = computed(() => (ai.confidence ? `置信度 ${ai.confidence}` : ''));
-const confidenceType = computed(() => (ai.confidence === 'high' ? 'success' : ai.confidence === 'medium' ? 'warning' : 'danger'));
+const confidenceType = computed(() =>
+  ai.confidence === 'high' ? 'success' : ai.confidence === 'medium' ? 'warning' : 'danger'
+);
 
-function isEmpty(v) { return v === null || v === undefined || String(v).trim() === ''; }
+function isEmpty(v) {
+  return v === null || v === undefined || String(v).trim() === '';
+}
 
 async function loadDetail() {
   if (!props.docId) return;
@@ -95,7 +160,11 @@ async function loadDetail() {
     const data = await documentAPI.get(props.docId);
     doc.value = data || {};
     let parsed = null;
-    try { parsed = JSON.parse(doc.value.aiResult || 'null'); } catch { parsed = null; }
+    try {
+      parsed = JSON.parse(doc.value.aiResult || 'null');
+    } catch {
+      parsed = null;
+    }
     ai.done = doc.value.aiStatus === 'done' && !!parsed;
     ai.fields = parsed?.fields || {};
     ai.notes = parsed?.notes || '';
@@ -107,7 +176,9 @@ async function loadDetail() {
     }
     orderId.value = doc.value.orderId || null;
     if (!orderId.value) searchOrders('');
-  } finally { loading.value = false; }
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function searchOrders(kw) {
@@ -131,23 +202,89 @@ async function apply() {
     ElMessage.success(`已应用到订单 ${data.orderNo}（${(data.appliedKeys || []).length} 个字段）`);
     emit('refresh');
     show.value = false;
-  } finally { applying.value = false; }
+  } finally {
+    applying.value = false;
+  }
 }
 
-function shortTime(t) { return String(t || '').replace('T', ' ').slice(0, 16); }
+function shortTime(t) {
+  return String(t || '')
+    .replace('T', ' ')
+    .slice(0, 16);
+}
 
-watch(() => props.modelValue, (v) => { if (v) loadDetail(); });
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (v) loadDetail();
+  }
+);
 </script>
 
 <style scoped>
-.rec-wrap { display: flex; gap: 16px; height: 100%; }
-.rec-left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.rec-right { flex: 1.2; display: flex; flex-direction: column; min-width: 0; }
-.rec-label { font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
-.raw-body { flex: 1; overflow: auto; background: #f7f8fa; border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0; }
-.fields-form { flex: 1; overflow: auto; border: 1px solid #ebeef5; border-radius: 6px; padding: 10px 12px; }
-.field-item { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.field-name { width: 84px; color: #606266; font-size: 13px; flex-shrink: 0; }
-.ai-notes { margin-top: 8px; color: #909399; font-size: 12px; }
-.apply-bar { display: flex; gap: 10px; margin-top: 12px; }
+.rec-wrap {
+  display: flex;
+  gap: 16px;
+  height: 100%;
+}
+.rec-left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rec-right {
+  flex: 1.2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rec-label {
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.raw-body {
+  flex: 1;
+  overflow: auto;
+  background: #f7f8fa;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+}
+.fields-form {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.field-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.field-name {
+  width: 84px;
+  color: #606266;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.ai-notes {
+  margin-top: 8px;
+  color: #909399;
+  font-size: 12px;
+}
+.apply-bar {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
 </style>

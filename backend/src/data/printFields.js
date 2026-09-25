@@ -1,9 +1,12 @@
+'use strict';
+
 // 打印字段变量库
 // 按单据类型（docType）提供可打印字段元数据，供设计器左侧字段库展示。
 // key 语法：`数据源.字段`，支持聚合嵌套（order.customer.name）。
 
 const FIELDS = {
-  bl: [ // 提单（P0：增加 BL 模型字段，支持主单/分单套打）
+  bl: [
+    // 提单（P0：增加 BL 模型字段，支持主单/分单套打）
     { key: 'bl.blNo', label: '提单号', group: '提单', type: 'string' },
     { key: 'bl.blType', label: '提单类型', group: '提单', type: 'string' },
     { key: 'bl.vessel', label: '船名', group: '提单', type: 'string' },
@@ -32,7 +35,8 @@ const FIELDS = {
     { key: 'order.etd', label: '预计发运', group: '订单', type: 'date' },
     { key: 'order.eta', label: '预计到港', group: '订单', type: 'date' },
   ],
-  invoice: [ // 发票（D3 修正：取数改按 Invoice 模型，字段库补齐 Invoice 自身字段）
+  invoice: [
+    // 发票（D3 修正：取数改按 Invoice 模型，字段库补齐 Invoice 自身字段）
     { key: 'invoice.invoiceNo', label: '发票号', group: '发票', type: 'string' },
     { key: 'invoice.invoiceType', label: '发票类型', group: '发票', type: 'string' },
     { key: 'invoice.amount', label: '开票金额(不含税)', group: '发票', type: 'money' },
@@ -50,7 +54,8 @@ const FIELDS = {
     { key: 'order.totalAmount', label: '订单金额', group: '订单', type: 'money' },
     { key: 'order.currency', label: '订单币种', group: '订单', type: 'string' },
   ],
-  packing_list: [ // 装箱单
+  packing_list: [
+    // 装箱单
     { key: 'order.orderNo', label: '订单号', group: '订单', type: 'string' },
     { key: 'order.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'order.cargoDesc', label: '货描', group: '订单', type: 'string' },
@@ -59,7 +64,8 @@ const FIELDS = {
     { key: 'order.cargoVolume', label: '体积(m³)', group: '订单', type: 'number' },
     { key: 'order.containerNo', label: '箱号', group: '订单', type: 'string' },
   ],
-  quotation: [ // 报价单
+  quotation: [
+    // 报价单
     { key: 'quotation.quoteNo', label: '报价单号', group: '报价', type: 'string' },
     { key: 'quotation.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'quotation.mode', label: '运输方式', group: '报价', type: 'string' },
@@ -71,7 +77,8 @@ const FIELDS = {
     { key: 'quotation.totalAmount', label: '总额', group: '报价', type: 'money' },
     { key: 'quotation.validUntil', label: '有效期', group: '报价', type: 'date' },
   ],
-  debit_note: [ // 借记通知单（P0：增加 DebitNote 模型字段）
+  debit_note: [
+    // 借记通知单（P0：增加 DebitNote 模型字段）
     { key: 'debitNote.debitNoteNo', label: '借记通知单号', group: '单据', type: 'string' },
     { key: 'debitNote.amount', label: '金额(不含税)', group: '单据', type: 'money' },
     { key: 'debitNote.taxRate', label: '税率(%)', group: '单据', type: 'string' },
@@ -99,7 +106,8 @@ const FIELDS = {
     { key: 'booking.supplier.name', label: '承运人', group: '订舱', type: 'string' },
     { key: 'finance', label: '费用明细', group: '财务', type: 'table' },
   ],
-  customs: [ // 报关单
+  customs: [
+    // 报关单
     { key: 'order.orderNo', label: '订单号', group: '订单', type: 'string' },
     { key: 'order.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'customs.declNo', label: '报关单号', group: '报关', type: 'string' },
@@ -109,13 +117,19 @@ const FIELDS = {
     { key: 'customs.status', label: '报关状态', group: '报关', type: 'string' },
     { key: 'customs.submitDate', label: '申报日期', group: '报关', type: 'date' },
   ],
-  statement: [ // 对账单（D4：支持按客户+周期聚合，summary 来自 statementSummary）
+  statement: [
+    // 对账单（D4：支持按客户+周期聚合，summary 来自 statementSummary）
     { key: 'order.orderNo', label: '订单号', group: '订单', type: 'string' },
     { key: 'order.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'statementSummary.statementNo', label: '账单号', group: '汇总', type: 'string' },
     { key: 'statementSummary.periodFrom', label: '对账期间(起)', group: '汇总', type: 'string' },
     { key: 'statementSummary.periodTo', label: '对账期间(止)', group: '汇总', type: 'string' },
-    { key: 'statementSummary.openingReceivable', label: '期初应收(未收)', group: '汇总', type: 'money' },
+    {
+      key: 'statementSummary.openingReceivable',
+      label: '期初应收(未收)',
+      group: '汇总',
+      type: 'money',
+    },
     { key: 'statementSummary.periodReceivable', label: '本期应收', group: '汇总', type: 'money' },
     { key: 'statementSummary.received', label: '本期已收', group: '汇总', type: 'money' },
     { key: 'statementSummary.receivableBalance', label: '未收余额', group: '汇总', type: 'money' },
@@ -123,7 +137,8 @@ const FIELDS = {
     { key: 'statementSummary.orderCount', label: '订单数', group: '汇总', type: 'number' },
     { key: 'finance', label: '财务明细', group: '财务', type: 'table' },
   ],
-  order: [ // 订单操作单
+  order: [
+    // 订单操作单
     { key: 'order.orderNo', label: '订单号', group: '订单', type: 'string' },
     { key: 'order.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'order.type', label: '进出口', group: '订单', type: 'string' },
@@ -138,7 +153,8 @@ const FIELDS = {
     { key: 'order.eta', label: '预计到港', group: '订单', type: 'date' },
     { key: 'order.totalAmount', label: '总金额', group: '订单', type: 'money' },
   ],
-  settlement: [ // 结算单
+  settlement: [
+    // 结算单
     { key: 'order.orderNo', label: '订单号', group: '订单', type: 'string' },
     { key: 'order.customer.name', label: '客户名称', group: '客户', type: 'string' },
     { key: 'finance', label: '结算明细', group: '财务', type: 'table' },
@@ -200,7 +216,9 @@ function defaultContent(docType) {
       { type: 'footer', text: '本单由货代管理系统生成' },
     ],
   };
-  const fields = (FIELDS[docType] || []).slice(0, 8).map((f) => ({ key: f.key, label: f.label, show: true, type: f.type }));
+  const fields = (FIELDS[docType] || [])
+    .slice(0, 8)
+    .map((f) => ({ key: f.key, label: f.label, show: true, type: f.type }));
   base.blocks[1].fields = fields;
   return base;
 }

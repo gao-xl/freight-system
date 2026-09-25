@@ -10,14 +10,24 @@ const axios = require('axios');
 const code = 'ai_chat';
 
 function safeParse(str) {
-  try { return str ? JSON.parse(str) : {}; } catch { return {}; }
+  try {
+    return str ? JSON.parse(str) : {};
+  } catch {
+    return {};
+  }
 }
 
 async function callCompletion(cfg, payload) {
-  const baseUrl = (cfg.baseUrl || process.env.AI_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+  const baseUrl = (
+    cfg.baseUrl ||
+    process.env.AI_BASE_URL ||
+    'https://openrouter.ai/api/v1'
+  ).replace(/\/+$/, '');
   const apiKey = cfg.apiKey || process.env.AI_API_KEY || '';
   if (!apiKey) {
-    const e = new Error('AI 对接未配置 API Key（请在外面对接页配置 ai_chat 的 apiKey，或设置环境变量 AI_API_KEY）');
+    const e = new Error(
+      'AI 对接未配置 API Key（请在外面对接页配置 ai_chat 的 apiKey，或设置环境变量 AI_API_KEY）'
+    );
     e.code = 'AI_NOT_CONFIGURED';
     throw e;
   }
@@ -32,22 +42,26 @@ async function callCompletion(cfg, payload) {
   else if (payload.user) messages.push({ role: 'user', content: payload.user });
   if (!messages.length) throw new Error('AI 请求缺少对话内容');
 
-  const resp = await axios.post(`${baseUrl}/chat/completions`, {
-    model,
-    messages,
-    temperature,
-    max_tokens: maxTokens,
-    response_format: payload.json ? { type: 'json_object' } : undefined,
-  }, {
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      // OpenRouter 要求这两个 header（可选但建议）
-      'HTTP-Referer': 'https://freight.internal',
-      'X-Title': 'Freight System',
+  const resp = await axios.post(
+    `${baseUrl}/chat/completions`,
+    {
+      model,
+      messages,
+      temperature,
+      max_tokens: maxTokens,
+      response_format: payload.json ? { type: 'json_object' } : undefined,
     },
-    timeout: 30000,
-  });
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        // OpenRouter 要求这两个 header（可选但建议）
+        'HTTP-Referer': 'https://freight.internal',
+        'X-Title': 'Freight System',
+      },
+      timeout: 30000,
+    }
+  );
 
   const choice = resp.data && resp.data.choices && resp.data.choices[0];
   return {

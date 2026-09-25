@@ -7,11 +7,30 @@ const fs = require('fs');
 const { logger } = require('../utils/logger');
 const config = require('../config');
 
-let mammoth = null, wordExtractor = null, pdfParse = null, xlsxLib = null;
-try { mammoth = require('mammoth'); } catch (e) { /* optional */ }
-try { wordExtractor = require('word-extractor'); } catch (e) { /* optional */ }
-try { pdfParse = require('pdf-parse'); } catch (e) { /* optional */ }
-try { xlsxLib = require('xlsx'); } catch (e) { /* optional */ }
+let mammoth = null,
+  wordExtractor = null,
+  pdfParse = null,
+  xlsxLib = null;
+try {
+  mammoth = require('mammoth');
+} catch (e) {
+  /* optional */
+}
+try {
+  wordExtractor = require('word-extractor');
+} catch (e) {
+  /* optional */
+}
+try {
+  pdfParse = require('pdf-parse');
+} catch (e) {
+  /* optional */
+}
+try {
+  xlsxLib = require('xlsx');
+} catch (e) {
+  /* optional */
+}
 
 const ocrService = require('./ocrService');
 const aiService = require('./aiService');
@@ -59,7 +78,8 @@ async function extractFile(filePath, originalName = '') {
       for (const name of wb.SheetNames) {
         const rows = xlsxLib.utils.sheet_to_json(wb.Sheets[name], { header: 1 });
         for (const row of rows) {
-          if (Array.isArray(row)) parts.push(row.filter((c) => c !== null && c !== undefined).join(' '));
+          if (Array.isArray(row))
+            parts.push(row.filter((c) => c !== null && c !== undefined).join(' '));
         }
       }
       return { text: parts.join('\n'), method: 'text' };
@@ -89,7 +109,14 @@ async function runAiExtract(text, docType, method) {
     const r = await aiService.extract({ text, docType });
     return { ...r, method };
   } catch (e) {
-    return { ...base, success: false, notes: e.code === 'AI_NOT_ENABLED' ? 'AI 未启用：已保存识别文本，启用 AI 后可手动重新识别' : `AI 抽取失败：${e.message}` };
+    return {
+      ...base,
+      success: false,
+      notes:
+        e.code === 'AI_NOT_ENABLED'
+          ? 'AI 未启用：已保存识别文本，启用 AI 后可手动重新识别'
+          : `AI 抽取失败：${e.message}`,
+    };
   }
 }
 
@@ -100,7 +127,12 @@ async function extractAndSave(document) {
   try {
     const filePath = path.resolve(__dirname, '../../uploads', document.filePath);
     if (!fs.existsSync(filePath)) {
-      await document.update({ extractionStatus: 'failed', extractedText: '', aiStatus: 'failed', aiResult: JSON.stringify({ success: false, notes: '文件不存在' }) });
+      await document.update({
+        extractionStatus: 'failed',
+        extractedText: '',
+        aiStatus: 'failed',
+        aiResult: JSON.stringify({ success: false, notes: '文件不存在' }),
+      });
       return;
     }
     const { text, method } = await extractFile(filePath, document.originalName);
@@ -113,7 +145,12 @@ async function extractAndSave(document) {
       aiResult: JSON.stringify(ai),
     };
     await document.update(update);
-    logger.info('[EXTRACT] 单证提取+AI抽取完成', { id: document.id, chars: text.length, method, aiOk });
+    logger.info('[EXTRACT] 单证提取+AI抽取完成', {
+      id: document.id,
+      chars: text.length,
+      method,
+      aiOk,
+    });
   } catch (e) {
     if (e.code === 'EXTRACT_TOO_LARGE') {
       // D9：超限文件不提取；extractionStatus 枚举无 'skipped'，用 'none' 表示未提取
@@ -122,12 +159,14 @@ async function extractAndSave(document) {
     }
     logger.error('[EXTRACT] 单证提取失败', { id: document.id, message: e.message });
     const note = e.code === 'OCR_PDF_RASTERIZE_UNAVAILABLE' ? e.message : `提取失败：${e.message}`;
-    await document.update({
-      extractionStatus: 'failed',
-      extractedText: '',
-      aiStatus: 'failed',
-      aiResult: JSON.stringify({ success: false, notes: note }),
-    }).catch(() => {});
+    await document
+      .update({
+        extractionStatus: 'failed',
+        extractedText: '',
+        aiStatus: 'failed',
+        aiResult: JSON.stringify({ success: false, notes: note }),
+      })
+      .catch(() => {});
   }
 }
 

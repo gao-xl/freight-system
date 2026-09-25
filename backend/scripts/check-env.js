@@ -38,7 +38,12 @@ function run(cmd, args, timeoutMs = 8000) {
   try {
     const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
     if (r.error && r.error.code === 'ENOENT') return { ok: false, code: 'ENOENT' };
-    return { ok: r.status === 0, code: r.status, stdout: (r.stdout || '').trim(), stderr: (r.stderr || '').trim() };
+    return {
+      ok: r.status === 0,
+      code: r.status,
+      stdout: (r.stdout || '').trim(),
+      stderr: (r.stderr || '').trim(),
+    };
   } catch (e) {
     return { ok: false, code: e.code, stderr: e.message };
   }
@@ -48,9 +53,18 @@ function portFree(port, timeoutMs = 1200) {
   return new Promise((resolve) => {
     const socket = net.connect({ port, host: '127.0.0.1' });
     socket.setTimeout(timeoutMs);
-    socket.once('connect', () => { socket.destroy(); resolve(false); });
-    socket.once('error', () => { socket.destroy(); resolve(true); });
-    socket.once('timeout', () => { socket.destroy(); resolve(true); });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once('error', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('timeout', () => {
+      socket.destroy();
+      resolve(true);
+    });
   });
 }
 
@@ -60,10 +74,7 @@ function humanGb(bytes) {
 
 // 读取 .env（backend 优先，仓库根兜底），返回 { path, content } 或 null
 function findEnv() {
-  const candidates = [
-    path.join(BACKEND_ROOT, '.env'),
-    path.join(REPO_ROOT, '.env'),
-  ];
+  const candidates = [path.join(BACKEND_ROOT, '.env'), path.join(REPO_ROOT, '.env')];
   for (const abs of candidates) {
     if (fs.existsSync(abs)) return { abs, content: fs.readFileSync(abs, 'utf8') };
   }
@@ -96,10 +107,15 @@ function checkDocker() {
     key: 'docker',
     label: 'Docker 已安装且守护进程运行',
     ok: r.ok,
-    detail: r.ok ? 'Docker 守护进程运行中' : (r.code === 'ENOENT' ? '未找到 docker 命令' : 'docker info 失败，守护进程可能未启动'),
-    fix: r.code === 'ENOENT'
-      ? '请安装 Docker：https://docs.docker.com/get-docker/（Windows 用 Docker Desktop）'
-      : '请启动 Docker 守护进程：sudo systemctl start docker（或打开 Docker Desktop）',
+    detail: r.ok
+      ? 'Docker 守护进程运行中'
+      : r.code === 'ENOENT'
+        ? '未找到 docker 命令'
+        : 'docker info 失败，守护进程可能未启动',
+    fix:
+      r.code === 'ENOENT'
+        ? '请安装 Docker：https://docs.docker.com/get-docker/（Windows 用 Docker Desktop）'
+        : '请启动 Docker 守护进程：sudo systemctl start docker（或打开 Docker Desktop）',
   };
 }
 
@@ -234,7 +250,7 @@ async function main() {
   let failed = 0;
   let advised = 0;
   for (const c of checks) {
-    const mark = c.ok ? PASS : (c.advisory ? NOTE : FAIL);
+    const mark = c.ok ? PASS : c.advisory ? NOTE : FAIL;
     if (!c.ok && !c.advisory) failed += 1;
     if (!c.ok && c.advisory) advised += 1;
     console.log(`${mark} ${c.label}`);
@@ -247,7 +263,9 @@ async function main() {
 
   console.log('--------------------------------------------------');
   const totalOk = checks.filter((c) => c.ok).length;
-  console.log(`汇总: ${totalOk}/${checks.length} 项通过${advised ? `，${advised} 项为建议（时区）` : ''}`);
+  console.log(
+    `汇总: ${totalOk}/${checks.length} 项通过${advised ? `，${advised} 项为建议（时区）` : ''}`
+  );
   console.log('');
 
   if (failed === 0) {
@@ -270,4 +288,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkNode, checkDocker, checkCompose, checkPorts, checkDisk, checkMemory, checkEnvSecret, checkTimezone };
+module.exports = {
+  checkNode,
+  checkDocker,
+  checkCompose,
+  checkPorts,
+  checkDisk,
+  checkMemory,
+  checkEnvSecret,
+  checkTimezone,
+};

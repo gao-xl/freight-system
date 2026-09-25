@@ -20,9 +20,11 @@ const match = asyncHandler(async (req, res) => {
     where,
     order: [
       // 优先匹配港口完全一致的模板
-      [QuotationTemplate.sequelize.literal(
-        `CASE WHEN originPort=${QuotationTemplate.sequelize.escape(originPort || '')} AND destPort=${QuotationTemplate.sequelize.escape(destPort || '')} THEN 0 ELSE 1 END`
-      )],
+      [
+        QuotationTemplate.sequelize.literal(
+          `CASE WHEN originPort=${QuotationTemplate.sequelize.escape(originPort || '')} AND destPort=${QuotationTemplate.sequelize.escape(destPort || '')} THEN 0 ELSE 1 END`
+        ),
+      ],
       ['id', 'DESC'],
     ],
     limit: 20,

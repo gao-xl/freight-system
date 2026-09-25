@@ -4,7 +4,8 @@ const http = require('http');
 
 const BASE = 'http://localhost:3000';
 let token = '';
-let pass = 0, fail = 0;
+let pass = 0,
+  fail = 0;
 const fails = [];
 
 function req(method, path, body, auth = true) {
@@ -13,14 +14,20 @@ function req(method, path, body, auth = true) {
     const headers = { 'Content-Type': 'application/json' };
     if (auth && token) headers.Authorization = `Bearer ${token}`;
     const u = new URL(BASE + path);
-    const r = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, headers }, (res) => {
-      let buf = '';
-      res.on('data', (c) => (buf += c));
-      res.on('end', () => {
-        try { resolve({ status: res.statusCode, body: JSON.parse(buf) }); }
-        catch { resolve({ status: res.statusCode, body: { code: buf } }); }
-      });
-    });
+    const r = http.request(
+      { hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, headers },
+      (res) => {
+        let buf = '';
+        res.on('data', (c) => (buf += c));
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, body: JSON.parse(buf) });
+          } catch {
+            resolve({ status: res.statusCode, body: { code: buf } });
+          }
+        });
+      }
+    );
     r.on('error', reject);
     if (data) r.write(data);
     r.end();
@@ -28,14 +35,28 @@ function req(method, path, body, auth = true) {
 }
 
 function check(name, r, expectStatus = [200]) {
-  if (expectStatus.includes(r.status)) { pass++; console.log(`  PASS  ${name}`); }
-  else { fail++; fails.push(name); console.log(`  FAIL  ${name}  状态=${r.status}  msg=${r.body && r.body.message || ''}`); }
+  if (expectStatus.includes(r.status)) {
+    pass++;
+    console.log(`  PASS  ${name}`);
+  } else {
+    fail++;
+    fails.push(name);
+    console.log(`  FAIL  ${name}  状态=${r.status}  msg=${(r.body && r.body.message) || ''}`);
+  }
 }
 
 async function main() {
   // 登录
-  const login = await req('POST', '/api/auth/login', { username: 'admin', password: '123456' }, false);
-  if (login.status !== 200) { console.log('登录失败，无法继续'); return; }
+  const login = await req(
+    'POST',
+    '/api/auth/login',
+    { username: 'admin', password: '123456' },
+    false
+  );
+  if (login.status !== 200) {
+    console.log('登录失败，无法继续');
+    return;
+  }
   token = login.body.data.token;
   console.log('登录成功，开始回归验证...\n');
 
@@ -66,9 +87,16 @@ async function main() {
   // ===== C 批次 =====
   console.log('\n【C 批次】');
   check('C1 港口列表', await req('GET', '/api/ports'));
-  check('C1 港口查询', await req('POST', '/api/ports/query', { port: 'qingdao', containerNo: 'TEST123' }));
+  check(
+    'C1 港口查询',
+    await req('POST', '/api/ports/query', { port: 'qingdao', containerNo: 'TEST123' })
+  );
   check('C2 EDI 报文列表', await req('GET', '/api/edi/messages'));
-  check('C2 EDI 发送订舱', await req('POST', '/api/edi/send-booking', { orderId: 1, carrierId: 1 }), [200, 400]);
+  check(
+    'C2 EDI 发送订舱',
+    await req('POST', '/api/edi/send-booking', { orderId: 1, carrierId: 1 }),
+    [200, 400]
+  );
   check('C3 美元支付创建', await req('POST', '/api/payments', { amount: 100, currency: 'USD' }));
   check('C3 美元支付列表', await req('GET', '/api/payments'));
   check('C4 汇率实调', await req('GET', '/api/external/vessel/413123456'), [200, 404, 502]);
@@ -96,8 +124,13 @@ async function main() {
 
   console.log(`\n========== 结果 ==========`);
   console.log(`通过: ${pass}  失败: ${fail}`);
-  if (fails.length) { console.log('失败项:'); fails.forEach((f) => console.log(`  - ${f}`)); }
-  else console.log('全部通过 ✅');
+  if (fails.length) {
+    console.log('失败项:');
+    fails.forEach((f) => console.log(`  - ${f}`));
+  } else console.log('全部通过 ✅');
 }
 
-main().catch((e) => { console.error('脚本异常:', e.message); process.exit(1); });
+main().catch((e) => {
+  console.error('脚本异常:', e.message);
+  process.exit(1);
+});

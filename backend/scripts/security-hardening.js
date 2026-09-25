@@ -20,7 +20,14 @@
 
 const bcrypt = require('bcryptjs');
 const {
-  sequelize, User, Session, ApiKey, UserRole, UserGroup, Order, CustomerFollow,
+  sequelize,
+  User,
+  Session,
+  ApiKey,
+  UserRole,
+  UserGroup,
+  Order,
+  CustomerFollow,
 } = require('../src/models');
 
 const args = process.argv.slice(2);
@@ -104,7 +111,9 @@ async function main_() {
     for (const t of targets) {
       const refs = await collectRefs(t.id);
       const hasRef = refs.length > 0;
-      console.log(`账号 ${t.username} (id=${t.id}, role=${t.role}): ${hasRef ? `存在业务引用 ${refs.length} 处` : '无业务引用'}`);
+      console.log(
+        `账号 ${t.username} (id=${t.id}, role=${t.role}): ${hasRef ? `存在业务引用 ${refs.length} 处` : '无业务引用'}`
+      );
       for (const r of refs) console.log(`    ${r.table}.${r.column} × ${r.count}`);
       if (APPLY) await removeUser(t);
     }
@@ -118,13 +127,17 @@ async function main_() {
     const full = await User.findByPk(admin.id, { attributes: ['password'] });
     const isDefault = await bcrypt.compare(DEFAULT_ADMIN_PASSWORD, full.password);
     if (isDefault) {
-      console.log(`admin 仍为默认密码 123456！${FORCE_ADMIN ? '将强制 mustChangePassword=true（首登改密）' : '（加 --force-admin-password 强制修正）'}`);
+      console.log(
+        `admin 仍为默认密码 123456！${FORCE_ADMIN ? '将强制 mustChangePassword=true（首登改密）' : '（加 --force-admin-password 强制修正）'}`
+      );
       if (APPLY && FORCE_ADMIN) {
         await admin.update({ mustChangePassword: true });
         console.log('    已设置 admin 须改密');
       }
     } else if (FORCE_ADMIN) {
-      console.log(`admin 已非默认密码，${APPLY ? '设置 mustChangePassword=true' : '（--force-admin-password 将强制其改密）'}`);
+      console.log(
+        `admin 已非默认密码，${APPLY ? '设置 mustChangePassword=true' : '（--force-admin-password 将强制其改密）'}`
+      );
       if (APPLY) {
         await admin.update({ mustChangePassword: true });
         console.log('    已设置 admin 须改密');
@@ -152,7 +165,9 @@ async function main_() {
   console.log('');
 
   await sequelize.close();
-  console.log(`[安全加固] 完成。${APPLY ? '已执行' : '未执行任何写操作，确认后加 --apply 真正生效'}`);
+  console.log(
+    `[安全加固] 完成。${APPLY ? '已执行' : '未执行任何写操作，确认后加 --apply 真正生效'}`
+  );
 }
 
 main_().catch((e) => {

@@ -7,7 +7,7 @@ const COLUMNS = [
   { table: 'Orders', column: 'groupId', type: 'INTEGER', defaultValue: null },
   { table: 'Orders', column: 'ownerId', type: 'INTEGER', defaultValue: null },
   { table: 'Orders', column: 'customFields', type: 'TEXT', defaultValue: null },
-  { table: 'Orders', column: 'releaseStatus', type: 'TEXT', defaultValue: "none" },
+  { table: 'Orders', column: 'releaseStatus', type: 'TEXT', defaultValue: 'none' },
   // User 表
   { table: 'Users', column: 'groupId', type: 'INTEGER', defaultValue: null },
   { table: 'Users', column: 'customerId', type: 'INTEGER', defaultValue: null },
@@ -31,7 +31,12 @@ async function migrate() {
         continue;
       }
       await sequelize.queryInterface.addColumn(c.table, c.column, {
-        type: c.type === 'INTEGER' ? sequelize.Sequelize.INTEGER : c.type === 'DATE' ? sequelize.Sequelize.DATE : sequelize.Sequelize.TEXT,
+        type:
+          c.type === 'INTEGER'
+            ? sequelize.Sequelize.INTEGER
+            : c.type === 'DATE'
+              ? sequelize.Sequelize.DATE
+              : sequelize.Sequelize.TEXT,
         allowNull: true,
         defaultValue: c.defaultValue !== undefined ? c.defaultValue : null,
       });
@@ -50,4 +55,9 @@ async function migrate() {
   console.log('[DONE] 增量列迁移完成');
 }
 
-migrate().then(() => process.exit(0)).catch((e) => { console.error('迁移失败:', e); process.exit(1); });
+migrate()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error('迁移失败:', e);
+    process.exit(1);
+  });

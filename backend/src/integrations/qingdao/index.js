@@ -1,4 +1,4 @@
-"use strict";
+'use strict';
 
 /**
  * 青岛港集成模块 - 统一入口
@@ -25,13 +25,13 @@
  *   await qingdao.shutdown();
  */
 
-const browserPool = require("./browser/pool");
-const scheduler = require("./schedulers/index");
-const customsMonitor = require("./services/customs-monitor");
-const containerTracker = require("./services/container-tracker");
-const vesselSync = require("./services/vessel-sync");
-const cacheAdapter = require("./adapters/cache-adapter");
-const config = require("./config");
+const browserPool = require('./browser/pool');
+const scheduler = require('./schedulers/index');
+const customsMonitor = require('./services/customs-monitor');
+const containerTracker = require('./services/container-tracker');
+const vesselSync = require('./services/vessel-sync');
+const cacheAdapter = require('./adapters/cache-adapter');
+const config = require('./config');
 
 let _started = false;
 
@@ -45,7 +45,7 @@ module.exports = {
 
     await browserPool.init();
     scheduler.start(options);
-    this._log("info", "青岛港集成模块已启动");
+    this._log('info', '青岛港集成模块已启动');
   },
 
   /**
@@ -55,7 +55,7 @@ module.exports = {
     scheduler.stop();
     await browserPool.destroy();
     _started = false;
-    this._log("info", "青岛港集成模块已关闭");
+    this._log('info', '青岛港集成模块已关闭');
   },
 
   /**
@@ -138,8 +138,14 @@ module.exports = {
     return {
       browser: { poolSize: config.browser.poolSize, headless: config.browser.headless },
       scheduler: config.scheduler,
-      yungangtong: { baseUrl: config.yungangtong.baseUrl, username: config.yungangtong.username ? "***" : "(未配置)" },
-      luhaitong: { baseUrl: config.luhaitong.baseUrl, username: config.luhaitong.username ? "***" : "(未配置)" },
+      yungangtong: {
+        baseUrl: config.yungangtong.baseUrl,
+        username: config.yungangtong.username ? '***' : '(未配置)',
+      },
+      luhaitong: {
+        baseUrl: config.luhaitong.baseUrl,
+        username: config.luhaitong.username ? '***' : '(未配置)',
+      },
       redis: { enabled: config.redis.enabled, keyPrefix: config.redis.keyPrefix },
       notify: { enabled: config.notify.enabled },
     };
@@ -147,7 +153,7 @@ module.exports = {
 
   _log(level, msg) {
     try {
-      const { logger } = require("../utils/logger");
+      const { logger } = require('../../utils/logger');
       logger[level](`[青岛港] ${msg}`);
     } catch {
       console.log(`[青岛港] ${msg}`);

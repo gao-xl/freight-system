@@ -10,7 +10,10 @@ export const budgetAPI = {
   removeLine: (id, lineId) => request.delete(`/budgets/${id}/lines/${lineId}`),
   transition: (id, target) => request.post(`/budgets/${id}/status?target=${target}`),
   createAdjustment: (id, data) => request.post(`/budgets/${id}/adjustments`, data),
-  reviewAdjustment: (adjId, approve, rejectReason = '') => request.post(`/budgets/adjustments/${adjId}/review?approve=${approve}&rejectReason=${encodeURIComponent(rejectReason)}`),
+  reviewAdjustment: (adjId, approve, rejectReason = '') =>
+    request.post(
+      `/budgets/adjustments/${adjId}/review?approve=${approve}&rejectReason=${encodeURIComponent(rejectReason)}`
+    ),
 };
 
 // 费用类别选项（与 FinanceRecord.category 对齐）

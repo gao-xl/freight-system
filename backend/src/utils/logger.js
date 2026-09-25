@@ -19,7 +19,11 @@ const logger = winston.createLogger({
   ),
   transports: [
     new winston.transports.Console(),
-    new winston.transports.File({ filename: path.join(logDir, 'app.log'), maxsize: 10 * 1024 * 1024, maxFiles: 5 }),
+    new winston.transports.File({
+      filename: path.join(logDir, 'app.log'),
+      maxsize: 10 * 1024 * 1024,
+      maxFiles: 5,
+    }),
   ],
 });
 
@@ -33,12 +37,14 @@ function mask(str) {
 // 带请求上下文的日志器：reqLog(req).info(...) 自动带上 reqId
 // 用法：reqLog(req).error('[AUTH] 校验异常', { message: e.message })
 function reqLog(req) {
-  const reqId = req && (req.id || req.headers && req.headers['x-request-id']);
-  const wrap = (level) => (...args) => {
-    const [msg, meta = {}] = args;
-    const enriched = reqId ? { ...meta, reqId } : meta;
-    logger.log(level, msg, enriched);
-  };
+  const reqId = req && (req.id || (req.headers && req.headers['x-request-id']));
+  const wrap =
+    (level) =>
+    (...args) => {
+      const [msg, meta = {}] = args;
+      const enriched = reqId ? { ...meta, reqId } : meta;
+      logger.log(level, msg, enriched);
+    };
   return {
     error: wrap('error'),
     warn: wrap('warn'),

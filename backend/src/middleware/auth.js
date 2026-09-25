@@ -1,4 +1,7 @@
+'use strict';
+
 const jwt = require('jsonwebtoken');
+
 const config = require('../config');
 const { User, Session } = require('../models');
 const { getPermissions, getEffectivePermissions } = require('../services/permissionService');
@@ -21,21 +24,38 @@ async function authRequired(req, res, next) {
 
   if (token) {
     try {
-      const decoded = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE });
+      const decoded = jwt.verify(token, config.jwtSecret, {
+        algorithms: ['HS256'],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
       // D8：每次请求校验用户存在/启用 + tokenVersion 匹配（改密/禁用后旧 token 即刻失效）
-      const userQuery = User.findByPk(decoded.id, { attributes: ['id', 'status', 'tokenVersion', 'customerId', 'mustChangePassword'] });
+      const userQuery = User.findByPk(decoded.id, {
+        attributes: ['id', 'status', 'tokenVersion', 'customerId', 'mustChangePassword'],
+      });
       // M3：access token 携带 sid，校验对应会话未被端线下线撤销/过期（无 sid 的存量 token 跳过此检查，平滑过渡）
       const sessionQuery = decoded.sid
         ? Session.findByPk(decoded.sid, { attributes: ['revokedAt', 'expiresAt'] })
         : Promise.resolve(null);
       const [user, session] = await Promise.all([userQuery, sessionQuery]);
       // 旧 token 无 ver 按 0 处理，与 tokenVersion 默认 0 兼容，存量会话平滑过渡
-      const sessionInvalid = !!session && (!!session.revokedAt || (session.expiresAt && new Date(session.expiresAt) < new Date()));
-      if (!user || user.status !== 'active' || (decoded.ver || 0) !== Number(user.tokenVersion || 0) || sessionInvalid) {
+      const sessionInvalid =
+        !!session &&
+        (!!session.revokedAt || (session.expiresAt && new Date(session.expiresAt) < new Date()));
+      if (
+        !user ||
+        user.status !== 'active' ||
+        (decoded.ver || 0) !== Number(user.tokenVersion || 0) ||
+        sessionInvalid
+      ) {
         return res.status(401).json({ code: 401, message: '凭证无效，请重新登录' });
       }
       // U1 深挖修复：JWT 不含 customerId，需以 DB 为准合并进 req.user，否则门户接口永远拿不到客户档案
-      req.user = { ...decoded, customerId: user.customerId ?? decoded.customerId ?? null, mustChangePassword: !!user.mustChangePassword };
+      req.user = {
+        ...decoded,
+        customerId: user.customerId ?? decoded.customerId ?? null,
+        mustChangePassword: !!user.mustChangePassword,
+      };
       req.sessionId = decoded.sid || null;
       req.authType = 'jwt';
       return next();
@@ -71,7 +91,9 @@ async function authRequired(req, res, next) {
 // 否则一把密钥可以自己再签发新密钥，绕过管理员对密钥生命周期的控制
 function denyApiKeyAuth(req, res, next) {
   if (req.authType === 'apikey') {
-    return res.status(403).json({ code: 403, message: '该操作需要管理员登录后执行，不支持接口密钥调用' });
+    return res
+      .status(403)
+      .json({ code: 403, message: '该操作需要管理员登录后执行，不支持接口密钥调用' });
   }
   next();
 }
@@ -94,7 +116,18 @@ function requireRole(...roles) {
 function forcePasswordChange(req, res, next) {
   if (req.user && req.user.mustChangePassword) {
     // 白名单：改密/登出/本人信息/会话/刷新，外加 onboarding 引导与能力探测（首登初始化所需）
-    const whitelist = ['change-password', 'logout', 'logout-all', 'me', 'sessions', 'refresh', 'status', 'wizard/done', 'demo-data', 'capabilities'];
+    const whitelist = [
+      'change-password',
+      'logout',
+      'logout-all',
+      'me',
+      'sessions',
+      'refresh',
+      'status',
+      'wizard/done',
+      'demo-data',
+      'capabilities',
+    ];
     const requestPath = req.path.split('?')[0];
     const allowed = whitelist.some((w) => requestPath.endsWith(w));
     if (!allowed) {
@@ -139,7 +172,12 @@ const guard = (module, action) => [authRequired, requirePermission(module, actio
 const requireReauthIfEnabled = async (req, res, next) => {
   try {
     // authRequired 的 req.user 不含 twoFactorEnabled，需按 DB 加载，避免误判
-    const dbUser = req.user && req.user.id ? await User.findByPk(req.user.id, { attributes: ['id', 'twoFactorEnabled', 'tokenVersion'] }) : null;
+    const dbUser =
+      req.user && req.user.id
+        ? await User.findByPk(req.user.id, {
+            attributes: ['id', 'twoFactorEnabled', 'tokenVersion'],
+          })
+        : null;
     if (!dbUser || !(await twoFactorService.needs2fa(dbUser))) return next();
     const token = (req.headers['x-reauth-token'] || '').trim();
     if (!token) {
@@ -147,8 +185,14 @@ const requireReauthIfEnabled = async (req, res, next) => {
     }
     const decoded = twoFactorService.verifyReauthToken(token);
     // 比对 DB 的 tokenVersion，改密/禁用后即刻失效
-    if (!decoded || decoded.userId !== req.user.id || (decoded.ver || 0) !== Number(dbUser.tokenVersion || 0)) {
-      return res.status(428).json({ code: 428, message: '二次验证已过期，请重新验证', reauthRequired: true });
+    if (
+      !decoded ||
+      decoded.userId !== req.user.id ||
+      (decoded.ver || 0) !== Number(dbUser.tokenVersion || 0)
+    ) {
+      return res
+        .status(428)
+        .json({ code: 428, message: '二次验证已过期，请重新验证', reauthRequired: true });
     }
     return next();
   } catch (e) {
@@ -156,4 +200,13 @@ const requireReauthIfEnabled = async (req, res, next) => {
   }
 };
 
-module.exports = { authRequired, denyApiKeyAuth, requireRole, requirePermission, forcePasswordChange, resolvePermissions, guard, requireReauthIfEnabled };
+module.exports = {
+  authRequired,
+  denyApiKeyAuth,
+  requireRole,
+  requirePermission,
+  forcePasswordChange,
+  resolvePermissions,
+  guard,
+  requireReauthIfEnabled,
+};

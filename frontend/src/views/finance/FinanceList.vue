@@ -2,472 +2,1554 @@
   <div>
     <!-- 页面标题 -->
     <div class="page-heading">
-      <div class="title"><el-icon><Money /></el-icon>财务管理
-        <el-button link type="primary" style="margin-left:12px" @click="openTplMgr"><el-icon><Collection /></el-icon>费用模板</el-button>
+      <div class="title-wrap">
+        <div class="title">
+          <el-icon><Money /></el-icon>财务结算中心
+        </div>
+        <span class="metric-badge">总流水 {{ total }} 笔</span>
+        <el-button
+          link
+          type="primary"
+          class="tpl-btn"
+          @click="openTplMgr"
+          ><el-icon><Collection /></el-icon>费用模板库</el-button
+        >
       </div>
-      <span class="page-desc">应收应付流水 · 对账 · 毛利</span>
+      <span class="page-desc">实时全币种应收应付流水 · 账期锁帐 · 多币种对账 · 账龄态势</span>
     </div>
 
-    <div class="stat-grid">
-      <div class="stat-card">
-        <div class="label">应收总额</div><div class="value" style="color:var(--danger)">{{ money(summary.receivable) }}</div>
-        <div class="sub">已收 {{ money(summary.received) }}</div>
+    <!-- 企业级财务态势看板 -->
+    <div class="finance-kpi-grid">
+      <div class="kpi-card receivable-card">
+        <div class="kpi-header">
+          <span class="kpi-label">应收总额 (Receivable)</span>
+          <span class="kpi-tag rec-tag">应收流水</span>
+        </div>
+        <div class="kpi-value tabular-nums">{{ money(summary.receivable) }}</div>
+        <div class="kpi-footer">
+          <span class="sub-label">已收回</span>
+          <span class="sub-val tabular-nums">{{ money(summary.received) }}</span>
+        </div>
       </div>
-      <div class="stat-card" style="border-color:var(--warning)">
-        <div class="label">未收余额</div><div class="value" style="color:var(--warning)">{{ money(summary.receivableBalance) }}</div>
-        <div class="sub">应收 - 已收</div>
+
+      <div class="kpi-card rec-balance-card">
+        <div class="kpi-header">
+          <span class="kpi-label">未收余额 (Rec. Balance)</span>
+          <span class="kpi-tag warn-tag">在途待收</span>
+        </div>
+        <div class="kpi-value tabular-nums">{{ money(summary.receivableBalance) }}</div>
+        <div class="kpi-footer">
+          <span class="sub-label">应收敞口</span>
+          <span class="sub-val"
+            >{{
+              summary.receivable
+                ? Math.round((summary.receivableBalance / summary.receivable) * 100)
+                : 0
+            }}% 待收回</span
+          >
+        </div>
       </div>
-      <div class="stat-card" style="border-color:var(--success)">
-        <div class="label">应付总额</div><div class="value" style="color:var(--success)">{{ money(summary.payable) }}</div>
-        <div class="sub">已付 {{ money(summary.paid) }}</div>
+
+      <div class="kpi-card payable-card">
+        <div class="kpi-header">
+          <span class="kpi-label">应付总额 (Payable)</span>
+          <span class="kpi-tag pay-tag">应付成本</span>
+        </div>
+        <div class="kpi-value tabular-nums">{{ money(summary.payable) }}</div>
+        <div class="kpi-footer">
+          <span class="sub-label">已支付</span>
+          <span class="sub-val tabular-nums">{{ money(summary.paid) }}</span>
+        </div>
       </div>
-      <div class="stat-card" style="border-color:#059669">
-        <div class="label">未付余额</div><div class="value" style="color:#059669">{{ money(summary.payableBalance) }}</div>
-        <div class="sub">应付 - 已付</div>
+
+      <div class="kpi-card pay-balance-card">
+        <div class="kpi-header">
+          <span class="kpi-label">未付余额 (Pay. Balance)</span>
+          <span class="kpi-tag paybal-tag">待结付</span>
+        </div>
+        <div class="kpi-value tabular-nums">{{ money(summary.payableBalance) }}</div>
+        <div class="kpi-footer">
+          <span class="sub-label">待付比例</span>
+          <span class="sub-val"
+            >{{
+              summary.payable ? Math.round((summary.payableBalance / summary.payable) * 100) : 0
+            }}% 待结款</span
+          >
+        </div>
       </div>
-      <div class="stat-card" style="border-color:#7c3aed">
-        <div class="label">毛利</div><div class="value" style="color:#7c3aed">{{ money(summary.profit) }}</div>
-        <div class="sub">应收 - 应付</div>
+
+      <div class="kpi-card profit-card">
+        <div class="kpi-header">
+          <span class="kpi-label">账面毛利 (Gross Profit)</span>
+          <span class="kpi-tag profit-tag">综合利差</span>
+        </div>
+        <div
+          class="kpi-value tabular-nums"
+          :class="Number(summary.profit) >= 0 ? 'profit-pos' : 'profit-neg'"
+        >
+          {{ money(summary.profit) }}
+        </div>
+        <div class="kpi-footer">
+          <span class="sub-label">毛利率</span>
+          <span class="sub-val"
+            >{{
+              summary.receivable ? ((summary.profit / summary.receivable) * 100).toFixed(1) : '0.0'
+            }}%</span
+          >
+        </div>
       </div>
     </div>
 
     <!-- N5 应收账龄 -->
-    <div class="page-card" style="margin-bottom:16px">
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
       <div class="card-title">
         应收账龄（本币 · 按未收余额分桶）
-        <el-button link type="primary" style="float:right" @click="loadAging"><el-icon><Refresh /></el-icon>刷新</el-button>
+        <el-button
+          link
+          type="primary"
+          style="float: right"
+          @click="loadAging"
+          ><el-icon><Refresh /></el-icon>刷新</el-button
+        >
       </div>
-      <div v-if="aging.totalBalance != null" class="aging-grid">
-        <div v-for="b in agingBuckets" :key="b.key" class="aging-cell" :class="b.cls">
-          <span>{{ b.label }}</span><b>{{ money(b.total) }}</b>
+      <div
+        v-if="aging.totalBalance != null"
+        class="aging-grid"
+      >
+        <div
+          v-for="b in agingBuckets"
+          :key="b.key"
+          class="aging-cell"
+          :class="b.cls"
+        >
+          <span>{{ b.label }}</span
+          ><b>{{ money(b.total) }}</b>
         </div>
-        <div class="aging-cell total"><span>未收总额</span><b>{{ money(aging.totalBalance) }}</b></div>
+        <div class="aging-cell total">
+          <span>未收总额</span><b>{{ money(aging.totalBalance) }}</b>
+        </div>
       </div>
-      <el-table :data="aging.customers" size="small" stripe max-height="320" v-loading="agingLoading">
-        <el-table-column label="客户" min-width="180"><template #default="{ row }">{{ row.name }}</template></el-table-column>
-        <el-table-column label="未收余额" width="130" align="right"><template #default="{ row }">{{ money(row.balance) }}</template></el-table-column>
-        <el-table-column label="0-30天" width="110" align="right"><template #default="{ row }">{{ money(row.buckets['0-30'] || 0) }}</template></el-table-column>
-        <el-table-column label="31-60天" width="110" align="right"><template #default="{ row }">{{ money(row.buckets['31-60'] || 0) }}</template></el-table-column>
-        <el-table-column label="61-90天" width="110" align="right"><template #default="{ row }">{{ money(row.buckets['61-90'] || 0) }}</template></el-table-column>
-        <el-table-column label="90天+" width="110" align="right"><template #default="{ row }">{{ money(row.buckets['90+'] || 0) }}</template></el-table-column>
+      <el-table
+        :data="aging.customers"
+        size="small"
+        stripe
+        max-height="320"
+        v-loading="agingLoading"
+      >
+        <el-table-column
+          label="客户"
+          min-width="180"
+          ><template #default="{ row }">{{ row.name }}</template></el-table-column
+        >
+        <el-table-column
+          label="未收余额"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.balance) }}</template></el-table-column
+        >
+        <el-table-column
+          label="0-30天"
+          width="110"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row.buckets['0-30'] || 0)
+          }}</template></el-table-column
+        >
+        <el-table-column
+          label="31-60天"
+          width="110"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row.buckets['31-60'] || 0)
+          }}</template></el-table-column
+        >
+        <el-table-column
+          label="61-90天"
+          width="110"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row.buckets['61-90'] || 0)
+          }}</template></el-table-column
+        >
+        <el-table-column
+          label="90天+"
+          width="110"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row.buckets['90+'] || 0)
+          }}</template></el-table-column
+        >
       </el-table>
-      <el-empty v-if="!agingLoading && !aging.customers?.length" description="暂无应收未收记录" :image-size="60" />
+      <el-empty
+        v-if="!agingLoading && !aging.customers?.length"
+        description="暂无应收未收记录"
+        :image-size="60"
+      />
     </div>
 
-    <div class="page-card" style="margin-bottom:16px">
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
       <div class="card-title">
         多币种汇总（基准 USD）
-        <el-button link type="primary" style="float:right" @click="loadCurrency"><el-icon><Refresh /></el-icon>刷新</el-button>
+        <el-button
+          link
+          type="primary"
+          style="float: right"
+          @click="loadCurrency"
+          ><el-icon><Refresh /></el-icon>刷新</el-button
+        >
       </div>
-      <el-table :data="currency.list" size="small" v-loading="curLoading">
-        <el-table-column prop="currency" label="币种" width="90" />
-        <el-table-column label="应收" width="130" align="right"><template #default="{ row }">{{ money(row.receivable) }}</template></el-table-column>
-        <el-table-column label="已收" width="130" align="right"><template #default="{ row }">{{ money(row.received) }}</template></el-table-column>
-        <el-table-column label="应付" width="130" align="right"><template #default="{ row }">{{ money(row.payable) }}</template></el-table-column>
-        <el-table-column label="已付" width="130" align="right"><template #default="{ row }">{{ money(row.paid) }}</template></el-table-column>
-        <el-table-column label="折合USD应收" width="140" align="right"><template #default="{ row }">{{ row.receivableBase == null ? '-' : money(row.receivableBase) }}</template></el-table-column>
+      <el-table
+        :data="currency.list"
+        size="small"
+        v-loading="curLoading"
+      >
+        <el-table-column
+          prop="currency"
+          label="币种"
+          width="90"
+        />
+        <el-table-column
+          label="应收"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.receivable) }}</template></el-table-column
+        >
+        <el-table-column
+          label="已收"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.received) }}</template></el-table-column
+        >
+        <el-table-column
+          label="应付"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.payable) }}</template></el-table-column
+        >
+        <el-table-column
+          label="已付"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.paid) }}</template></el-table-column
+        >
+        <el-table-column
+          label="折合USD应收"
+          width="140"
+          align="right"
+          ><template #default="{ row }">{{
+            row.receivableBase == null ? '-' : money(row.receivableBase)
+          }}</template></el-table-column
+        >
       </el-table>
-      <div v-if="currency.total" class="currency-total">
-        折合基准合计：应收 {{ money(currency.total.receivable) }} · 已收 {{ money(currency.total.received) }} · 应付 {{ money(currency.total.payable) }} · 已付 {{ money(currency.total.paid) }} USD
+      <div
+        v-if="currency.total"
+        class="currency-total"
+      >
+        折合基准合计：应收 {{ money(currency.total.receivable) }} · 已收
+        {{ money(currency.total.received) }} · 应付 {{ money(currency.total.payable) }} · 已付
+        {{ money(currency.total.paid) }} USD
       </div>
     </div>
 
-    <div class="page-card" style="margin-bottom:16px">
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
       <div class="card-title">
         币种级对账（核销差异）
-        <el-tag :type="reconcile.reconciled ? 'success' : 'warning'" size="small" style="margin-left:8px">
-          {{ reconcile.reconciled ? '全部已核销' : `${reconcile.unsettledCount} 个币种存在未核销差异` }}
+        <el-tag
+          :type="reconcile.reconciled ? 'success' : 'warning'"
+          size="small"
+          style="margin-left: 8px"
+        >
+          {{
+            reconcile.reconciled ? '全部已核销' : `${reconcile.unsettledCount} 个币种存在未核销差异`
+          }}
         </el-tag>
-        <el-button link type="primary" style="float:right" @click="loadReconcile"><el-icon><Refresh /></el-icon>刷新</el-button>
+        <el-button
+          link
+          type="primary"
+          style="float: right"
+          @click="loadReconcile"
+          ><el-icon><Refresh /></el-icon>刷新</el-button
+        >
       </div>
-      <el-table :data="reconcile.list" size="small" v-loading="recLoading">
-        <el-table-column prop="currency" label="币种" width="90" />
-        <el-table-column label="应收已核销" width="130" align="right"><template #default="{ row }">{{ money(row.receivableBalance) }}</template></el-table-column>
-        <el-table-column label="应收状态" width="110">
-          <template #default="{ row }"><el-tag :type="REC_STATUS[row.receivableStatus]?.type || 'info'" size="small">{{ REC_STATUS[row.receivableStatus]?.text || row.receivableStatus }}</el-tag></template>
+      <el-table
+        :data="reconcile.list"
+        size="small"
+        v-loading="recLoading"
+      >
+        <el-table-column
+          prop="currency"
+          label="币种"
+          width="90"
+        />
+        <el-table-column
+          label="应收已核销"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row.receivableBalance)
+          }}</template></el-table-column
+        >
+        <el-table-column
+          label="应收状态"
+          width="110"
+        >
+          <template #default="{ row }"
+            ><el-tag
+              :type="REC_STATUS[row.receivableStatus]?.type || 'info'"
+              size="small"
+              >{{ REC_STATUS[row.receivableStatus]?.text || row.receivableStatus }}</el-tag
+            ></template
+          >
         </el-table-column>
-        <el-table-column label="应付未核销" width="130" align="right"><template #default="{ row }">{{ money(row.payableBalance) }}</template></el-table-column>
-        <el-table-column label="应付状态" width="110">
-          <template #default="{ row }"><el-tag :type="REC_STATUS[row.payableStatus]?.type || 'info'" size="small">{{ REC_STATUS[row.payableStatus]?.text || row.payableStatus }}</el-tag></template>
+        <el-table-column
+          label="应付未核销"
+          width="130"
+          align="right"
+          ><template #default="{ row }">{{ money(row.payableBalance) }}</template></el-table-column
+        >
+        <el-table-column
+          label="应付状态"
+          width="110"
+        >
+          <template #default="{ row }"
+            ><el-tag
+              :type="REC_STATUS[row.payableStatus]?.type || 'info'"
+              size="small"
+              >{{ REC_STATUS[row.payableStatus]?.text || row.payableStatus }}</el-tag
+            ></template
+          >
         </el-table-column>
       </el-table>
-      <el-empty v-if="!recLoading && !reconcile.list?.length" description="暂无财务记录" :image-size="50" />
+      <el-empty
+        v-if="!recLoading && !reconcile.list?.length"
+        description="暂无财务记录"
+        :image-size="50"
+      />
     </div>
 
-    <div class="page-card" style="margin-bottom:16px">
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
       <div class="card-title">账期管理（结账 / 扎帐 / 锁帐）</div>
       <div class="period-toolbar">
-        <el-select v-model="periodYear" style="width:130px" @change="loadPeriods">
-          <el-option v-for="y in periodYears" :key="y" :label="`${y}年`" :value="y" />
+        <el-select
+          v-model="periodYear"
+          style="width: 130px"
+          @change="loadPeriods"
+        >
+          <el-option
+            v-for="y in periodYears"
+            :key="y"
+            :label="`${y}年`"
+            :value="y"
+          />
         </el-select>
-        <el-button @click="ensurePeriods" :loading="ensuring"><el-icon><Refresh /></el-icon>补齐账期</el-button>
-        <el-button @click="loadPeriods" :loading="periodLoading"><el-icon><Refresh /></el-icon>刷新</el-button>
+        <el-button
+          @click="ensurePeriods"
+          :loading="ensuring"
+          ><el-icon><Refresh /></el-icon>补齐账期</el-button
+        >
+        <el-button
+          @click="loadPeriods"
+          :loading="periodLoading"
+          ><el-icon><Refresh /></el-icon>刷新</el-button
+        >
       </div>
-      <el-table :data="periods" size="small" v-loading="periodLoading" empty-text="暂无账期">
-        <el-table-column prop="periodCode" label="账期" width="90" />
-        <el-table-column label="状态" width="90">
+      <el-table
+        :data="periods"
+        size="small"
+        v-loading="periodLoading"
+        empty-text="暂无账期"
+      >
+        <el-table-column
+          prop="periodCode"
+          label="账期"
+          width="90"
+        />
+        <el-table-column
+          label="状态"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="PERIOD_STATUS[row.status]?.type || 'info'" size="small">{{ PERIOD_STATUS[row.status]?.text || row.status }}</el-tag>
+            <el-tag
+              :type="PERIOD_STATUS[row.status]?.type || 'info'"
+              size="small"
+              >{{ PERIOD_STATUS[row.status]?.text || row.status }}</el-tag
+            >
           </template>
         </el-table-column>
-        <el-table-column label="应收" align="right" width="110"><template #default="{ row }">{{ money(row.receivable) }}</template></el-table-column>
-        <el-table-column label="应付" align="right" width="110"><template #default="{ row }">{{ money(row.payable) }}</template></el-table-column>
-        <el-table-column label="余额" align="right" width="110"><template #default="{ row }">{{ money(row.balance) }}</template></el-table-column>
-        <el-table-column label="毛利" align="right" width="110"><template #default="{ row }">{{ money(row.profit) }}</template></el-table-column>
-        <el-table-column label="结账信息" min-width="150">
+        <el-table-column
+          label="应收"
+          align="right"
+          width="110"
+          ><template #default="{ row }">{{ money(row.receivable) }}</template></el-table-column
+        >
+        <el-table-column
+          label="应付"
+          align="right"
+          width="110"
+          ><template #default="{ row }">{{ money(row.payable) }}</template></el-table-column
+        >
+        <el-table-column
+          label="余额"
+          align="right"
+          width="110"
+          ><template #default="{ row }">{{ money(row.balance) }}</template></el-table-column
+        >
+        <el-table-column
+          label="毛利"
+          align="right"
+          width="110"
+          ><template #default="{ row }">{{ money(row.profit) }}</template></el-table-column
+        >
+        <el-table-column
+          label="结账信息"
+          min-width="150"
+        >
           <template #default="{ row }">
-            <span v-if="row.closedAt" class="period-meta">{{ row.closedBy ? '#' + row.closedBy : '' }} {{ fmtTime(row.closedAt) }}</span>
-            <span v-else class="period-meta">未结账</span>
+            <span
+              v-if="row.closedAt"
+              class="period-meta"
+              >{{ row.closedBy ? '#' + row.closedBy : '' }} {{ fmtTime(row.closedAt) }}</span
+            >
+            <span
+              v-else
+              class="period-meta"
+              >未结账</span
+            >
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column
+          label="操作"
+          width="200"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button v-if="row.status !== 'locked'" link type="primary" @click="openClose(row)">结账</el-button>
-            <el-button v-if="row.status === 'open'" link type="warning" @click="openLock(row)">锁帐</el-button>
-            <el-button v-if="row.status === 'locked'" link type="danger" @click="openUnlock(row)">解锁</el-button>
-            <el-button link type="info" @click="viewStatement(row)">结账单</el-button>
+            <el-button
+              v-if="row.status !== 'locked'"
+              link
+              type="primary"
+              @click="openClose(row)"
+              >结账</el-button
+            >
+            <el-button
+              v-if="row.status === 'open'"
+              link
+              type="warning"
+              @click="openLock(row)"
+              >锁帐</el-button
+            >
+            <el-button
+              v-if="row.status === 'locked'"
+              link
+              type="danger"
+              @click="openUnlock(row)"
+              >解锁</el-button
+            >
+            <el-button
+              link
+              type="info"
+              @click="viewStatement(row)"
+              >结账单</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
     </div>
 
     <!-- 结账原因 -->
-    <el-dialog v-model="closeDialog" title="结账 / 扎帐" width="440px">
+    <el-dialog
+      v-model="closeDialog"
+      title="结账 / 扎帐"
+      width="440px"
+    >
       <el-form label-width="80px">
-        <el-form-item label="账期"><b>{{ closeTarget?.periodCode }}</b></el-form-item>
-        <el-form-item label="备注"><el-input v-model="closeMsg" type="textarea" :rows="3" placeholder="结账备注（可选）" /></el-form-item>
+        <el-form-item label="账期"
+          ><b>{{ closeTarget?.periodCode }}</b></el-form-item
+        >
+        <el-form-item label="备注"
+          ><el-input
+            v-model="closeMsg"
+            type="textarea"
+            :rows="3"
+            placeholder="结账备注（可选）"
+        /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="closeDialog = false">取消</el-button>
-        <el-button type="primary" :loading="periodActing" @click="doClose">确认结账</el-button>
+        <el-button
+          type="primary"
+          :loading="periodActing"
+          @click="doClose"
+          >确认结账</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 锁帐原因 -->
-    <el-dialog v-model="lockDialog" title="锁帐" width="440px">
-      <div class="batch-tip">锁帐后该账期内的费用记录将禁止新增、编辑、删除与核销，请谨慎操作。</div>
+    <el-dialog
+      v-model="lockDialog"
+      title="锁帐"
+      width="440px"
+    >
+      <div class="batch-tip">
+        锁帐后该账期内的费用记录将禁止新增、编辑、删除与核销，请谨慎操作。
+      </div>
       <el-form label-width="80px">
-        <el-form-item label="账期"><b>{{ lockTarget?.periodCode }}</b></el-form-item>
-        <el-form-item label="备注"><el-input v-model="lockMsg" type="textarea" :rows="3" placeholder="锁帐备注（可选）" /></el-form-item>
+        <el-form-item label="账期"
+          ><b>{{ lockTarget?.periodCode }}</b></el-form-item
+        >
+        <el-form-item label="备注"
+          ><el-input
+            v-model="lockMsg"
+            type="textarea"
+            :rows="3"
+            placeholder="锁帐备注（可选）"
+        /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="lockDialog = false">取消</el-button>
-        <el-button type="warning" :loading="periodActing" @click="doLock">确认锁帐</el-button>
+        <el-button
+          type="warning"
+          :loading="periodActing"
+          @click="doLock"
+          >确认锁帐</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 解锁原因（必填） -->
-    <el-dialog v-model="unlockDialog" title="解锁" width="440px">
+    <el-dialog
+      v-model="unlockDialog"
+      title="解锁"
+      width="440px"
+    >
       <el-form label-width="80px">
-        <el-form-item label="账期"><b>{{ unlockTarget?.periodCode }}</b></el-form-item>
-        <el-form-item label="原因" required><el-input v-model="unlockMsg" type="textarea" :rows="3" placeholder="解锁必须填写原因" /></el-form-item>
+        <el-form-item label="账期"
+          ><b>{{ unlockTarget?.periodCode }}</b></el-form-item
+        >
+        <el-form-item
+          label="原因"
+          required
+          ><el-input
+            v-model="unlockMsg"
+            type="textarea"
+            :rows="3"
+            placeholder="解锁必须填写原因"
+        /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="unlockDialog = false">取消</el-button>
-        <el-button type="danger" :loading="periodActing" @click="doUnlock">确认解锁</el-button>
+        <el-button
+          type="danger"
+          :loading="periodActing"
+          @click="doUnlock"
+          >确认解锁</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 结账单 -->
-    <el-dialog v-model="stmtDialog" title="结账单" width="640px">
+    <el-dialog
+      v-model="stmtDialog"
+      title="结账单"
+      width="640px"
+    >
       <template v-if="stmt">
         <div class="stmt-head">
           <div class="stmt-title">账期 {{ stmt.period.periodCode }} 结账单</div>
           <div class="stmt-status">
-            <el-tag :type="PERIOD_STATUS[stmt.period.status]?.type || 'info'" size="small">{{ PERIOD_STATUS[stmt.period.status]?.text || stmt.period.status }}</el-tag>
+            <el-tag
+              :type="PERIOD_STATUS[stmt.period.status]?.type || 'info'"
+              size="small"
+              >{{ PERIOD_STATUS[stmt.period.status]?.text || stmt.period.status }}</el-tag
+            >
           </div>
         </div>
         <div class="stmt-grid">
-          <div class="stmt-cell"><span>应收</span><b>{{ money(stmt.summary.receivable) }}</b></div>
-          <div class="stmt-cell"><span>已收</span><b>{{ money(stmt.summary.received) }}</b></div>
-          <div class="stmt-cell"><span>应付</span><b>{{ money(stmt.summary.payable) }}</b></div>
-          <div class="stmt-cell"><span>已付</span><b>{{ money(stmt.summary.paid) }}</b></div>
-          <div class="stmt-cell"><span>余额</span><b>{{ money(stmt.summary.balance) }}</b></div>
-          <div class="stmt-cell"><span>毛利</span><b>{{ money(stmt.summary.profit) }}</b></div>
+          <div class="stmt-cell">
+            <span>应收</span><b>{{ money(stmt.summary.receivable) }}</b>
+          </div>
+          <div class="stmt-cell">
+            <span>已收</span><b>{{ money(stmt.summary.received) }}</b>
+          </div>
+          <div class="stmt-cell">
+            <span>应付</span><b>{{ money(stmt.summary.payable) }}</b>
+          </div>
+          <div class="stmt-cell">
+            <span>已付</span><b>{{ money(stmt.summary.paid) }}</b>
+          </div>
+          <div class="stmt-cell">
+            <span>余额</span><b>{{ money(stmt.summary.balance) }}</b>
+          </div>
+          <div class="stmt-cell">
+            <span>毛利</span><b>{{ money(stmt.summary.profit) }}</b>
+          </div>
         </div>
-        <el-table :data="stmt.items" size="small" max-height="320">
-          <el-table-column label="方向" width="70"><template #default="{ row }">{{ FIN_DIRECTION[row.direction]?.text }}</template></el-table-column>
-          <el-table-column prop="description" label="说明" min-width="150" show-overflow-tooltip />
-          <el-table-column label="金额" width="110" align="right"><template #default="{ row }">{{ row.amount }} {{ row.currency }}</template></el-table-column>
-          <el-table-column label="已收付" width="100" align="right"><template #default="{ row }">{{ row.paidAmount }}</template></el-table-column>
+        <el-table
+          :data="stmt.items"
+          size="small"
+          max-height="320"
+        >
+          <el-table-column
+            label="方向"
+            width="70"
+            ><template #default="{ row }">{{
+              FIN_DIRECTION[row.direction]?.text
+            }}</template></el-table-column
+          >
+          <el-table-column
+            prop="description"
+            label="说明"
+            min-width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            label="金额"
+            width="110"
+            align="right"
+            ><template #default="{ row }"
+              >{{ row.amount }} {{ row.currency }}</template
+            ></el-table-column
+          >
+          <el-table-column
+            label="已收付"
+            width="100"
+            align="right"
+            ><template #default="{ row }">{{ row.paidAmount }}</template></el-table-column
+          >
         </el-table>
       </template>
       <template #footer><el-button @click="stmtDialog = false">关闭</el-button></template>
     </el-dialog>
 
-
-    <div class="page-card" style="margin-bottom:16px">
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
       <div class="card-title">月度应收/应付趋势（按流水创建时间）</div>
-      <div ref="trendRef" class="trend-chart"></div>
+      <div
+        ref="trendRef"
+        class="trend-chart"
+      ></div>
     </div>
 
-    <div class="page-card">
+    <div class="page-card filter-card">
       <div class="table-topbar">
         <div class="left">
-          <el-input v-model="query.keyword" placeholder="搜索说明/发票号" clearable style="width:240px" @keyup.enter="load(1)" @clear="load(1)">
-            <template #prefix><el-icon><Search /></el-icon></template>
+          <el-input
+            v-model="query.keyword"
+            placeholder="搜索说明/发票号"
+            clearable
+            style="width: 220px"
+            @keyup.enter="load(1)"
+            @clear="load(1)"
+          >
+            <template #prefix
+              ><el-icon><Search /></el-icon
+            ></template>
           </el-input>
-          <el-select v-model="query.direction" placeholder="方向" clearable style="width:110px" @change="load(1)">
-            <el-option label="应收" value="receivable" /><el-option label="应付" value="payable" />
+          <el-select
+            v-model="query.direction"
+            placeholder="流水方向"
+            clearable
+            style="width: 110px"
+            @change="load(1)"
+          >
+            <el-option
+              label="全部方向"
+              value=""
+            />
+            <el-option
+              label="应收"
+              value="receivable"
+            />
+            <el-option
+              label="应付"
+              value="payable"
+            />
           </el-select>
-          <el-select v-model="query.status" placeholder="状态" clearable style="width:120px" @change="load(1)">
-            <el-option v-for="(v,k) in FIN_STATUS" :key="k" :label="v.text" :value="k" />
+          <el-select
+            v-model="query.status"
+            placeholder="核销状态"
+            clearable
+            style="width: 120px"
+            @change="load(1)"
+          >
+            <el-option
+              label="全部状态"
+              value=""
+            />
+            <el-option
+              v-for="(v, k) in FIN_STATUS"
+              :key="k"
+              :label="v.text"
+              :value="k"
+            />
           </el-select>
-          <el-button type="primary" @click="load(1)"><el-icon><Search /></el-icon>查询</el-button>
+          <el-button
+            type="primary"
+            @click="load(1)"
+            ><el-icon><Search /></el-icon>查询</el-button
+          >
         </div>
-      <div class="right-btn">
-        <template v-if="multiple.length">
-          <el-button type="success" plain @click="openBatchWriteoff">批量记为已收付</el-button>
-          <el-button type="warning" plain @click="openPayment">收款核销</el-button>
-          <el-button type="danger" plain @click="batchRemove">批量删除</el-button>
-          <el-divider direction="vertical" />
-        </template>
-        <el-button @click="exportExcel"><el-icon><Download /></el-icon>导出Excel</el-button>
-        <el-button @click="openFx"><el-icon><Coin /></el-icon>汇率管理</el-button>
-        <el-button type="primary" @click="openDialog()"><el-icon><Plus /></el-icon>新增费用</el-button>
+        <div class="right-btn">
+          <el-button @click="exportExcel"
+            ><el-icon><Download /></el-icon>导出Excel</el-button
+          >
+          <el-button @click="openFx"
+            ><el-icon><Coin /></el-icon>汇率管理</el-button
+          >
+          <el-button
+            type="primary"
+            @click="openDialog()"
+            ><el-icon><Plus /></el-icon>新增费用</el-button
+          >
+        </div>
       </div>
     </div>
 
-      <el-table :data="list" v-loading="loading" stripe @selection-change="onSelect">
-        <el-table-column type="selection" width="46" />
-        <el-table-column label="方向" width="80">
-          <template #default="{ row }"><el-tag :type="FIN_DIRECTION[row.direction].type" size="small">{{ FIN_DIRECTION[row.direction].text }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="类别" width="120">
-          <template #default="{ row }">{{ dictText(FIN_CATEGORY, row.category) }}</template>
-        </el-table-column>
-        <el-table-column prop="description" label="说明" min-width="170" show-overflow-tooltip />
-        <el-table-column label="订单" min-width="130">
-          <template #default="{ row }"><el-link v-if="row.order" type="primary" @click="goOrder(row)">{{ row.order.orderNo }}</el-link><span v-else>-</span></template>
-        </el-table-column>
-        <el-table-column label="金额" width="120" align="right">
-          <template #default="{ row }">{{ row.amount }} {{ row.currency }}</template>
-        </el-table-column>
-        <el-table-column label="已收付" width="110" align="right">
-          <template #default="{ row }">{{ row.paidAmount }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }"><el-tag :type="statusOf(FIN_STATUS, row.status).type" size="small">{{ statusOf(FIN_STATUS, row.status).text }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+    <!-- 浮动批量核销操作条 -->
+    <transition name="el-fade-in">
+      <div
+        v-if="multiple.length"
+        class="batch-action-bar"
+      >
+        <div class="bar-info">
+          <span class="dot-indicator"></span>
+          已勾选 <span class="selected-count tabular-nums">{{ multiple.length }}</span> 笔费用流水
+        </div>
+        <div class="bar-btns">
+          <el-button
+            type="success"
+            size="small"
+            plain
+            @click="openBatchWriteoff"
+            >批量记为已收付</el-button
+          >
+          <el-button
+            type="warning"
+            size="small"
+            plain
+            @click="openPayment"
+            >收款核销分摊</el-button
+          >
+          <el-button
+            type="danger"
+            size="small"
+            plain
+            @click="batchRemove"
+            >批量删除</el-button
+          >
+        </div>
+      </div>
+    </transition>
+
+    <div class="page-card table-card">
+      <el-table
+        :data="list"
+        v-loading="loading"
+        stripe
+        @selection-change="onSelect"
+      >
+        <el-table-column
+          type="selection"
+          width="46"
+        />
+        <el-table-column
+          label="方向"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tooltip v-if="recordLocked(row)" content="该记录所属账期已锁帐，禁止修改" placement="top">
-              <span>
-                <el-button link type="primary" disabled>编辑</el-button>
-                <el-button v-if="row.status !== 'paid'" link type="success" disabled>记为已收付</el-button>
-                <el-button v-if="row.status !== 'paid' && row.status !== 'waived'" link type="danger" disabled>红冲</el-button>
-                <el-button link type="danger" disabled>删除</el-button>
+            <span :class="['flow-pill', row.direction === 'receivable' ? 'receivable' : 'payable']">
+              {{ FIN_DIRECTION[row.direction]?.text || row.direction }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="类别"
+          width="130"
+        >
+          <template #default="{ row }">
+            <span class="category-name">{{ dictText(FIN_CATEGORY, row.category) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="税率"
+          width="85"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span class="tax-badge">{{ taxRateLabel(row.category, row.transportScope) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="description"
+          label="费用说明"
+          min-width="170"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          label="关联订单"
+          min-width="160"
+        >
+          <template #default="{ row }">
+            <span
+              v-if="row.order"
+              class="code-chip clickable-chip"
+              @click="goOrder(row)"
+            >
+              {{ row.order.orderNo }}
+            </span>
+            <span
+              v-else
+              class="text-muted"
+              >-</span
+            >
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="金额"
+          width="140"
+          align="right"
+        >
+          <template #default="{ row }">
+            <div class="money-cell tabular-nums">
+              <span class="curr-symbol">{{ row.currency }}</span>
+              <span class="money-val">{{ row.amount }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="已收付"
+          width="130"
+          align="right"
+        >
+          <template #default="{ row }">
+            <span class="paid-val tabular-nums">{{ row.paidAmount || '0.00' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="核销状态"
+          width="115"
+        >
+          <template #default="{ row }">
+            <span :class="['status-pill', `st-${row.status}`]">
+              <span class="pill-dot"></span>
+              {{ statusOf(FIN_STATUS, row.status).text }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="操作"
+          width="260"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="recordLocked(row)"
+              content="该记录所属账期已锁帐，禁止修改"
+              placement="top"
+            >
+              <span class="locked-hint">
+                <el-button
+                  link
+                  type="primary"
+                  disabled
+                  >编辑</el-button
+                >
+                <el-button
+                  v-if="row.status !== 'paid'"
+                  link
+                  type="success"
+                  disabled
+                  >已收付</el-button
+                >
+                <el-button
+                  v-if="row.status !== 'paid' && row.status !== 'waived'"
+                  link
+                  type="danger"
+                  disabled
+                  >红冲</el-button
+                >
+                <el-button
+                  link
+                  type="danger"
+                  disabled
+                  >删除</el-button
+                >
               </span>
             </el-tooltip>
             <template v-else>
-              <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
-              <el-button v-if="row.status !== 'paid'" link type="success" @click="markPaid(row)">记为已收付</el-button>
-              <el-button v-if="row.status !== 'paid' && row.status !== 'waived' && !row.reverseRef" link type="danger" @click="openReverse(row)">红冲</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button>
+              <el-button
+                link
+                type="primary"
+                @click="openDialog(row)"
+                >编辑</el-button
+              >
+              <el-button
+                v-if="row.status !== 'paid'"
+                link
+                type="success"
+                @click="markPaid(row)"
+                >记为已收付</el-button
+              >
+              <el-button
+                v-if="row.status !== 'paid' && row.status !== 'waived' && !row.reverseRef"
+                link
+                type="danger"
+                @click="openReverse(row)"
+                >红冲</el-button
+              >
+              <el-button
+                link
+                type="danger"
+                @click="remove(row)"
+                >删除</el-button
+              >
             </template>
           </template>
         </el-table-column>
       </el-table>
 
       <div class="pager">
-        <el-pagination background layout="total, prev, pager, next, sizes" :total="total"
-          v-model:current-page="query.page" v-model:page-size="query.pageSize" :page-sizes="[10, 20, 50]"
-          @current-change="load()" @size-change="load(1)" />
+        <el-pagination
+          background
+          layout="total, prev, pager, next, sizes"
+          :total="total"
+          v-model:current-page="query.page"
+          v-model:page-size="query.pageSize"
+          :page-sizes="[10, 20, 50]"
+          @current-change="load()"
+          @size-change="load(1)"
+        />
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑费用' : '新增费用'" width="600px" destroy-on-close>
-      <el-form :model="form" label-width="90px">
-        <el-form-item label="方向"><el-radio-group v-model="form.direction"><el-radio value="receivable">应收</el-radio><el-radio value="payable">应付</el-radio></el-radio-group></el-form-item>
+    <el-dialog
+      v-model="dialogVisible"
+      :title="form.id ? '编辑费用' : '新增费用'"
+      width="600px"
+      destroy-on-close
+    >
+      <el-form
+        :model="form"
+        label-width="90px"
+      >
+        <el-form-item label="方向"
+          ><el-radio-group v-model="form.direction"
+            ><el-radio value="receivable">应收</el-radio
+            ><el-radio value="payable">应付</el-radio></el-radio-group
+          ></el-form-item
+        >
         <el-form-item label="关联订单">
-          <el-select v-model="form.orderId" filterable clearable style="width:100%">
-            <el-option v-for="o in orders" :key="o.id" :label="`${o.orderNo} - ${o.cargoDesc}`" :value="o.id" />
+          <el-select
+            v-model="form.orderId"
+            filterable
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="o in orders"
+              :key="o.id"
+              :label="`${o.orderNo} - ${o.cargoDesc}`"
+              :value="o.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item label="类别"><el-select v-model="form.category" style="width:100%"><el-option v-for="(t,k) in FIN_CATEGORY" :key="k" :label="t" :value="k" /></el-select></el-form-item>
+        <el-form-item label="类别"
+          ><el-select
+            v-model="form.category"
+            style="width: 100%"
+            ><el-option
+              v-for="(t, k) in FIN_CATEGORY"
+              :key="k"
+              :label="t"
+              :value="k" /></el-select
+        ></el-form-item>
+        <el-form-item
+          v-if="isTransportCategory(form.category)"
+          label="国内外"
+        >
+          <el-radio-group v-model="form.transportScope">
+            <el-radio
+              v-for="(label, val) in TRANSPORT_SCOPE"
+              :key="val"
+              :value="val"
+              >{{ label }}</el-radio
+            >
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="税率">
+          <el-tag
+            :type="taxTagType(form.category, form.transportScope)"
+            effect="light"
+            >{{ taxRateLabel(form.category, form.transportScope) }}</el-tag
+          >
+          <span class="tax-hint">按类别自动带出，开票时可修改</span>
+        </el-form-item>
         <el-form-item label="说明"><el-input v-model="form.description" /></el-form-item>
         <el-row :gutter="12">
-          <el-col :span="12"><el-form-item label="金额"><el-input-number v-model="form.amount" :min="0" :precision="2" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="币种">
-            <el-select v-model="form.currency" filterable allow-create style="width:100%">
-              <el-option v-for="c in CURRENCIES" :key="c.value" :label="c.label" :value="c.value" />
-            </el-select>
-          </el-form-item></el-col>
-          <el-col :span="12" v-if="form.currency && form.currency !== 'CNY'">
-              <el-form-item label="汇率模式">
-                <el-select v-model="form.exchangeRateMode" style="width:100%">
-                  <el-option label="按开航日" value="departure" />
-                  <el-option label="按开票日" value="invoice" />
-                  <el-option label="人工锁定" value="locked" />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12" v-if="form.currency && form.currency !== 'CNY'">
-              <el-form-item label="记账汇率">
-                <el-input-number v-model="form.exchangeRate" :min="0.0001" :precision="4" style="width:100%" :disabled="form.exchangeRateMode !== 'locked'" placeholder="自动获取" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="12"><el-form-item label="状态"><el-select v-model="form.status" style="width:100%"><el-option v-for="(v,k) in FIN_STATUS" :key="k" :label="v.text" :value="k" /></el-select></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="发票号"><el-input v-model="form.invoiceNo" /></el-form-item></el-col>
+          <el-col :span="12"
+            ><el-form-item label="金额"
+              ><el-input-number
+                v-model="form.amount"
+                :min="0"
+                :precision="2"
+                style="width: 100%" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="币种">
+              <el-select
+                v-model="form.currency"
+                filterable
+                allow-create
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="c in CURRENCIES"
+                  :key="c.value"
+                  :label="c.label"
+                  :value="c.value"
+                />
+              </el-select> </el-form-item
+          ></el-col>
+          <el-col
+            :span="12"
+            v-if="form.currency && form.currency !== 'CNY'"
+          >
+            <el-form-item label="汇率模式">
+              <el-select
+                v-model="form.exchangeRateMode"
+                style="width: 100%"
+              >
+                <el-option
+                  label="按开航日"
+                  value="departure"
+                />
+                <el-option
+                  label="按开票日"
+                  value="invoice"
+                />
+                <el-option
+                  label="人工锁定"
+                  value="locked"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col
+            :span="12"
+            v-if="form.currency && form.currency !== 'CNY'"
+          >
+            <el-form-item label="记账汇率">
+              <el-input-number
+                v-model="form.exchangeRate"
+                :min="0.0001"
+                :precision="4"
+                style="width: 100%"
+                :disabled="form.exchangeRateMode !== 'locked'"
+                placeholder="自动获取"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12"
+            ><el-form-item label="状态"
+              ><el-select
+                v-model="form.status"
+                style="width: 100%"
+                ><el-option
+                  v-for="(v, k) in FIN_STATUS"
+                  :key="k"
+                  :label="v.text"
+                  :value="k" /></el-select></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="发票号"><el-input v-model="form.invoiceNo" /></el-form-item
+          ></el-col>
         </el-row>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="save"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 批量核销 -->
-    <el-dialog v-model="writeoffDialog" title="批量记为已收付" width="460px">
-      <div class="batch-tip">共 <b>{{ selectedIds().length }}</b> 条费用记录，将批量核销。金额留空表示全额收/付完成。</div>
+    <el-dialog
+      v-model="writeoffDialog"
+      title="批量记为已收付"
+      width="460px"
+    >
+      <div class="batch-tip">
+        共 <b>{{ selectedIds().length }}</b> 条费用记录，将批量核销。金额留空表示全额收/付完成。
+      </div>
       <el-form label-width="90px">
         <el-form-item label="核销金额">
-          <el-input-number v-model="writeoffAmount" :min="0" :precision="2" style="width:100%" placeholder="留空=全额" />
+          <el-input-number
+            v-model="writeoffAmount"
+            :min="0"
+            :precision="2"
+            style="width: 100%"
+            placeholder="留空=全额"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="writeoffDialog = false">取消</el-button>
-        <el-button type="primary" :loading="writingoff" @click="batchWriteoff">执行核销</el-button>
+        <el-button
+          type="primary"
+          :loading="writingoff"
+          @click="batchWriteoff"
+          >执行核销</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- N3 收款核销 -->
-    <el-dialog v-model="payDialog" title="收款核销" width="680px">
-      <div class="batch-tip">已选 <b>{{ selectedIds().length }}</b> 条应收费用，按客户登记一笔到账并分摊核销。</div>
+    <el-dialog
+      v-model="payDialog"
+      title="收款核销"
+      width="680px"
+    >
+      <div class="batch-tip">
+        已选 <b>{{ selectedIds().length }}</b> 条应收费用，按客户登记一笔到账并分摊核销。
+      </div>
       <el-form label-width="90px">
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="收款客户">
-              <el-select v-model="payForm.customerId" filterable placeholder="选择客户" style="width:100%">
-                <el-option v-for="c in payCustomers" :key="c.id" :label="`${c.name} (${c.code})`" :value="c.id" />
+              <el-select
+                v-model="payForm.customerId"
+                filterable
+                placeholder="选择客户"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="c in payCustomers"
+                  :key="c.id"
+                  :label="`${c.name} (${c.code})`"
+                  :value="c.id"
+                />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12"><el-form-item label="到账金额"><el-input-number v-model="payForm.amount" :min="0.01" :precision="2" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="币种">
-            <el-select v-model="payForm.currency" filterable allow-create placeholder="CNY" style="width:100%">
-              <el-option v-for="c in CURRENCIES" :key="c.value" :label="c.label" :value="c.value" />
-            </el-select>
-          </el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="到账日期"><el-date-picker v-model="payForm.paidAt" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="24"><el-form-item label="备注"><el-input v-model="payForm.remark" placeholder="如：银行回款单号" /></el-form-item></el-col>
+          <el-col :span="12"
+            ><el-form-item label="到账金额"
+              ><el-input-number
+                v-model="payForm.amount"
+                :min="0.01"
+                :precision="2"
+                style="width: 100%" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="币种">
+              <el-select
+                v-model="payForm.currency"
+                filterable
+                allow-create
+                placeholder="CNY"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="c in CURRENCIES"
+                  :key="c.value"
+                  :label="c.label"
+                  :value="c.value"
+                />
+              </el-select> </el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="到账日期"
+              ><el-date-picker
+                v-model="payForm.paidAt"
+                type="date"
+                value-format="YYYY-MM-DD"
+                style="width: 100%" /></el-form-item
+          ></el-col>
+          <el-col :span="24"
+            ><el-form-item label="备注"
+              ><el-input
+                v-model="payForm.remark"
+                placeholder="如：银行回款单号" /></el-form-item
+          ></el-col>
         </el-row>
       </el-form>
-      <div class="ff-sum" style="margin:6px 0 8px">核销费用（按顺序分摊，多币种分别匹配）</div>
+      <div
+        class="ff-sum"
+        style="margin: 6px 0 8px"
+      >
+        核销费用（按顺序分摊，多币种分别匹配）
+      </div>
       <template #footer>
         <el-button @click="payDialog = false">取消</el-button>
-        <el-button type="primary" :loading="paying" @click="doPayment">确认核销</el-button>
+        <el-button
+          type="primary"
+          :loading="paying"
+          @click="doPayment"
+          >确认核销</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- P0.1 红字冲销 -->
-    <el-dialog v-model="reverseDialog" title="红字冲销" width="480px">
-      <div class="batch-tip">
-        将对以下费用记录执行红字冲销操作：
-      </div>
-      <el-descriptions :column="2" border size="small">
-        <el-descriptions-item label="费用说明">{{ reverseTarget?.description }}</el-descriptions-item>
-        <el-descriptions-item label="方向">{{ FIN_DIRECTION[reverseTarget?.direction]?.text }}</el-descriptions-item>
-        <el-descriptions-item label="金额">{{ reverseTarget?.amount }} {{ reverseTarget?.currency }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ statusOf(FIN_STATUS, reverseTarget?.status).text }}</el-descriptions-item>
+    <el-dialog
+      v-model="reverseDialog"
+      title="红字冲销"
+      width="480px"
+    >
+      <div class="batch-tip">将对以下费用记录执行红字冲销操作：</div>
+      <el-descriptions
+        :column="2"
+        border
+        size="small"
+      >
+        <el-descriptions-item label="费用说明">{{
+          reverseTarget?.description
+        }}</el-descriptions-item>
+        <el-descriptions-item label="方向">{{
+          FIN_DIRECTION[reverseTarget?.direction]?.text
+        }}</el-descriptions-item>
+        <el-descriptions-item label="金额"
+          >{{ reverseTarget?.amount }} {{ reverseTarget?.currency }}</el-descriptions-item
+        >
+        <el-descriptions-item label="状态">{{
+          statusOf(FIN_STATUS, reverseTarget?.status).text
+        }}</el-descriptions-item>
       </el-descriptions>
-      <div class="reverse-tip" style="margin-top:12px;font-size:13px;color:var(--text-muted);background:var(--bg2);padding:10px;border-radius:6px;border-left:3px solid var(--danger)">
+      <div
+        class="reverse-tip"
+        style="
+          margin-top: 12px;
+          font-size: 13px;
+          color: var(--text-muted);
+          background: var(--bg2);
+          padding: 10px;
+          border-radius: 6px;
+          border-left: 3px solid var(--danger);
+        "
+      >
         操作说明：红冲将创建一笔与原记录金额相等、方向相反的冲销记录，并将原记录标记为已冲销。此操作不可逆。
       </div>
-      <el-form label-width="70px" style="margin-top:12px">
+      <el-form
+        label-width="70px"
+        style="margin-top: 12px"
+      >
         <el-form-item label="冲销原因">
-          <el-input v-model="reverseReason" type="textarea" :rows="2" placeholder="选填冲销原因说明" />
+          <el-input
+            v-model="reverseReason"
+            type="textarea"
+            :rows="2"
+            placeholder="选填冲销原因说明"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="reverseDialog = false">取消</el-button>
-        <el-button type="danger" :loading="reversing" @click="doReverse">确认红冲</el-button>
+        <el-button
+          type="danger"
+          :loading="reversing"
+          @click="doReverse"
+          >确认红冲</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- N1 费用模板管理 -->
-    <el-dialog v-model="tplMgrVisible" title="费用模板管理" width="680px">
-      <div class="table-topbar" style="margin-bottom:10px">
+    <el-dialog
+      v-model="tplMgrVisible"
+      title="费用模板管理"
+      width="680px"
+    >
+      <div
+        class="table-topbar"
+        style="margin-bottom: 10px"
+      >
         <span class="hint">常用费用组合：在订单财务页可一键套用，批量生成费用</span>
-        <el-button size="small" type="primary" @click="openTplEdit()"><el-icon><Plus /></el-icon>新建模板</el-button>
+        <el-button
+          size="small"
+          type="primary"
+          @click="openTplEdit()"
+          ><el-icon><Plus /></el-icon>新建模板</el-button
+        >
       </div>
-      <el-table :data="tpls" size="small" stripe max-height="360" v-loading="tplLoading">
-        <el-table-column prop="name" label="模板名称" min-width="150" />
-        <el-table-column label="费用条目" width="90" align="center">
+      <el-table
+        :data="tpls"
+        size="small"
+        stripe
+        max-height="360"
+        v-loading="tplLoading"
+      >
+        <el-table-column
+          prop="name"
+          label="模板名称"
+          min-width="150"
+        />
+        <el-table-column
+          label="费用条目"
+          width="90"
+          align="center"
+        >
           <template #default="{ row }">{{ tplItemCount(row) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="150">
+        <el-table-column
+          label="操作"
+          width="150"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" @click="openTplEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="removeTpl(row)">删除</el-button>
+            <el-button
+              link
+              type="primary"
+              @click="openTplEdit(row)"
+              >编辑</el-button
+            >
+            <el-button
+              link
+              type="danger"
+              @click="removeTpl(row)"
+              >删除</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
     </el-dialog>
 
-    <el-dialog v-model="tplEditVisible" :title="tplEdit.id ? '编辑模板' : '新建模板'" width="760px">
+    <el-dialog
+      v-model="tplEditVisible"
+      :title="tplEdit.id ? '编辑模板' : '新建模板'"
+      width="760px"
+    >
       <el-form label-width="80px">
-        <el-form-item label="模板名称"><el-input v-model="tplEdit.name" placeholder="如：海出整箱基础费" /></el-form-item>
+        <el-form-item label="模板名称"
+          ><el-input
+            v-model="tplEdit.name"
+            placeholder="如：海出整箱基础费"
+        /></el-form-item>
       </el-form>
-      <el-table :data="tplEdit.items" size="small" border max-height="300">
-        <el-table-column label="方向" width="90">
-          <template #default="{ row }"><el-select v-model="row.direction" size="small"><el-option label="应收" value="receivable" /><el-option label="应付" value="payable" /></el-select></template>
+      <el-table
+        :data="tplEdit.items"
+        size="small"
+        border
+        max-height="300"
+      >
+        <el-table-column
+          label="方向"
+          width="90"
+        >
+          <template #default="{ row }"
+            ><el-select
+              v-model="row.direction"
+              size="small"
+              ><el-option
+                label="应收"
+                value="receivable" /><el-option
+                label="应付"
+                value="payable" /></el-select
+          ></template>
         </el-table-column>
-        <el-table-column label="类别" width="140">
-          <template #default="{ row }"><el-select v-model="row.category" size="small" filterable>
-            <el-option v-for="(label, val) in FIN_CATEGORY" :key="val" :label="label" :value="val" /></el-select></template>
+        <el-table-column
+          label="类别"
+          width="140"
+        >
+          <template #default="{ row }"
+            ><el-select
+              v-model="row.category"
+              size="small"
+              filterable
+            >
+              <el-option
+                v-for="(label, val) in FIN_CATEGORY"
+                :key="val"
+                :label="label"
+                :value="val" /></el-select
+          ></template>
         </el-table-column>
-        <el-table-column label="说明" min-width="160">
-          <template #default="{ row }"><el-input v-model="row.description" size="small" placeholder="费用说明" /></template>
+        <el-table-column
+          label="说明"
+          min-width="160"
+        >
+          <template #default="{ row }"
+            ><el-input
+              v-model="row.description"
+              size="small"
+              placeholder="费用说明"
+          /></template>
         </el-table-column>
-        <el-table-column label="币种" width="110">
-          <template #default="{ row }"><el-select v-model="row.currency" size="small" filterable allow-create>
-            <el-option v-for="c in CURRENCIES" :key="c.value" :label="c.label" :value="c.value" /></el-select></template>
+        <el-table-column
+          label="币种"
+          width="110"
+        >
+          <template #default="{ row }"
+            ><el-select
+              v-model="row.currency"
+              size="small"
+              filterable
+              allow-create
+            >
+              <el-option
+                v-for="c in CURRENCIES"
+                :key="c.value"
+                :label="c.label"
+                :value="c.value" /></el-select
+          ></template>
         </el-table-column>
-        <el-table-column label="金额" width="130">
-          <template #default="{ row }"><el-input-number v-model="row.amount" :min="0" :precision="2" size="small" style="width:100%" /></template>
+        <el-table-column
+          label="金额"
+          width="130"
+        >
+          <template #default="{ row }"
+            ><el-input-number
+              v-model="row.amount"
+              :min="0"
+              :precision="2"
+              size="small"
+              style="width: 100%"
+          /></template>
         </el-table-column>
-        <el-table-column label="" width="60" align="center">
-          <template #default="{ $index }"><el-button link type="danger" @click="tplEdit.items.splice($index, 1)"><el-icon><Delete /></el-icon></el-button></template>
+        <el-table-column
+          label=""
+          width="60"
+          align="center"
+        >
+          <template #default="{ $index }"
+            ><el-button
+              link
+              type="danger"
+              @click="tplEdit.items.splice($index, 1)"
+              ><el-icon><Delete /></el-icon></el-button
+          ></template>
         </el-table-column>
       </el-table>
-      <div style="margin-top:8px;text-align:right"><el-button size="small" @click="tplEdit.items.push({ direction:'receivable', category:'ocean_freight', description:'', currency:defaultCurrency, amount:0 })">添加一行</el-button></div>
+      <div style="margin-top: 8px; text-align: right">
+        <el-button
+          size="small"
+          @click="
+            tplEdit.items.push({
+              direction: 'receivable',
+              category: 'ocean_freight',
+              description: '',
+              currency: defaultCurrency,
+              amount: 0,
+            })
+          "
+          >添加一行</el-button
+        >
+      </div>
       <template #footer>
         <el-button @click="tplEditVisible = false">取消</el-button>
-        <el-button type="primary" :loading="tplSaving" @click="saveTpl">保存模板</el-button>
+        <el-button
+          type="primary"
+          :loading="tplSaving"
+          @click="saveTpl"
+          >保存模板</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 汇率管理（多币种 · 月固定汇率） -->
-    <el-dialog v-model="fxDialog" title="汇率管理" width="680px">
+    <el-dialog
+      v-model="fxDialog"
+      title="汇率管理"
+      width="680px"
+    >
       <div class="batch-tip">
-        基准币种 <b>{{ fxBase }}</b> → 目标币种。月固定汇率：当期优先，缺失时沿用最近上期或内置兜底；每会计期间调整一次。
+        基准币种 <b>{{ fxBase }}</b> →
+        目标币种。月固定汇率：当期优先，缺失时沿用最近上期或内置兜底；每会计期间调整一次。
       </div>
-      <div style="margin:10px 0;display:flex;align-items:center;gap:12px">
-        <el-date-picker v-model="fxPeriod" type="month" value-format="YYYY-MM" placeholder="选择会计期间" size="small" style="width:150px" @change="loadExchangeRates" />
-        <el-button size="small" :loading="fxSaving" @click="refreshExchangeRatesFx"><el-icon><Refresh /></el-icon>自动刷新</el-button>
-        <span style="font-size:12px;color:var(--text-muted)">会计期间：{{ fxPeriod || '-' }}</span>
+      <div style="margin: 10px 0; display: flex; align-items: center; gap: 12px">
+        <el-date-picker
+          v-model="fxPeriod"
+          type="month"
+          value-format="YYYY-MM"
+          placeholder="选择会计期间"
+          size="small"
+          style="width: 150px"
+          @change="loadExchangeRates"
+        />
+        <el-button
+          size="small"
+          :loading="fxSaving"
+          @click="refreshExchangeRatesFx"
+          ><el-icon><Refresh /></el-icon>自动刷新</el-button
+        >
+        <span style="font-size: 12px; color: var(--text-muted)"
+          >会计期间：{{ fxPeriod || '-' }}</span
+        >
       </div>
-      <el-table :data="fxList" v-loading="fxLoading" size="small" border>
-        <el-table-column prop="targetCurrency" label="币种" width="90">
+      <el-table
+        :data="fxList"
+        v-loading="fxLoading"
+        size="small"
+        border
+      >
+        <el-table-column
+          prop="targetCurrency"
+          label="币种"
+          width="90"
+        >
           <template #default="{ row }">{{ row.targetCurrency }}</template>
         </el-table-column>
-        <el-table-column label="汇率" width="160">
+        <el-table-column
+          label="汇率"
+          width="160"
+        >
           <template #default="{ row }">
-            <el-input-number v-model="row.rate" :min="0.000001" :precision="6" :step="0.01" size="small" style="width:130px" />
+            <el-input-number
+              v-model="row.rate"
+              :min="0.000001"
+              :precision="6"
+              :step="0.01"
+              size="small"
+              style="width: 130px"
+            />
           </template>
         </el-table-column>
-        <el-table-column label="来源" width="110">
+        <el-table-column
+          label="来源"
+          width="110"
+        >
           <template #default="{ row }">
-            <el-tag size="small" :type="row.source === 'db' ? 'success' : row.source === 'latest' ? 'warning' : 'info'">{{ FX_SOURCE_TEXT[row.source] || row.source }}</el-tag>
+            <el-tag
+              size="small"
+              :type="row.source === 'db' ? 'success' : row.source === 'latest' ? 'warning' : 'info'"
+              >{{ FX_SOURCE_TEXT[row.source] || row.source }}</el-tag
+            >
           </template>
         </el-table-column>
-        <el-table-column label="生效月份" width="110">
+        <el-table-column
+          label="生效月份"
+          width="110"
+        >
           <template #default="{ row }">{{ row.period || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="90">
+        <el-table-column
+          label="操作"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :loading="fxSaving" @click="saveExchangeRate(row)">保存</el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              :loading="fxSaving"
+              @click="saveExchangeRate(row)"
+              >保存</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -488,10 +1570,46 @@ import { BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
-import { financeAPI, financeSummaryAPI, financeTrendAPI, orderAPI, financeExportAPI, financeBatchWriteoffAPI,
-  financePeriodsAPI, financeEnsurePeriodsAPI, financeClosePeriodAPI, financeLockPeriodAPI, financeUnlockPeriodAPI, financePeriodStatementAPI, feeTemplateAPI, financeAgingAPI, financePaymentAPI, customerAPI,
-  financeReverseAPI, exchangeRateAPI, systemDefaultsAPI, financePushVoucherAPI } from '@/api';
-import { FIN_DIRECTION, FIN_CATEGORY, FIN_STATUS, CURRENCIES, dictText, statusOf, money } from '@/utils/dicts';
+import {
+  financeAPI,
+  financeSummaryAPI,
+  financeTrendAPI,
+  orderAPI,
+  financeExportAPI,
+  financeBatchWriteoffAPI,
+  financePeriodsAPI,
+  financeEnsurePeriodsAPI,
+  financeClosePeriodAPI,
+  financeLockPeriodAPI,
+  financeUnlockPeriodAPI,
+  financePeriodStatementAPI,
+  feeTemplateAPI,
+  financeAgingAPI,
+  financePaymentAPI,
+  customerAPI,
+  financeReverseAPI,
+  exchangeRateAPI,
+  systemDefaultsAPI,
+  financePushVoucherAPI,
+} from '@/api';
+import {
+  FIN_DIRECTION,
+  FIN_CATEGORY,
+  FIN_STATUS,
+  TRANSPORT_SCOPE,
+  CURRENCIES,
+  dictText,
+  statusOf,
+  money,
+} from '@/utils/dicts';
+import { taxRateLabel, resolveTaxRate, inferScope } from '@/utils/taxRate';
+
+const TRANSPORT_CATEGORIES = ['ocean_freight', 'air_freight', 'transport_fee'];
+const isTransportCategory = (cat) => TRANSPORT_CATEGORIES.includes(cat);
+function taxTagType(category, scope) {
+  const t = resolveTaxRate(category, scope);
+  return t.exempt ? 'info' : t.rate === 9 ? 'warning' : 'success';
+}
 
 const PERIOD_STATUS = {
   open: { text: '未结账', type: 'success' },
@@ -510,11 +1628,14 @@ const writeoffDialog = ref(false);
 const writingoff = ref(false);
 const writeoffAmount = ref(null);
 
-function onSelect(rows) { multiple.value = rows; }
+function onSelect(rows) {
+  multiple.value = rows;
+}
 const selectedIds = () => multiple.value.map((r) => r.id);
 
 // N5 应收账龄
-const agingLoading = ref(false);const aging = ref({ totalBalance: 0, customers: [] });
+const agingLoading = ref(false);
+const aging = ref({ totalBalance: 0, customers: [] });
 const agingBuckets = [
   { key: '0-30', label: '0-30天', cls: 'ok', total: 0 },
   { key: '31-60', label: '31-60天', cls: 'warn', total: 0 },
@@ -527,8 +1648,11 @@ async function loadAging() {
     const d = await financeAgingAPI();
     aging.value = d;
     for (const b of agingBuckets) b.total = d.buckets?.[b.key]?.total || 0;
-  } catch { aging.value = { totalBalance: 0, customers: [] }; }
-  finally { agingLoading.value = false; }
+  } catch {
+    aging.value = { totalBalance: 0, customers: [] };
+  } finally {
+    agingLoading.value = false;
+  }
 }
 
 // N3 收款核销
@@ -541,13 +1665,21 @@ async function openPayment() {
   try {
     const d = await customerAPI.list({ pageSize: 100, status: 'active' });
     payCustomers.value = d.list || [];
-  } catch { payCustomers.value = []; }
+  } catch {
+    payCustomers.value = [];
+  }
   payForm.value = { customerId: null, amount: null, currency: 'CNY', paidAt: null, remark: '' };
   payDialog.value = true;
 }
 async function doPayment() {
-  if (!payForm.value.customerId) { ElMessage.warning('请选择收款客户'); return; }
-  if (!payForm.value.amount || payForm.value.amount <= 0) { ElMessage.warning('请输入到账金额'); return; }
+  if (!payForm.value.customerId) {
+    ElMessage.warning('请选择收款客户');
+    return;
+  }
+  if (!payForm.value.amount || payForm.value.amount <= 0) {
+    ElMessage.warning('请输入到账金额');
+    return;
+  }
   paying.value = true;
   try {
     const res = await financePaymentAPI({
@@ -565,8 +1697,11 @@ async function doPayment() {
     load(query.page);
     loadSummary();
     loadAging();
-  } catch (e) { /* 拦截器 */ }
-  finally { paying.value = false; }
+  } catch (e) {
+    /* 拦截器 */
+  } finally {
+    paying.value = false;
+  }
 }
 
 // P0.1 红字冲销
@@ -584,13 +1719,19 @@ function openReverse(row) {
 async function doReverse() {
   reversing.value = true;
   try {
-    const data = await financeReverseAPI(reverseTarget.value.id, { reason: reverseReason.value || undefined });
+    const data = await financeReverseAPI(reverseTarget.value.id, {
+      reason: reverseReason.value || undefined,
+    });
     ElMessage.success(data.msg || '红字冲销成功');
     reverseDialog.value = false;
     reverseTarget.value = null;
-    load(); loadSummary();
-  } catch (e) { /* 拦截器 */ }
-  finally { reversing.value = false; }
+    load();
+    loadSummary();
+  } catch (e) {
+    /* 拦截器 */
+  } finally {
+    reversing.value = false;
+  }
 }
 
 // N1 费用模板管理
@@ -600,29 +1741,59 @@ const tpls = ref([]);
 const tplEditVisible = ref(false);
 const tplSaving = ref(false);
 const tplEdit = ref({ id: null, name: '', items: [] });
-function openTplMgr() { tplMgrVisible.value = true; loadTpls(); }
+function openTplMgr() {
+  tplMgrVisible.value = true;
+  loadTpls();
+}
 async function loadTpls() {
   tplLoading.value = true;
   try {
     const res = await feeTemplateAPI.list({ pageSize: 100 });
     tpls.value = (res.list || res || []).map((t) => {
       let items = [];
-      try { items = typeof t.items === 'string' ? JSON.parse(t.items) : (t.items || []); } catch { items = []; }
+      try {
+        items = typeof t.items === 'string' ? JSON.parse(t.items) : t.items || [];
+      } catch {
+        items = [];
+      }
       return { ...t, items };
     });
-  } catch { tpls.value = []; }
-  finally { tplLoading.value = false; }
+  } catch {
+    tpls.value = [];
+  } finally {
+    tplLoading.value = false;
+  }
 }
 function openTplEdit(row) {
-  if (row) tplEdit.value = { id: row.id, name: row.name, items: (row.items || []).map((i) => ({ ...i })) };
-  else tplEdit.value = { id: null, name: '', items: [{ direction: 'receivable', category: 'ocean_freight', description: '', currency: defaultCurrency.value, amount: 0 }] };
+  if (row)
+    tplEdit.value = { id: row.id, name: row.name, items: (row.items || []).map((i) => ({ ...i })) };
+  else
+    tplEdit.value = {
+      id: null,
+      name: '',
+      items: [
+        {
+          direction: 'receivable',
+          category: 'ocean_freight',
+          description: '',
+          currency: defaultCurrency.value,
+          amount: 0,
+        },
+      ],
+    };
   tplEditVisible.value = true;
 }
 async function saveTpl() {
   const name = (tplEdit.value.name || '').trim();
-  if (!name) { ElMessage.warning('请填写模板名称'); return; }
+  if (!name) {
+    ElMessage.warning('请填写模板名称');
+    return;
+  }
   const items = tplEdit.value.items.filter((i) => Number(i.amount) > 0);
-  if (!items.length) { ElMessage.warning('模板至少需要一行金额>0 的费用'); return; }
+  if (!items.length) {
+    ElMessage.warning('模板至少需要一行金额>0 的费用');
+    return;
+  }
   tplSaving.value = true;
   try {
     if (tplEdit.value.id) await feeTemplateAPI.update(tplEdit.value.id, { name, items });
@@ -630,8 +1801,11 @@ async function saveTpl() {
     ElMessage.success('模板已保存');
     tplEditVisible.value = false;
     loadTpls();
-  } catch (e) { /* 拦截器提示 */ }
-  finally { tplSaving.value = false; }
+  } catch (e) {
+    /* 拦截器提示 */
+  } finally {
+    tplSaving.value = false;
+  }
 }
 async function removeTpl(row) {
   try {
@@ -639,7 +1813,9 @@ async function removeTpl(row) {
     await feeTemplateAPI.remove(row.id);
     ElMessage.success('已删除');
     loadTpls();
-  } catch { /* 取消或失败 */ }
+  } catch {
+    /* 取消或失败 */
+  }
 }
 const tplItemCount = (row) => (Array.isArray(row.items) ? row.items.length : 0);
 
@@ -663,7 +1839,16 @@ const stmtDialog = ref(false);
 const stmt = ref(null);
 const lockedPeriods = ref(new Set());
 
-function fmtTime(t) { return t ? new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
+function fmtTime(t) {
+  return t
+    ? new Date(t).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
+}
 
 async function loadPeriods() {
   periodLoading.value = true;
@@ -673,8 +1858,12 @@ async function loadPeriods() {
     const yrs = new Set(periodYears.value);
     for (const r of rows) yrs.add(r.year);
     periodYears.value = [...yrs].sort((a, b) => b - a);
-    lockedPeriods.value = new Set(rows.filter((r) => r.status === 'locked').map((r) => r.periodCode));
-  } finally { periodLoading.value = false; }
+    lockedPeriods.value = new Set(
+      rows.filter((r) => r.status === 'locked').map((r) => r.periodCode)
+    );
+  } finally {
+    periodLoading.value = false;
+  }
 }
 
 async function ensurePeriods() {
@@ -683,21 +1872,36 @@ async function ensurePeriods() {
     const data = await financeEnsurePeriodsAPI();
     ElMessage.success(data.msg || '账期已补齐');
     loadPeriods();
-  } finally { ensuring.value = false; }
+  } finally {
+    ensuring.value = false;
+  }
 }
 
-function openClose(row) { closeTarget.value = row; closeMsg.value = ''; closeDialog.value = true; }
+function openClose(row) {
+  closeTarget.value = row;
+  closeMsg.value = '';
+  closeDialog.value = true;
+}
 async function doClose() {
   periodActing.value = true;
   try {
-    await financeClosePeriodAPI(closeTarget.value.periodCode, { note: closeMsg.value || undefined });
+    await financeClosePeriodAPI(closeTarget.value.periodCode, {
+      note: closeMsg.value || undefined,
+    });
     ElMessage.success('结账完成');
     closeDialog.value = false;
-    loadPeriods(); loadSummary();
-  } finally { periodActing.value = false; }
+    loadPeriods();
+    loadSummary();
+  } finally {
+    periodActing.value = false;
+  }
 }
 
-function openLock(row) { lockTarget.value = row; lockMsg.value = ''; lockDialog.value = true; }
+function openLock(row) {
+  lockTarget.value = row;
+  lockMsg.value = '';
+  lockDialog.value = true;
+}
 async function doLock() {
   periodActing.value = true;
   try {
@@ -705,10 +1909,16 @@ async function doLock() {
     ElMessage.success('已锁帐');
     lockDialog.value = false;
     loadPeriods();
-  } finally { periodActing.value = false; }
+  } finally {
+    periodActing.value = false;
+  }
 }
 
-function openUnlock(row) { unlockTarget.value = row; unlockMsg.value = ''; unlockDialog.value = true; }
+function openUnlock(row) {
+  unlockTarget.value = row;
+  unlockMsg.value = '';
+  unlockDialog.value = true;
+}
 async function doUnlock() {
   if (!unlockMsg.value.trim()) return ElMessage.warning('解锁必须填写原因');
   periodActing.value = true;
@@ -717,7 +1927,9 @@ async function doUnlock() {
     ElMessage.success('已解锁，账期回到未结账状态');
     unlockDialog.value = false;
     loadPeriods();
-  } finally { periodActing.value = false; }
+  } finally {
+    periodActing.value = false;
+  }
 }
 
 async function viewStatement(row) {
@@ -748,21 +1960,31 @@ async function batchWriteoff() {
     ElMessage.success(data.msg || '批量核销完成');
     writeoffDialog.value = false;
     multiple.value = [];
-    load(); loadSummary();
-  } finally { writingoff.value = false; }
+    load();
+    loadSummary();
+  } finally {
+    writingoff.value = false;
+  }
 }
 
 async function batchRemove() {
-  await ElMessageBox.confirm(`确认删除选中的 ${selectedIds().length} 条费用记录？删除后不可恢复。`, '批量删除', { type: 'warning' });
+  await ElMessageBox.confirm(
+    `确认删除选中的 ${selectedIds().length} 条费用记录？删除后不可恢复。`,
+    '批量删除',
+    { type: 'warning' }
+  );
   await financeAPI.batchRemove(selectedIds());
   ElMessage.success('已批量删除');
   multiple.value = [];
-  load(); loadSummary();
+  load();
+  loadSummary();
 }
 
 async function exportExcel() {
   const resp = await financeExportAPI();
-  const blob = new Blob([resp.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const blob = new Blob([resp.data], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -786,7 +2008,9 @@ async function load(page) {
     const data = await financeAPI.list(query);
     list.value = data.list;
     total.value = data.total;
-  } finally { loading.value = false; }
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function loadSummary() {
@@ -800,8 +2024,20 @@ async function loadSummary() {
     xAxis: { type: 'category', data: trend.map((t) => `${t.month}月`) },
     yAxis: { type: 'value' },
     series: [
-      { name: '应收', type: 'bar', data: trend.map((t) => t.receivable), itemStyle: { color: '#dc2626' }, barMaxWidth: 22 },
-      { name: '应付', type: 'bar', data: trend.map((t) => t.payable), itemStyle: { color: '#16a34a' }, barMaxWidth: 22 },
+      {
+        name: '应收',
+        type: 'bar',
+        data: trend.map((t) => t.receivable),
+        itemStyle: { color: '#dc2626' },
+        barMaxWidth: 22,
+      },
+      {
+        name: '应付',
+        type: 'bar',
+        data: trend.map((t) => t.payable),
+        itemStyle: { color: '#16a34a' },
+        barMaxWidth: 22,
+      },
     ],
   });
 }
@@ -816,7 +2052,9 @@ async function loadCurrency() {
   try {
     const data = await financeAPI.currencySummary({ base: 'USD' });
     currency.value = { list: data.list, total: data.total };
-  } finally { curLoading.value = false; }
+  } finally {
+    curLoading.value = false;
+  }
 }
 
 // P3 币种级对账
@@ -831,12 +2069,33 @@ async function loadReconcile() {
   recLoading.value = true;
   try {
     const data = await financeAPI.currencyReconcile({ base: 'USD' });
-    reconcile.value = { list: data.list || [], reconciled: data.reconciled, unsettledCount: data.unsettledCount };
-  } finally { recLoading.value = false; }
+    reconcile.value = {
+      list: data.list || [],
+      reconciled: data.reconciled,
+      unsettledCount: data.unsettledCount,
+    };
+  } finally {
+    recLoading.value = false;
+  }
 }
 
 function openDialog(row) {
-  form.value = row ? { ...row } : { direction: 'receivable', category: 'ocean_freight', status: 'unpaid', currency: defaultCurrency.value, amount: 0, paidAmount: 0 };
+  if (row) {
+    form.value = { ...row };
+    if (!form.value.transportScope)
+      form.value.transportScope = inferScope(form.value.category) || null;
+  } else {
+    const cat = 'ocean_freight';
+    form.value = {
+      direction: 'receivable',
+      category: cat,
+      transportScope: inferScope(cat) || null,
+      status: 'unpaid',
+      currency: defaultCurrency.value,
+      amount: 0,
+      paidAmount: 0,
+    };
+  }
   dialogVisible.value = true;
 }
 
@@ -846,7 +2105,9 @@ async function loadDefaultCurrency() {
   try {
     const d = await systemDefaultsAPI.get();
     defaultCurrency.value = d.defaultCurrency || 'CNY';
-  } catch { defaultCurrency.value = 'CNY'; }
+  } catch {
+    defaultCurrency.value = 'CNY';
+  }
 }
 
 // ===== 汇率管理（多币种 · 月固定汇率：查看/手动维护/刷新）=====
@@ -862,9 +2123,14 @@ async function loadExchangeRates() {
     const d = await exchangeRateAPI.list({ base: fxBase.value, period: fxPeriod.value });
     fxList.value = d.list || [];
     fxPeriod.value = d.period || fxPeriod.value;
-  } finally { fxLoading.value = false; }
+  } finally {
+    fxLoading.value = false;
+  }
 }
-function openFx() { fxDialog.value = true; loadExchangeRates(); }
+function openFx() {
+  fxDialog.value = true;
+  loadExchangeRates();
+}
 async function saveExchangeRate(row) {
   const rate = Number(row.rate);
   if (!Number.isFinite(rate) || rate <= 0) return ElMessage.warning('汇率必须为正数');
@@ -874,12 +2140,20 @@ async function saveExchangeRate(row) {
       await exchangeRateAPI.update(row.id, { rate });
       ElMessage.success(`${row.baseCurrency}/${row.targetCurrency} 汇率已更新`);
     } else {
-      await exchangeRateAPI.upsert({ baseCurrency: row.baseCurrency, targetCurrency: row.targetCurrency, rate, period: fxPeriod.value });
+      await exchangeRateAPI.upsert({
+        baseCurrency: row.baseCurrency,
+        targetCurrency: row.targetCurrency,
+        rate,
+        period: fxPeriod.value,
+      });
       ElMessage.success('汇率已保存');
     }
     loadExchangeRates();
-  } catch (e) { /* 拦截器 */ }
-  finally { fxSaving.value = false; }
+  } catch (e) {
+    /* 拦截器 */
+  } finally {
+    fxSaving.value = false;
+  }
 }
 async function refreshExchangeRatesFx() {
   fxSaving.value = true;
@@ -887,8 +2161,11 @@ async function refreshExchangeRatesFx() {
     const d = await exchangeRateAPI.refresh({ period: fxPeriod.value });
     ElMessage.success(d.msg || '汇率已刷新');
     loadExchangeRates();
-  } catch (e) { /* 拦截器 */ }
-  finally { fxSaving.value = false; }
+  } catch (e) {
+    /* 拦截器 */
+  } finally {
+    fxSaving.value = false;
+  }
 }
 const FX_SOURCE_TEXT = { db: '当期', latest: '沿用上期', fallback: '内置兜底' };
 
@@ -899,61 +2176,530 @@ async function save() {
     else await financeAPI.create(form.value);
     ElMessage.success('保存成功');
     dialogVisible.value = false;
-    load(); loadSummary();
-  } finally { saving.value = false; }
+    load();
+    loadSummary();
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function markPaid(row) {
-  await financeAPI.update(row.id, { ...row, status: 'paid', paidAmount: row.amount, paidAt: new Date().toISOString() });
+  await financeAPI.update(row.id, {
+    ...row,
+    status: 'paid',
+    paidAmount: row.amount,
+    paidAt: new Date().toISOString(),
+  });
   ElMessage.success('已标记为收付完成');
-  load(); loadSummary();
+  load();
+  loadSummary();
 }
 
 async function remove(row) {
   await ElMessageBox.confirm('确认删除该费用记录？', '提示', { type: 'warning' });
   await financeAPI.remove(row.id);
   ElMessage.success('已删除');
-  load(); loadSummary();
+  load();
+  loadSummary();
 }
 
-function goOrder(row) { if (row.order?.id) router.push(`/orders/${row.order.id}`); }
+function goOrder(row) {
+  if (row.order?.id) router.push(`/orders/${row.order.id}`);
+}
 
-function resize() { trendChart?.resize(); }
+function resize() {
+  trendChart?.resize();
+}
 
-onMounted(() => { load(1); loadOptions(); loadSummary(); loadCurrency(); loadReconcile(); loadPeriods(); loadAging(); loadDefaultCurrency(); window.addEventListener('resize', resize); });
-onBeforeUnmount(() => { window.removeEventListener('resize', resize); trendChart?.dispose(); });
+onMounted(() => {
+  load(1);
+  loadOptions();
+  loadSummary();
+  loadCurrency();
+  loadReconcile();
+  loadPeriods();
+  loadAging();
+  loadDefaultCurrency();
+  window.addEventListener('resize', resize);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', resize);
+  trendChart?.dispose();
+});
 </script>
 
 <style scoped>
-.page-desc { font-size: 13px; color: var(--text-muted); }
-.card-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
-.trend-chart { height: 280px; }
-.pager { display: flex; justify-content: flex-end; margin-top: 16px; }
-.left { display: flex; gap: 10px; align-items: center; }
-.right-btn { display: flex; gap: 8px; align-items: center; }
-.batch-tip { margin-bottom: 14px; font-size: 13px; color: var(--text-muted); }
-.currency-total { margin-top: 10px; font-size: 13px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 10px; }
-.period-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.period-meta { font-size: 12px; color: var(--text-muted); }
-.stmt-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
-.stmt-title { font-size: 15px; font-weight: 600; }
-.stmt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
-.aging-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
-.aging-cell { background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 10px; min-width: 0; }
-.aging-cell span { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-.aging-cell b { font-size: 15px; }
-.aging-cell.ok b { color: var(--success); }
-.aging-cell.warn b { color: var(--warning); }
-.aging-cell.danger b { color: var(--danger); }
-.aging-cell.total { border-color: var(--danger); }
-.aging-cell.total b { color: var(--danger); }
-.stmt-cell { background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 10px; min-width: 0; }
-.stmt-cell span { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-.stmt-cell b { font-size: 16px; overflow-wrap: anywhere; }
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.title-wrap .title {
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-strong);
+}
+.metric-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.tpl-btn {
+  margin-left: 4px;
+  font-size: 13px;
+}
+.page-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+}
 
+/* KPI 网格 */
+.finance-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.kpi-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+.receivable-card::before {
+  background: #ef4444;
+}
+.rec-balance-card::before {
+  background: #f59e0b;
+}
+.payable-card::before {
+  background: #10b981;
+}
+.pay-balance-card::before {
+  background: #059669;
+}
+.profit-card::before {
+  background: #8b5cf6;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-color);
+}
+.kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.kpi-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.kpi-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.rec-tag {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+.warn-tag {
+  background: rgba(245, 158, 11, 0.1);
+  color: #d97706;
+}
+.pay-tag {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+}
+.paybal-tag {
+  background: rgba(5, 150, 105, 0.1);
+  color: #047857;
+}
+.profit-tag {
+  background: rgba(139, 92, 246, 0.1);
+  color: #7c3aed;
+}
+
+.kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text-strong);
+  margin-bottom: 8px;
+  letter-spacing: -0.02em;
+}
+.profit-pos {
+  color: #16a34a;
+}
+.profit-neg {
+  color: #dc2626;
+}
+
+.kpi-footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 6px;
+}
+.sub-val {
+  font-weight: 500;
+  color: var(--text-color);
+}
+
+/* 浮动批量工具栏 */
+.batch-action-bar {
+  position: sticky;
+  top: 60px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg-card);
+  border: 1px solid var(--primary-light, #bfdbfe);
+  border-left: 4px solid var(--primary-color, #2563eb);
+  border-radius: var(--radius-md);
+  padding: 10px 18px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+}
+.bar-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-strong);
+}
+.dot-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary-color, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  animation: pulse-ring 1.8s infinite;
+}
+.selected-count {
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+  padding: 0 2px;
+}
+.bar-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* 筛选与卡片 */
+.filter-card {
+  margin-bottom: 14px;
+}
+.table-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.left {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.right-btn {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* 表格内字段强化 */
+.flow-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+.flow-pill.receivable {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+.flow-pill.payable {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+.category-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+.tax-badge {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--surface-bg);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+.money-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+.curr-symbol {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.money-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.paid-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.clickable-chip {
+  cursor: pointer;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--primary-color);
+  transition: all var(--duration-fast);
+}
+.clickable-chip:hover {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: var(--primary-color);
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 500;
+}
+.pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.st-paid {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+}
+.st-paid .pill-dot {
+  background: #10b981;
+}
+.st-partial {
+  background: rgba(245, 158, 11, 0.1);
+  color: #d97706;
+}
+.st-partial .pill-dot {
+  background: #f59e0b;
+}
+.st-unpaid {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+.st-unpaid .pill-dot {
+  background: #ef4444;
+}
+.st-waived {
+  background: var(--surface-bg);
+  color: var(--text-muted);
+}
+.st-waived .pill-dot {
+  background: var(--text-muted);
+}
+
+.locked-hint {
+  opacity: 0.6;
+}
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: var(--text-strong);
+}
+.trend-chart {
+  height: 280px;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.batch-tip {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.currency-total {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+}
+.period-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.period-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.stmt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stmt-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.stmt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.aging-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.aging-cell {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  min-width: 0;
+}
+.aging-cell span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.aging-cell b {
+  font-size: 15px;
+  font-family: var(--font-mono);
+}
+.aging-cell.ok b {
+  color: var(--success);
+}
+.aging-cell.warn b {
+  color: var(--warning);
+}
+.aging-cell.danger b {
+  color: var(--danger);
+}
+.aging-cell.total {
+  border-color: var(--danger);
+}
+.aging-cell.total b {
+  color: var(--danger);
+}
+.stmt-cell {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  min-width: 0;
+}
+.stmt-cell span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.stmt-cell b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+@media (max-width: 1200px) {
+  .finance-kpi-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
 @media (max-width: 768px) {
-  .period-toolbar > * { flex: 1 1 auto; min-width: 0; }
-  .period-toolbar .el-select { width: 100% !important; }
-  .stmt-grid { grid-template-columns: repeat(2, 1fr); }
+  .finance-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .period-toolbar > * {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .period-toolbar .el-select {
+    width: 100% !important;
+  }
+  .stmt-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 </style>

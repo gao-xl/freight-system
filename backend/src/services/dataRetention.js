@@ -12,7 +12,11 @@ const jobs = [];
 
 function stopDataRetention() {
   for (const j of jobs) {
-    try { j.stop(); } catch { /* 忽略已停止/无效任务 */ }
+    try {
+      j.stop();
+    } catch {
+      /* 忽略已停止/无效任务 */
+    }
   }
   jobs.length = 0;
   logger.info('[RETENTION] 数据保留清理任务已停止');
@@ -38,11 +42,14 @@ async function runAuditRetention() {
 
 function startDataRetention() {
   // 每天凌晨 03:17 执行一次（避开业务高峰；纯内部任务，无并发写冲突）
-  const job = cron.schedule('17 3 * * *', () => { runAuditRetention(); });
+  const job = cron.schedule('17 3 * * *', () => {
+    runAuditRetention();
+  });
   jobs.push(job);
-  const mode = config.auditRetentionDays > 0
-    ? `启用：每日清理超过 ${config.auditRetentionDays} 天的审计日志`
-    : '未启用（AUDIT_RETENTION_DAYS=0）';
+  const mode =
+    config.auditRetentionDays > 0
+      ? `启用：每日清理超过 ${config.auditRetentionDays} 天的审计日志`
+      : '未启用（AUDIT_RETENTION_DAYS=0）';
   logger.info(`[RETENTION] 数据保留清理已注册（${mode}）`);
   return job;
 }

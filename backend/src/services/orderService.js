@@ -7,7 +7,12 @@
 // 来源：controllers/orderController.js 的 advanceOne 事务外壳迁入（打破 controller↔service 耦合）。
 
 const { Booking, CustomsDeclaration, ShipmentTrack } = require('../models');
-const { ORDER_NODES, NODE_TRACK_STAGE, computeReached, deriveOrderStatus } = require('../domains/order/orderDomain');
+const {
+  ORDER_NODES,
+  NODE_TRACK_STAGE,
+  computeReached,
+  deriveOrderStatus,
+} = require('../domains/order/orderDomain');
 
 // 手动推进单个订单节点（供单票/批量共用）
 // opts.strict：手动推进开启顺序防呆（不允许跳过/重复推进）；自动化推进传 { strict: false }（业务证据驱动跳进，系统信任）
@@ -30,7 +35,9 @@ async function advanceOne(order, node, operatorName, opts = {}) {
 
     // D6 顺序防呆（仅手动推进）：不允许重复推进已到达节点；不允许跳过前置节点直达更远节点
     if (opts.strict !== false) {
-      const reachedIdxList = nodes.map((n, i) => (reached.has(n.key) ? i : -1)).filter((i) => i >= 0);
+      const reachedIdxList = nodes
+        .map((n, i) => (reached.has(n.key) ? i : -1))
+        .filter((i) => i >= 0);
       const lastReachedIdx = reachedIdxList.length ? Math.max(...reachedIdxList) : -1;
       if (reached.has(node)) {
         await t.rollback();
@@ -45,15 +52,18 @@ async function advanceOne(order, node, operatorName, opts = {}) {
 
     const stage = NODE_TRACK_STAGE[node];
     if (stage) {
-      await ShipmentTrack.create({
-        orderId: order.id,
-        stage,
-        description: `推进至「${nodes[nodeIdx].label}」`,
-        location: '',
-        eventTime: new Date(),
-        operator: operatorName || '',
-        auto: true,
-      }, { transaction: t });
+      await ShipmentTrack.create(
+        {
+          orderId: order.id,
+          stage,
+          description: `推进至「${nodes[nodeIdx].label}」`,
+          location: '',
+          eventTime: new Date(),
+          operator: operatorName || '',
+          auto: true,
+        },
+        { transaction: t }
+      );
     }
 
     const [bookings2, customs2, tracks2] = await Promise.all([
@@ -65,7 +75,12 @@ async function advanceOne(order, node, operatorName, opts = {}) {
     const derived = deriveOrderStatus(order, reached2, nodes);
     if (derived !== order.status) await order.update({ status: derived }, { transaction: t });
     await t.commit();
-    return { ok: true, order: { id: order.id, status: derived }, node, reachedNodes: [...reached2] };
+    return {
+      ok: true,
+      order: { id: order.id, status: derived },
+      node,
+      reachedNodes: [...reached2],
+    };
   } catch (e) {
     await t.rollback();
     throw e;

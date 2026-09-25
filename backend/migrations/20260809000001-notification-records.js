@@ -16,8 +16,16 @@ module.exports = {
       error: { type: Sequelize.STRING(500) },
       payload: { type: Sequelize.TEXT },
       sentAt: { type: Sequelize.DATE },
-      createdAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
-      updatedAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
+      createdAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
+      updatedAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
     });
     await queryInterface.addIndex('NotificationRecords', ['eventType']);
     await queryInterface.addIndex('NotificationRecords', ['channel']);

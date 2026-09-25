@@ -32,9 +32,11 @@ const list = asyncHandler(async (req, res) => {
 const create = asyncHandler(async (req, res) => {
   const { name, bizType, groupBy, measures, filters, chartType, enabled, remark } = req.body;
   if (!name || !bizType) return fail(res, '报表名称与数据源必填', 1, 400);
-  if (!measures || !Array.isArray(measures) || !measures.length) return fail(res, '至少需要一个聚合指标', 1, 400);
+  if (!measures || !Array.isArray(measures) || !measures.length)
+    return fail(res, '至少需要一个聚合指标', 1, 400);
   const def = await ReportDefinition.create({
-    name, bizType: bizType || 'order',
+    name,
+    bizType: bizType || 'order',
     groupBy: groupBy || null,
     measures: JSON.stringify(measures),
     filters: filters ? JSON.stringify(filters) : null,
@@ -51,8 +53,10 @@ const update = asyncHandler(async (req, res) => {
   if (!def) return fail(res, '报表不存在', 1, 404);
   const patch = { ...req.body };
   delete patch.id;
-  if (patch.measures && typeof patch.measures !== 'string') patch.measures = JSON.stringify(patch.measures);
-  if (patch.filters && typeof patch.filters !== 'string') patch.filters = JSON.stringify(patch.filters);
+  if (patch.measures && typeof patch.measures !== 'string')
+    patch.measures = JSON.stringify(patch.measures);
+  if (patch.filters && typeof patch.filters !== 'string')
+    patch.filters = JSON.stringify(patch.filters);
   await def.update(patch);
   ok(res, def, '报表已更新');
 });

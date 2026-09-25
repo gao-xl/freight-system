@@ -89,6 +89,16 @@ test(automation): 补充自动化幂等用例
 
 ## 4. 代码质量要求
 
+在仓库根目录安装格式化工具并执行统一检查：
+
+```bash
+npm ci
+npm run format        # 仅在需要整理代码格式时运行
+npm run check         # 格式检查 + 前后端 ESLint
+```
+
+格式规则由根目录 `.prettierrc.json` 和 `.editorconfig` 统一管理；前端 Vue 模板由 Prettier 排版，ESLint 负责代码和组件规则。提交前还应运行相关测试。格式化会影响大量行时，建议将纯格式变更单独提交，便于审查业务改动。
+
 提交前请确保：
 
 - [ ] 后端 `node src/server.js` 能正常启动，无报错

@@ -98,7 +98,11 @@ async function checkBackupFreshness({ forceBackup }) {
 
 function stopBackupScheduler() {
   for (const j of jobs) {
-    try { j.stop(); } catch { /* 忽略 */ }
+    try {
+      j.stop();
+    } catch {
+      /* 忽略 */
+    }
   }
   jobs.length = 0;
   return inflight;
@@ -114,52 +118,71 @@ function startBackupScheduler() {
   const runGuarded = (label, fn) => {
     if (running) return;
     running = true;
-    track((async () => {
-      try {
-        await fn();
-      } catch (e) {
-        logger.error(`[BACKUP] ${label}执行失败`, { message: e.message });
-        emit('backup.failed', { label, message: e.message, time: new Date().toISOString() });
-        await push({
-          eventType: 'backup.failed',
-          targetType: 'system',
-          targetId: null,
-          payload: { label, message: e.message, time: new Date().toISOString() },
-        });
-      } finally {
-        running = false;
-      }
-    })());
+    track(
+      (async () => {
+        try {
+          await fn();
+        } catch (e) {
+          logger.error(`[BACKUP] ${label}执行失败`, { message: e.message });
+          emit('backup.failed', { label, message: e.message, time: new Date().toISOString() });
+          await push({
+            eventType: 'backup.failed',
+            targetType: 'system',
+            targetId: null,
+            payload: { label, message: e.message, time: new Date().toISOString() },
+          });
+        } finally {
+          running = false;
+        }
+      })()
+    );
   };
 
   // 1) 月度强制备份（默认每月 1 号 03:30）
-  jobs.push(cron.schedule(config.backup.schedule, () => {
-    runGuarded('monthly', async () => {
-      const meta = await performBackup('monthly');
-      logger.info(`[BACKUP] 月度自动备份完成：${meta.filename}（${meta.sizeText}）`);
-    });
-  }));
+  jobs.push(
+    cron.schedule(config.backup.schedule, () => {
+      runGuarded('monthly', async () => {
+        const meta = await performBackup('monthly');
+        logger.info(`[BACKUP] 月度自动备份完成：${meta.filename}（${meta.sizeText}）`);
+      });
+    })
+  );
 
   // 2) 每日超期检查（默认每日 09:00；超期且强制则补备）
-  jobs.push(cron.schedule(config.backup.freshnessCron, () => {
-    runGuarded('freshness', async () => {
-      const r = await checkBackupFreshness({ forceBackup: true });
-      if (r.ageDays !== null && r.ageDays > config.backup.maxAgeDays) {
-        logger.warn(`[BACKUP] 超期检查：${r.backedUp ? `已补备` : `未补备`}（age=${Math.floor(r.ageDays)}d）`);
-      }
-    });
-  }));
+  jobs.push(
+    cron.schedule(config.backup.freshnessCron, () => {
+      runGuarded('freshness', async () => {
+        const r = await checkBackupFreshness({ forceBackup: true });
+        if (r.ageDays !== null && r.ageDays > config.backup.maxAgeDays) {
+          logger.warn(
+            `[BACKUP] 超期检查：${r.backedUp ? `已补备` : `未补备`}（age=${Math.floor(r.ageDays)}d）`
+          );
+        }
+      });
+    })
+  );
 
   // 3) 启动即检查一次：从未备份或超期 → 推送提醒并补备，让「强制每月备份」立即可见
   runGuarded('startup', async () => {
     const r = await checkBackupFreshness({ forceBackup: true });
     if (r.ageDays === null) logger.info('[BACKUP] 启动检查：系统尚无备份，已按强制策略初始化');
-    else if (r.ageDays > config.backup.maxAgeDays) logger.warn(`[BACKUP] 启动检查：距上次备份 ${Math.floor(r.ageDays)} 天，超期${r.backedUp ? '，已补备' : ''}`);
+    else if (r.ageDays > config.backup.maxAgeDays)
+      logger.warn(
+        `[BACKUP] 启动检查：距上次备份 ${Math.floor(r.ageDays)} 天，超期${r.backedUp ? '，已补备' : ''}`
+      );
     else logger.info(`[BACKUP] 启动检查：距上次备份 ${Math.floor(r.ageDays)} 天，正常`);
   });
 
-  logger.info(`[BACKUP] 备份守护已启动：月度计划 ${config.backup.schedule}，超期阈值 ${config.backup.maxAgeDays} 天，每日检查 ${config.backup.freshnessCron}，强制=${config.backup.auto}`);
+  logger.info(
+    `[BACKUP] 备份守护已启动：月度计划 ${config.backup.schedule}，超期阈值 ${config.backup.maxAgeDays} 天，每日检查 ${config.backup.freshnessCron}，强制=${config.backup.auto}`
+  );
   return { jobs: jobs.length };
 }
 
-module.exports = { startBackupScheduler, stopBackupScheduler, performBackup, checkBackupFreshness, lastBackupAgeDays };
+module.exports = {
+  startBackupScheduler,
+  stopBackupScheduler,
+  performBackup,
+  checkBackupFreshness,
+  lastBackupAgeDays,
+};

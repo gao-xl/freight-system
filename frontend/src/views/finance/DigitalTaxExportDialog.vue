@@ -7,32 +7,66 @@
     :close-on-click-modal="false"
     destroy-on-close
   >
-    <div v-loading="loading" class="dtax-wrap">
+    <div
+      v-loading="loading"
+      class="dtax-wrap"
+    >
       <template v-if="!loading && seller">
         <!-- 全局开票设置 -->
         <div class="dtax-section">
           <div class="dtax-section-title">开票设置</div>
-          <el-form :inline="true" size="small" class="dtax-form-inline">
+          <el-form
+            :inline="true"
+            size="small"
+            class="dtax-form-inline"
+          >
             <el-form-item label="发票类型">
-              <el-select v-model="options.invoiceType" style="width:120px">
-                <el-option label="数电普票" value="82" />
-                <el-option label="数电专票" value="81" />
+              <el-select
+                v-model="options.invoiceType"
+                style="width: 120px"
+              >
+                <el-option
+                  label="数电普票"
+                  value="82"
+                />
+                <el-option
+                  label="数电专票"
+                  value="81"
+                />
               </el-select>
             </el-form-item>
             <el-form-item label="含税标志">
-              <el-select v-model="options.hsbz" style="width:100px">
-                <el-option label="不含税" value="0" />
-                <el-option label="含税" value="1" />
+              <el-select
+                v-model="options.hsbz"
+                style="width: 100px"
+              >
+                <el-option
+                  label="不含税"
+                  value="0"
+                />
+                <el-option
+                  label="含税"
+                  value="1"
+                />
               </el-select>
             </el-form-item>
             <el-form-item label="开票人">
-              <el-input v-model="options.kpr" style="width:100px" />
+              <el-input
+                v-model="options.kpr"
+                style="width: 100px"
+              />
             </el-form-item>
             <el-form-item label="收款人">
-              <el-input v-model="options.skr" style="width:100px" />
+              <el-input
+                v-model="options.skr"
+                style="width: 100px"
+              />
             </el-form-item>
             <el-form-item label="复核人">
-              <el-input v-model="options.fhr" style="width:100px" />
+              <el-input
+                v-model="options.fhr"
+                style="width: 100px"
+              />
             </el-form-item>
           </el-form>
         </div>
@@ -40,7 +74,11 @@
         <!-- 销方信息 -->
         <div class="dtax-section">
           <div class="dtax-section-title">销方信息（自动填充）</div>
-          <el-descriptions :column="3" border size="small">
+          <el-descriptions
+            :column="3"
+            border
+            size="small"
+          >
             <el-descriptions-item label="名称">{{ seller.name }}</el-descriptions-item>
             <el-descriptions-item label="税号">{{ seller.taxNo }}</el-descriptions-item>
             <el-descriptions-item label="电话">{{ seller.phone }}</el-descriptions-item>
@@ -56,7 +94,10 @@
             发票列表（{{ invoices.length }} 张）
             <span class="dtax-hint">通过"发票流水号"关联明细行，相同流水号合并为一张发票</span>
           </div>
-          <el-tabs v-model="activeTab" type="card">
+          <el-tabs
+            v-model="activeTab"
+            type="card"
+          >
             <el-tab-pane
               v-for="(inv, idx) in invoices"
               :key="inv.id"
@@ -70,7 +111,7 @@
                 type="warning"
                 show-icon
                 :closable="false"
-                style="margin-bottom:12px"
+                style="margin-bottom: 12px"
               />
               <el-alert
                 v-else-if="inv.originalCurrency && inv.originalCurrency !== 'CNY'"
@@ -78,21 +119,31 @@
                 type="info"
                 show-icon
                 :closable="false"
-                style="margin-bottom:12px"
+                style="margin-bottom: 12px"
               />
 
               <!-- 购方信息 -->
               <div class="dtax-sub-title">购方信息</div>
-              <el-form :model="inv.buyer" label-width="90px" size="small">
+              <el-form
+                :model="inv.buyer"
+                label-width="90px"
+                size="small"
+              >
                 <el-row :gutter="12">
                   <el-col :span="12">
-                    <el-form-item label="名称" required>
+                    <el-form-item
+                      label="名称"
+                      required
+                    >
                       <el-input v-model="inv.buyer.name" />
                     </el-form-item>
                   </el-col>
                   <el-col :span="12">
                     <el-form-item label="税号">
-                      <el-input v-model="inv.buyer.taxNo" placeholder="15或18位统一社会信用代码" />
+                      <el-input
+                        v-model="inv.buyer.taxNo"
+                        placeholder="15或18位统一社会信用代码"
+                      />
                     </el-form-item>
                   </el-col>
                   <el-col :span="12">
@@ -107,12 +158,18 @@
                   </el-col>
                   <el-col :span="12">
                     <el-form-item label="开户行">
-                      <el-input v-model="inv.buyer.bankName" placeholder="选填" />
+                      <el-input
+                        v-model="inv.buyer.bankName"
+                        placeholder="选填"
+                      />
                     </el-form-item>
                   </el-col>
                   <el-col :span="12">
                     <el-form-item label="银行账号">
-                      <el-input v-model="inv.buyer.bankAccount" placeholder="选填" />
+                      <el-input
+                        v-model="inv.buyer.bankAccount"
+                        placeholder="选填"
+                      />
                     </el-form-item>
                   </el-col>
                 </el-row>
@@ -123,44 +180,127 @@
                 开票明细
                 <span class="dtax-hint">税收分类编码为19位数字，可按实际业务修改</span>
               </div>
-              <el-table :data="inv.items" size="small" border max-height="240" style="margin-bottom:8px">
-                <el-table-column label="项目名称" min-width="200">
+              <el-table
+                :data="inv.items"
+                size="small"
+                border
+                max-height="240"
+                style="margin-bottom: 8px"
+              >
+                <el-table-column
+                  label="项目名称"
+                  min-width="200"
+                >
                   <template #default="{ row }">
-                    <el-input v-model="row.spmc" size="small" />
+                    <el-input
+                      v-model="row.spmc"
+                      size="small"
+                    />
                   </template>
                 </el-table-column>
-                <el-table-column label="税收分类编码" width="210">
+                <el-table-column
+                  label="税收分类编码"
+                  width="210"
+                >
                   <template #default="{ row }">
-                    <el-select v-model="row.spbm" filterable allow-create default-first-option size="small" style="width:200px">
-                      <el-option v-for="opt in TAX_CODE_OPTIONS" :key="opt.code" :label="opt.label" :value="opt.code" />
+                    <el-select
+                      v-model="row.spbm"
+                      filterable
+                      allow-create
+                      default-first-option
+                      size="small"
+                      style="width: 200px"
+                    >
+                      <el-option
+                        v-for="opt in TAX_CODE_OPTIONS"
+                        :key="opt.code"
+                        :label="opt.label"
+                        :value="opt.code"
+                      />
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column label="单位" width="60">
+                <el-table-column
+                  label="单位"
+                  width="60"
+                >
                   <template #default="{ row }">
-                    <el-input v-model="row.dw" size="small" />
+                    <el-input
+                      v-model="row.dw"
+                      size="small"
+                    />
                   </template>
                 </el-table-column>
-                <el-table-column label="数量" width="70">
+                <el-table-column
+                  label="数量"
+                  width="70"
+                >
                   <template #default="{ row }">
-                    <el-input-number v-model="row.spsl" :controls="false" :min="0" :precision="2" size="small" style="width:60px" />
+                    <el-input-number
+                      v-model="row.spsl"
+                      :controls="false"
+                      :min="0"
+                      :precision="2"
+                      size="small"
+                      style="width: 60px"
+                    />
                   </template>
                 </el-table-column>
-                <el-table-column label="原币金额" width="100">
+                <el-table-column
+                  label="原币金额"
+                  width="100"
+                >
                   <template #default="{ row }">
-                    <span class="dtax-orig-amt">{{ row.originalCurrency }} {{ money(row.originalAmount) }}</span>
+                    <span class="dtax-orig-amt"
+                      >{{ row.originalCurrency }} {{ money(row.originalAmount) }}</span
+                    >
                   </template>
                 </el-table-column>
-                <el-table-column label="人民币金额" width="120" align="right">
+                <el-table-column
+                  label="人民币金额"
+                  width="120"
+                  align="right"
+                >
                   <template #default="{ row }">
-                    <el-input-number v-model="row.amount" :controls="false" :min="0" :precision="2" size="small" style="width:110px" @change="recalcInvoice(inv)" />
+                    <el-input-number
+                      v-model="row.amount"
+                      :controls="false"
+                      :min="0"
+                      :precision="2"
+                      size="small"
+                      style="width: 110px"
+                      @change="recalcInvoice(inv)"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  label="税率"
+                  width="120"
+                  align="center"
+                >
+                  <template #default="{ row }">
+                    <el-input-number
+                      v-model="row.sl"
+                      :controls="false"
+                      :min="0"
+                      :max="100"
+                      size="small"
+                      style="width: 60px"
+                      @change="onItemSlChange(row, inv)"
+                    />
+                    <el-tag
+                      v-if="row.exempt"
+                      type="success"
+                      size="small"
+                      effect="plain"
+                      style="margin-left: 4px"
+                      >免税</el-tag
+                    >
                   </template>
                 </el-table-column>
               </el-table>
               <div class="dtax-totals">
-                金额合计：<b>￥{{ money(inv.amount) }}</b>
-                税率：<b>{{ inv.taxRate }}%</b>
-                税额：<b>￥{{ money(inv.taxAmount) }}</b>
+                金额合计：<b>￥{{ money(inv.amount) }}</b> 税额：<b>￥{{ money(inv.taxAmount) }}</b>
                 价税合计：<b>￥{{ money(inv.totalAmount) }}</b>
               </div>
 
@@ -170,37 +310,86 @@
                   货物运输特定业务信息
                   <span class="dtax-hint">依据国家税务总局公告2015年第99号，必须填写</span>
                 </div>
-                <el-form :model="inv.transport" label-width="100px" size="small">
+                <el-form
+                  :model="inv.transport"
+                  label-width="100px"
+                  size="small"
+                >
                   <el-row :gutter="12">
                     <el-col :span="12">
-                      <el-form-item label="起运地" required>
-                        <el-input v-model="inv.transport.qyd" placeholder="如：山东省青岛市市南区" />
+                      <el-form-item
+                        label="起运地"
+                        required
+                      >
+                        <el-input
+                          v-model="inv.transport.qyd"
+                          placeholder="如：山东省青岛市市南区"
+                        />
                       </el-form-item>
                     </el-col>
                     <el-col :span="12">
-                      <el-form-item label="到达地" required>
-                        <el-input v-model="inv.transport.ddd" placeholder="如：上海市浦东新区" />
+                      <el-form-item
+                        label="到达地"
+                        required
+                      >
+                        <el-input
+                          v-model="inv.transport.ddd"
+                          placeholder="如：上海市浦东新区"
+                        />
                       </el-form-item>
                     </el-col>
                     <el-col :span="8">
-                      <el-form-item label="运输工具" required>
-                        <el-select v-model="inv.transport.ysgjzl" style="width:100%">
-                          <el-option label="公路运输" value="公路运输" />
-                          <el-option label="铁路运输" value="铁路运输" />
-                          <el-option label="水路运输" value="水路运输" />
-                          <el-option label="航空运输" value="航空运输" />
-                          <el-option label="管道运输" value="管道运输" />
+                      <el-form-item
+                        label="运输工具"
+                        required
+                      >
+                        <el-select
+                          v-model="inv.transport.ysgjzl"
+                          style="width: 100%"
+                        >
+                          <el-option
+                            label="公路运输"
+                            value="公路运输"
+                          />
+                          <el-option
+                            label="铁路运输"
+                            value="铁路运输"
+                          />
+                          <el-option
+                            label="水路运输"
+                            value="水路运输"
+                          />
+                          <el-option
+                            label="航空运输"
+                            value="航空运输"
+                          />
+                          <el-option
+                            label="管道运输"
+                            value="管道运输"
+                          />
                         </el-select>
                       </el-form-item>
                     </el-col>
                     <el-col :span="8">
-                      <el-form-item label="工具牌号" required>
-                        <el-input v-model="inv.transport.ysgjhp" placeholder="如：京A12345，无牌填'无'" />
+                      <el-form-item
+                        label="工具牌号"
+                        required
+                      >
+                        <el-input
+                          v-model="inv.transport.ysgjhp"
+                          placeholder="如：京A12345，无牌填'无'"
+                        />
                       </el-form-item>
                     </el-col>
                     <el-col :span="8">
-                      <el-form-item label="货物名称" required>
-                        <el-input v-model="inv.transport.yshwmc" placeholder="如：普通货物" />
+                      <el-form-item
+                        label="货物名称"
+                        required
+                      >
+                        <el-input
+                          v-model="inv.transport.yshwmc"
+                          placeholder="如：普通货物"
+                        />
                       </el-form-item>
                     </el-col>
                   </el-row>
@@ -218,7 +407,10 @@
                 :rows="2"
                 placeholder="可填写备注信息，如合同编号、项目名称等"
               />
-              <div class="dtax-remark-counter" :class="{ 'is-over': remarkChars(inv.remark) > 200 }">
+              <div
+                class="dtax-remark-counter"
+                :class="{ 'is-over': remarkChars(inv.remark) > 200 }"
+              >
                 字符数：{{ remarkChars(inv.remark) }} / 200
               </div>
             </el-tab-pane>
@@ -229,7 +421,12 @@
 
     <template #footer>
       <el-button @click="$emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="exporting" :disabled="loading" @click="doExport">
+      <el-button
+        type="primary"
+        :loading="exporting"
+        :disabled="loading"
+        @click="doExport"
+      >
         <el-icon><Download /></el-icon>生成导入文件
       </el-button>
     </template>
@@ -290,35 +487,53 @@ function remarkChars(str) {
   return count;
 }
 
-// 重新计算发票金额汇总
+// 重新计算发票金额汇总：税额按明细行各自税率(免税按0)逐行累加，混合税率/免税均正确
 function recalcInvoice(inv) {
-  const totalJe = (inv.items || []).reduce((s, i) => s + Number(i.amount || 0), 0);
-  inv.amount = Number(totalJe.toFixed(2));
-  inv.taxAmount = Number((totalJe * Number(inv.taxRate || 0) / 100).toFixed(2));
-  inv.totalAmount = Number((inv.amount + inv.taxAmount).toFixed(2));
+  const items = inv.items || [];
+  const totalJe = Number(items.reduce((s, i) => s + Number(i.amount || 0), 0).toFixed(2));
+  const totalSe = Number(
+    items
+      .reduce((s, i) => {
+        const rate = i.exempt ? 0 : Number(i.sl || 0);
+        return s + Number(((Number(i.amount || 0) * rate) / 100).toFixed(2));
+      }, 0)
+      .toFixed(2)
+  );
+  inv.amount = totalJe;
+  inv.taxAmount = totalSe;
+  inv.totalAmount = Number((totalJe + totalSe).toFixed(2));
+}
+
+// 修改税率：手动改为 >0 时自动取消该行免税标记
+function onItemSlChange(row, inv) {
+  if (Number(row.sl) > 0) row.exempt = false;
+  recalcInvoice(inv);
 }
 
 // 监听对话框打开 → 加载预览数据
-watch(() => props.modelValue, async (val) => {
-  if (!val) return;
-  if (!props.invoiceIds.length) return;
-  loading.value = true;
-  activeTab.value = '0';
-  try {
-    const data = await invoiceAPI.digitalTaxPreview(props.invoiceIds);
-    seller.value = data.seller;
-    invoices.value = data.invoices || [];
-    if (!invoices.value.length) {
-      ElMessage.warning('未找到有效的发票数据');
+watch(
+  () => props.modelValue,
+  async (val) => {
+    if (!val) return;
+    if (!props.invoiceIds.length) return;
+    loading.value = true;
+    activeTab.value = '0';
+    try {
+      const data = await invoiceAPI.digitalTaxPreview(props.invoiceIds);
+      seller.value = data.seller;
+      invoices.value = data.invoices || [];
+      if (!invoices.value.length) {
+        ElMessage.warning('未找到有效的发票数据');
+        emit('update:modelValue', false);
+      }
+    } catch {
+      ElMessage.error('加载数据失败');
       emit('update:modelValue', false);
+    } finally {
+      loading.value = false;
     }
-  } catch {
-    ElMessage.error('加载数据失败');
-    emit('update:modelValue', false);
-  } finally {
-    loading.value = false;
   }
-});
+);
 
 // 生成数电票导入文件
 async function doExport() {
@@ -375,6 +590,10 @@ async function doExport() {
           dw: it.dw,
           spsl: it.spsl,
           je: it.amount,
+          category: it.category,
+          transportScope: it.transportScope,
+          sl: it.exempt ? 0 : Number(it.sl || 0),
+          exempt: !!it.exempt,
         })),
         isFreight: inv.isFreight,
         transport: inv.transport,
@@ -399,27 +618,58 @@ async function doExport() {
 </script>
 
 <style scoped>
-.dtax-wrap { max-height: 65vh; overflow-y: auto; padding-right: 4px; }
-.dtax-section { margin-bottom: 18px; }
-.dtax-section-title {
-  font-size: 14px; font-weight: 600; color: var(--el-text-color-primary);
-  margin-bottom: 10px; padding-left: 8px; border-left: 3px solid var(--el-color-primary);
+.dtax-wrap {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding-right: 4px;
 }
-.dtax-hint { font-size: 12px; font-weight: 400; color: var(--el-text-color-secondary); margin-left: 8px; }
+.dtax-section {
+  margin-bottom: 18px;
+}
+.dtax-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  margin-bottom: 10px;
+  padding-left: 8px;
+  border-left: 3px solid var(--el-color-primary);
+}
+.dtax-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
+  margin-left: 8px;
+}
 .dtax-sub-title {
-  font-size: 13px; font-weight: 600; color: var(--el-text-color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
   margin: 14px 0 8px;
 }
-.dtax-form-inline .el-form-item { margin-bottom: 8px; }
+.dtax-form-inline .el-form-item {
+  margin-bottom: 8px;
+}
 .dtax-totals {
-  font-size: 13px; color: var(--el-text-color-primary);
-  padding: 6px 0; text-align: right;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  padding: 6px 0;
+  text-align: right;
 }
-.dtax-totals b { color: var(--el-color-danger); }
+.dtax-totals b {
+  color: var(--el-color-danger);
+}
 .dtax-remark-counter {
-  font-size: 12px; color: var(--el-text-color-secondary);
-  text-align: right; margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  text-align: right;
+  margin-top: 4px;
 }
-.dtax-remark-counter.is-over { color: var(--el-color-danger); font-weight: 600; }
-.dtax-orig-amt { font-size: 12px; color: var(--el-text-color-secondary); }
+.dtax-remark-counter.is-over {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+.dtax-orig-amt {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 </style>

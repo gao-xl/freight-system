@@ -157,7 +157,11 @@ async function convertOrder(id, extra = {}) {
       );
     }
     await quotation.update({ status: 'converted' }, { transaction: t });
-    events.emit('quotation.converted', { quotationId: quotation.id, orderId: order.id, customerId: quotation.customerId });
+    events.emit('quotation.converted', {
+      quotationId: quotation.id,
+      orderId: order.id,
+      customerId: quotation.customerId,
+    });
     return { order, quotation };
   });
 }

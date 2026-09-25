@@ -67,12 +67,38 @@ function deriveOrderStatus(order, reached, nodes) {
 
 // 订单状态中文映射（派生状态文案）
 function statusMapText(s) {
-  return { draft: '草稿', confirmed: '已确认', in_progress: '进行中', completed: '已完成', cancelled: '已取消' }[s] || s;
+  return (
+    {
+      draft: '草稿',
+      confirmed: '已确认',
+      in_progress: '进行中',
+      completed: '已完成',
+      cancelled: '已取消',
+    }[s] || s
+  );
 }
 
 // 运输跟踪阶段中文映射
 function dict(stage) {
-  return { booked: '已订舱', picked_up: '已提货', received: '已收货', loaded: '已装船', in_transit: '运输中', arrived: '已到港', cleared: '已清关', delivered: '已送达' }[stage] || stage;
+  return (
+    {
+      booked: '已订舱',
+      picked_up: '已提货',
+      received: '已收货',
+      loaded: '已装船',
+      in_transit: '运输中',
+      arrived: '已到港',
+      cleared: '已清关',
+      delivered: '已送达',
+    }[stage] || stage
+  );
 }
 
-module.exports = { ORDER_NODES, NODE_TRACK_STAGE, computeReached, deriveOrderStatus, statusMapText, dict };
+module.exports = {
+  ORDER_NODES,
+  NODE_TRACK_STAGE,
+  computeReached,
+  deriveOrderStatus,
+  statusMapText,
+  dict,
+};

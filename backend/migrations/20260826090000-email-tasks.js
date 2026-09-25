@@ -5,7 +5,7 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     const exists = await queryInterface.sequelize.query(
       "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename='EmailTasks'",
-      { type: Sequelize.QueryTypes.SELECT },
+      { type: Sequelize.QueryTypes.SELECT }
     );
     if (exists.length) return;
 
@@ -18,7 +18,13 @@ module.exports = {
       bodyText: { type: Sequelize.TEXT, allowNull: true },
       receivedAt: { type: Sequelize.DATE, allowNull: true },
       intent: {
-        type: Sequelize.ENUM('booking_confirmation', 'arrival_notice', 'shipping_instruction', 'quotation_request', 'other'),
+        type: Sequelize.ENUM(
+          'booking_confirmation',
+          'arrival_notice',
+          'shipping_instruction',
+          'quotation_request',
+          'other'
+        ),
         allowNull: false,
         defaultValue: 'other',
       },

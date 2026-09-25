@@ -25,7 +25,9 @@ const search = asyncHandler(async (req, res) => {
 
   // 客户
   if (canRead(perms, 'customer')) {
-    const where = await scopedWhere(req, { [Op.or]: or(['code', 'name', 'shortName', 'contact', 'phone']) });
+    const where = await scopedWhere(req, {
+      [Op.or]: or(['code', 'name', 'shortName', 'contact', 'phone']),
+    });
     result.customers = await Customer.findAll({
       where,
       attributes: ['id', 'code', 'name', 'type', 'status'],
@@ -36,7 +38,9 @@ const search = asyncHandler(async (req, res) => {
 
   // 供应商
   if (canRead(perms, 'supplier')) {
-    const where = await scopedWhere(req, { [Op.or]: or(['code', 'name', 'shortName', 'contact', 'phone']) });
+    const where = await scopedWhere(req, {
+      [Op.or]: or(['code', 'name', 'shortName', 'contact', 'phone']),
+    });
     result.suppliers = await Supplier.findAll({
       where,
       attributes: ['id', 'code', 'name', 'category', 'status'],
@@ -47,7 +51,9 @@ const search = asyncHandler(async (req, res) => {
 
   // 订单
   if (canRead(perms, 'order')) {
-    const where = await scopedWhere(req, { [Op.or]: or(['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort']) });
+    const where = await scopedWhere(req, {
+      [Op.or]: or(['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort']),
+    });
     result.orders = await Order.findAll({
       where,
       attributes: ['id', 'orderNo', 'cargoDesc', 'status', 'customerId'],
@@ -59,7 +65,9 @@ const search = asyncHandler(async (req, res) => {
 
   // 报价
   if (canRead(perms, 'quotation')) {
-    const where = await scopedWhere(req, { [Op.or]: or(['quoteNo', 'cargoDesc', 'originPort', 'destPort']) });
+    const where = await scopedWhere(req, {
+      [Op.or]: or(['quoteNo', 'cargoDesc', 'originPort', 'destPort']),
+    });
     result.quotations = await Quotation.findAll({
       where,
       attributes: ['id', 'quoteNo', 'cargoDesc', 'status', 'customerId'],

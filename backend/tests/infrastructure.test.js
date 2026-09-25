@@ -25,8 +25,13 @@ const { recommend } = require('../src/services/freightRateRecommendService');
 function mockRes() {
   const out = { status: 200, body: null };
   return {
-    status(s) { out.status = s; return this; },
-    json(b) { out.body = b; },
+    status(s) {
+      out.status = s;
+      return this;
+    },
+    json(b) {
+      out.body = b;
+    },
     _out: out,
   };
 }
@@ -97,20 +102,46 @@ describe('F9 团队工作量（数据隔离）', () => {
   let admin, opA, opB, cust;
   before(async () => {
     await sequelize.sync({ force: true });
-    admin = await User.create({ username: 'infra_admin', name: '管理员', password: 'x', role: 'admin', status: 'active' });
-    opA = await User.create({ username: 'infra_opA', name: '操作A', password: 'x', role: 'operator', status: 'active' });
-    opB = await User.create({ username: 'infra_opB', name: '操作B', password: 'x', role: 'operator', status: 'active' });
+    admin = await User.create({
+      username: 'infra_admin',
+      name: '管理员',
+      password: 'x',
+      role: 'admin',
+      status: 'active',
+    });
+    opA = await User.create({
+      username: 'infra_opA',
+      name: '操作A',
+      password: 'x',
+      role: 'operator',
+      status: 'active',
+    });
+    opB = await User.create({
+      username: 'infra_opB',
+      name: '操作B',
+      password: 'x',
+      role: 'operator',
+      status: 'active',
+    });
     cust = await Customer.create({ name: '测试客户', code: `C${Date.now()}`, status: 'active' });
     // 造订单：A 负责 2 单（1 进行中 + 1 已完成），B 负责 1 单（草稿）
-    const mk = (salesId, ownerId, status, extra) => Order.create({
-      orderNo: `INF${Math.random().toString(36).slice(2, 8)}`, customerId: cust.id, status, salesId, ownerId, ...extra,
-    });
+    const mk = (salesId, ownerId, status, extra) =>
+      Order.create({
+        orderNo: `INF${Math.random().toString(36).slice(2, 8)}`,
+        customerId: cust.id,
+        status,
+        salesId,
+        ownerId,
+        ...extra,
+      });
     await mk(opA.id, opA.id, 'in_progress');
     await mk(opA.id, opA.id, 'completed');
     await mk(opB.id, opB.id, 'draft');
   });
 
-  after(async () => { await sequelize.close(); });
+  after(async () => {
+    await sequelize.close();
+  });
 
   test('admin 全量：看到 A/B 两人工作量', async () => {
     const dashboard = require('../src/controllers/dashboardController');

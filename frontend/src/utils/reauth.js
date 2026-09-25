@@ -13,8 +13,14 @@ export function requestReauth() {
   reauthState.visible = true;
   current = {};
   current.promise = new Promise((resolve, reject) => {
-    current.resolve = (token) => { cleanup(); resolve(token); };
-    current.reject = (err) => { cleanup(); reject(err); };
+    current.resolve = (token) => {
+      cleanup();
+      resolve(token);
+    };
+    current.reject = (err) => {
+      cleanup();
+      reject(err);
+    };
   });
   return current.promise;
 }

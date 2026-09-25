@@ -30,7 +30,10 @@ function urlFor(cfg, yardCode) {
 function sign(cfg, payload) {
   const secret = cfg.secret || cfg.apiKey || '';
   const raw = JSON.stringify(payload) + secret;
-  return crypto.createHmac('sha256', secret || 'demo-secret').update(raw).digest('hex');
+  return crypto
+    .createHmac('sha256', secret || 'demo-secret')
+    .update(raw)
+    .digest('hex');
 }
 
 // 将各场站异构返回统一为系统标准字段

@@ -1,6 +1,6 @@
-"use strict";
+'use strict';
 
-const config = require("../config");
+const config = require('../config');
 
 /**
  * Redis 缓存适配器
@@ -18,12 +18,12 @@ class CacheAdapter {
     this._initialized = true;
 
     if (!config.redis.enabled) {
-      this._log("info", "Redis 缓存已禁用，使用内存缓存");
+      this._log('info', 'Redis 缓存已禁用，使用内存缓存');
       return;
     }
 
     try {
-      const Redis = require("ioredis");
+      const Redis = require('ioredis');
       this._redis = new Redis({
         keyPrefix: config.redis.keyPrefix,
         maxRetriesPerRequest: 2,
@@ -35,8 +35,8 @@ class CacheAdapter {
       });
 
       // 必须监听 error，否则连接失败会触发 unhandled error 崩溃进程
-      this._redis.on("error", (err) => {
-        this._log("warn", `Redis 连接错误: ${err.message}`);
+      this._redis.on('error', (err) => {
+        this._log('warn', `Redis 连接错误: ${err.message}`);
         if (this._redis) {
           this._redis.disconnect();
           this._redis = null;
@@ -44,9 +44,9 @@ class CacheAdapter {
       });
 
       await this._redis.connect();
-      this._log("info", "Redis 缓存连接成功");
+      this._log('info', 'Redis 缓存连接成功');
     } catch (err) {
-      this._log("warn", `Redis 连接失败，降级为内存缓存: ${err.message}`);
+      this._log('warn', `Redis 连接失败，降级为内存缓存: ${err.message}`);
       if (this._redis) {
         this._redis.disconnect().catch(() => {});
         this._redis = null;
@@ -61,7 +61,7 @@ class CacheAdapter {
       try {
         return await this._redis.get(key);
       } catch (err) {
-        this._log("warn", `Redis get 失败: ${err.message}`);
+        this._log('warn', `Redis get 失败: ${err.message}`);
       }
     }
 
@@ -79,13 +79,13 @@ class CacheAdapter {
     if (this._redis) {
       try {
         if (ttlSeconds > 0) {
-          await this._redis.set(key, value, "EX", ttlSeconds);
+          await this._redis.set(key, value, 'EX', ttlSeconds);
         } else {
           await this._redis.set(key, value);
         }
         return;
       } catch (err) {
-        this._log("warn", `Redis set 失败: ${err.message}`);
+        this._log('warn', `Redis set 失败: ${err.message}`);
       }
     }
 
@@ -115,7 +115,7 @@ class CacheAdapter {
       } catch {}
     }
 
-    const regex = new RegExp("^" + pattern.replace(/\*/g, ".*") + "$");
+    const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
     return Array.from(this._memoryStore.keys()).filter((k) => regex.test(k));
   }
 
@@ -136,7 +136,7 @@ class CacheAdapter {
 
   _log(level, msg) {
     try {
-      const { logger } = require("../../utils/logger");
+      const { logger } = require('../../../utils/logger');
       logger[level](`[Cache] ${msg}`);
     } catch {
       console.log(`[Cache] ${msg}`);

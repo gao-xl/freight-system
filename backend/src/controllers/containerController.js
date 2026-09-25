@@ -23,8 +23,12 @@ async function assertOrderVisible(req, orderId) {
 // 按订单查询箱列表
 const listByOrder = asyncHandler(async (req, res) => {
   // P0 越权修复：确认订单可见后才返回箱列表
-  if (!(await assertOrderVisible(req, req.params.orderId))) return fail(res, '订单不存在或无权访问', 1, 404);
-  const rows = await OrderContainer.findAll({ where: { orderId: req.params.orderId }, order: [['id', 'ASC']] });
+  if (!(await assertOrderVisible(req, req.params.orderId)))
+    return fail(res, '订单不存在或无权访问', 1, 404);
+  const rows = await OrderContainer.findAll({
+    where: { orderId: req.params.orderId },
+    order: [['id', 'ASC']],
+  });
   ok(res, rows);
 });
 
@@ -65,7 +69,13 @@ const saveByOrder = asyncHandler(async (req, res) => {
     if (!keepIds.includes(e.id)) await e.destroy();
   }
   // 同步订单总箱号（取第一箱并逗号拼接前若干）
-  await order.update({ containerNo: items.map((i) => i.containerNo).filter(Boolean).join(',') || order.containerNo });
+  await order.update({
+    containerNo:
+      items
+        .map((i) => i.containerNo)
+        .filter(Boolean)
+        .join(',') || order.containerNo,
+  });
   events.emit('container.saved', { orderId: order.id, count: items.length });
   ok(res, items, '箱信息已保存');
 });
@@ -74,7 +84,8 @@ const saveByOrder = asyncHandler(async (req, res) => {
 const remove = asyncHandler(async (req, res) => {
   const item = await OrderContainer.findByPk(req.params.id);
   if (!item) return fail(res, '记录不存在', 1, 404);
-  if (!(await assertOrderVisible(req, item.orderId))) return fail(res, '记录不存在或无权访问', 1, 404);
+  if (!(await assertOrderVisible(req, item.orderId)))
+    return fail(res, '记录不存在或无权访问', 1, 404);
   await item.destroy();
   ok(res, null, '删除成功');
 });

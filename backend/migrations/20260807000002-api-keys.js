@@ -34,7 +34,10 @@ module.exports = {
     // 认证走 keyHash 精确查找，属于每请求热路径，单独建索引
     // unique 约束在部分方言下已隐含索引，加 try 保证重复创建不阻断迁移
     try {
-      await queryInterface.addIndex('ApiKeys', ['keyHash'], { name: 'api_keys_key_hash', unique: true });
+      await queryInterface.addIndex('ApiKeys', ['keyHash'], {
+        name: 'api_keys_key_hash',
+        unique: true,
+      });
     } catch {
       // 索引已存在（unique 约束自动创建），跳过
     }

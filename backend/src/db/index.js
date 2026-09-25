@@ -1,4 +1,7 @@
+'use strict';
+
 const { Sequelize } = require('sequelize');
+
 const config = require('../config');
 const { logger } = require('../utils/logger');
 
@@ -27,7 +30,10 @@ module.exports = (() => {
     logging: (sql, timing) => {
       // 慢查询（带 benchmark 时 timing 为耗时 ms）记 warn，便于定位性能瓶颈
       if (timing && timing >= SLOW_SQL_MS) {
-        logger.warn('[SLOW-SQL]', { durationMs: Math.round(timing), sql: String(sql).slice(0, 500) });
+        logger.warn('[SLOW-SQL]', {
+          durationMs: Math.round(timing),
+          sql: String(sql).slice(0, 500),
+        });
       }
     },
     benchmark: true,

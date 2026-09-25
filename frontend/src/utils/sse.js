@@ -40,7 +40,9 @@ export function createSSE({ url, onEvent, onError, retryDelay = 3000 }) {
           if (!data) continue;
           try {
             onEvent(JSON.parse(data));
-          } catch (e) { /* 忽略无法解析的帧 */ }
+          } catch (e) {
+            /* 忽略无法解析的帧 */
+          }
         }
       }
     } catch (e) {

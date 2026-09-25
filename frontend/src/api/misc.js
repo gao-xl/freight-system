@@ -40,8 +40,11 @@ export const printTemplateAPI = {
   fields: (docType) => request.get(`/print-templates/fields/${docType}`),
   preview: (id, data) => request.post(`/print-templates/${id}/preview`, data),
 };
-export const printAPI = (docType, bizId, params) => request.get(`/print/${docType}/${bizId}`, { params, responseType: 'blob' });
+export const printAPI = (docType, bizId, params) =>
+  request.get(`/print/${docType}/${bizId}`, { params, responseType: 'blob' });
 
 // P2.3 Excel 批量导入（统一入口：customer/supplier/order）
-export const importTemplateAPI = (biz) => request.get(`/import/templates/${biz}`, { responseType: 'blob' });
-export const importFileAPI = (biz, formData) => request.post(`/import/${biz}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const importTemplateAPI = (biz) =>
+  request.get(`/import/templates/${biz}`, { responseType: 'blob' });
+export const importFileAPI = (biz, formData) =>
+  request.post(`/import/${biz}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });

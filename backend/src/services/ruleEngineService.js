@@ -15,14 +15,46 @@
 //       事件驱动的规则由事件系统调用 runDbRules({ trigger: 'order.created' }) 过滤执行。
 
 const { Op } = require('sequelize');
-const { Order, Booking, CustomsDeclaration, FinanceRecord, Customer, AlertRecord, BusinessRule } = require('../models');
+const {
+  Order,
+  Booking,
+  CustomsDeclaration,
+  FinanceRecord,
+  Customer,
+  AlertRecord,
+  BusinessRule,
+} = require('../models');
 const { findOverdueReceivable } = require('../domains/finance/financeService');
 const { logger } = require('../utils/logger');
 
 // ── 字段白名单：bizType → 可参与条件判断的字段（防注入） ──
 const FIELD_WHITELIST = {
-  order: ['id', 'orderNo', 'status', 'eta', 'cutoffTime', 'totalAmount', 'currency', 'customerId', 'ownerId', 'groupId', 'createdAt'],
-  finance: ['id', 'direction', 'status', 'amount', 'currency', 'dueDate', 'paidAmount', 'orderId', 'ownerId', 'groupId', 'createdAt'],
+  order: [
+    'id',
+    'orderNo',
+    'status',
+    'eta',
+    'cutoffTime',
+    'totalAmount',
+    'currency',
+    'customerId',
+    'ownerId',
+    'groupId',
+    'createdAt',
+  ],
+  finance: [
+    'id',
+    'direction',
+    'status',
+    'amount',
+    'currency',
+    'dueDate',
+    'paidAmount',
+    'orderId',
+    'ownerId',
+    'groupId',
+    'createdAt',
+  ],
   booking: ['id', 'status', 'vessel', 'voyage', 'etd', 'eta', 'orderId', 'ownerId', 'createdAt'],
   customs: ['id', 'status', 'declNo', 'customsNo', 'orderId', 'createdAt'],
   customer: ['id', 'name', 'level', 'ownerId', 'createdAt'],
@@ -40,20 +72,30 @@ const MODEL_MAP = {
 // ── 操作符白名单 ──
 function buildOpValue(op, value, field) {
   switch (op) {
-    case 'eq': return { [field]: value };
-    case 'ne': return { [field]: { [Op.ne]: value } };
-    case 'gt': return { [field]: { [Op.gt]: value } };
-    case 'gte': return { [field]: { [Op.gte]: value } };
-    case 'lt': return { [field]: { [Op.lt]: value } };
-    case 'lte': return { [field]: { [Op.lte]: value } };
-    case 'contains': return { [field]: { [Op.like]: `%${value}%` } };
-    case 'in': return { [field]: { [Op.in]: Array.isArray(value) ? value : String(value).split(',') } };
-    case 'isNull': return { [field]: { [Op.is]: null } };
+    case 'eq':
+      return { [field]: value };
+    case 'ne':
+      return { [field]: { [Op.ne]: value } };
+    case 'gt':
+      return { [field]: { [Op.gt]: value } };
+    case 'gte':
+      return { [field]: { [Op.gte]: value } };
+    case 'lt':
+      return { [field]: { [Op.lt]: value } };
+    case 'lte':
+      return { [field]: { [Op.lte]: value } };
+    case 'contains':
+      return { [field]: { [Op.like]: `%${value}%` } };
+    case 'in':
+      return { [field]: { [Op.in]: Array.isArray(value) ? value : String(value).split(',') } };
+    case 'isNull':
+      return { [field]: { [Op.is]: null } };
     case 'between': {
       const [a, b] = Array.isArray(value) ? value : String(value).split(',');
       return { [field]: { [Op.between]: [new Date(a), new Date(b)] } };
     }
-    default: throw new Error(`不支持的运算符: ${op}`);
+    default:
+      throw new Error(`不支持的运算符: ${op}`);
   }
 }
 
@@ -77,7 +119,13 @@ function validateBizType(bizType) {
 async function upsertAlert(alert) {
   const existing = await AlertRecord.findOne({ where: { dedupKey: alert.dedupKey } });
   if (existing) {
-    await existing.update({ level: alert.level, title: alert.title, message: alert.message, dueAt: alert.dueAt, status: 'active' });
+    await existing.update({
+      level: alert.level,
+      title: alert.title,
+      message: alert.message,
+      dueAt: alert.dueAt,
+      status: 'active',
+    });
     return existing;
   }
   const created = await AlertRecord.create({ ...alert, status: 'active' });
@@ -106,7 +154,9 @@ const executors = {
   // 订单金额超阈值：params { threshold: 100000, currency: 'USD'? }
   order_amount_over: async (rule, params) => {
     const threshold = Number(params.threshold || 0);
-    const rows = await Order.findAll({ where: { status: { [Op.notIn]: ['cancelled', 'completed'] } } });
+    const rows = await Order.findAll({
+      where: { status: { [Op.notIn]: ['cancelled', 'completed'] } },
+    });
     for (const o of rows) {
       const amt = Number(o.totalAmount || 0);
       if (amt > threshold) {
@@ -126,7 +176,12 @@ const executors = {
     const days = Number(params.days || 7);
     const now = new Date();
     const soon = new Date(now.getTime() + days * 24 * 3600 * 1000);
-    const rows = await Order.findAll({ where: { eta: { [Op.between]: [now, soon] }, status: { [Op.in]: ['confirmed', 'in_progress'] } } });
+    const rows = await Order.findAll({
+      where: {
+        eta: { [Op.between]: [now, soon] },
+        status: { [Op.in]: ['confirmed', 'in_progress'] },
+      },
+    });
     for (const o of rows) {
       const left = Math.ceil((new Date(o.eta) - now) / (24 * 3600 * 1000));
       await emitFromRule(rule, o, {
@@ -163,10 +218,16 @@ const executors = {
 // 按规则配置产出预警：action JSON 可覆盖 level/title/message；支持 {field} 模板替换
 async function emitFromRule(rule, row, defaults) {
   let action = {};
-  try { action = rule.action ? JSON.parse(rule.action) : {}; } catch { /* 忽略非法 JSON */ }
+  try {
+    action = rule.action ? JSON.parse(rule.action) : {};
+  } catch {
+    /* 忽略非法 JSON */
+  }
   const safe = (s) => {
     if (!s) return s;
-    return String(s).replace(/\{(\w+)\}/g, (_, k) => (row && row[k] != null ? String(row[k]) : `{${k}}`));
+    return String(s).replace(/\{(\w+)\}/g, (_, k) =>
+      row && row[k] != null ? String(row[k]) : `{${k}}`
+    );
   };
   await upsertAlert({
     type: action.type || 'business_rule',
@@ -212,7 +273,10 @@ async function runRule(rule) {
 
 // 运行全部启用规则（按 trigger 过滤；默认只跑 cron 规则，事件规则由事件系统按事件名调用）
 async function runDbRules({ trigger = 'cron' } = {}) {
-  const rules = await BusinessRule.findAll({ where: { enabled: true }, order: [['sortOrder', 'ASC']] });
+  const rules = await BusinessRule.findAll({
+    where: { enabled: true },
+    order: [['sortOrder', 'ASC']],
+  });
   const matched = rules.filter((r) => (r.trigger || 'cron') === trigger);
   for (const rule of matched) {
     try {
@@ -224,4 +288,12 @@ async function runDbRules({ trigger = 'cron' } = {}) {
   return matched.length;
 }
 
-module.exports = { runDbRules, runRule, executors, FIELD_WHITELIST, MODEL_MAP, validateBizType, buildWhere };
+module.exports = {
+  runDbRules,
+  runRule,
+  executors,
+  FIELD_WHITELIST,
+  MODEL_MAP,
+  validateBizType,
+  buildWhere,
+};
