@@ -1,95 +1,104 @@
-# CD 部署流水线（F10 基础设施）
-# 触发：推送到 main（镜像已由 ci.yml 的 docker-build 作业构建并推送）
-# 动作：SSH 到目标服务器 → docker login GHCR → docker compose pull → up -d → 探活 /api/health 与 /api/metrics
-# 前置：仓库需配置 Secrets：
-#   DEPLOY_HOST / DEPLOY_USER / DEPLOY_SSH_KEY（私钥） / DEPLOY_PATH（docker-compose 目录）
-#   GHCR_USERNAME / GHCR_TOKEN（私有仓库拉取私有镜像需要，见下方说明）
-# 服务器 DEPLOY_PATH 下的 .env 需包含：
-#   IMAGE_REGISTRY=ghcr.io/<owner>/   IMAGE_TAG=main   （命中 CI push 的 GHCR 镜像）
-#   DB_PASSWORD=<高强度密码> 等项目必需变量（参照 .env.example）
-# 未配置 DEPLOY_HOST 时该作业自动跳过（fail-open），不影响 CI 通过。
-#
-# GHCR_TOKEN 说明（私有仓库专用）：
-#   ci.yml 用 GITHUB_TOKEN 推镜像，私有仓库下镜像默认私有，服务器 docker compose pull 前必须先登录。
-#   在 GitHub → Settings → Developer settings → Personal access tokens 创建 PAT：
-#     - 经典 PAT：勾选 read:packages 即可（不要勾 write:packages）
-#     - 或 Fine-grained PAT：仅授权本仓库，权限选 Packages: Read
-#   GHCR_USERNAME 填你的 GitHub 用户名，GHCR_TOKEN 填 PAT 值。
-
+# 仅在 main 的 CI（含镜像构建）成功后自动部署；手动部署须指定完整提交 SHA。
+# 必需 Secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS,
+# DEPLOY_PATH, GHCR_USERNAME, GHCR_TOKEN。
+# DEPLOY_KNOWN_HOSTS 必须通过可信渠道预先核对主机公钥，不能在作业里临时 ssh-keyscan。
 name: Deploy
 
 on:
-  workflow_dispatch: # 手动触发
-    inputs:
-      env:
-        description: 部署环境
-        required: false
-        default: production
-        type: string
-      tag:
-        description: 镜像标签（默认 main）
-        required: false
-        default: main
-        type: string
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 已通过 CI 并推送镜像的完整 40 位提交 SHA
+        required: true
+        type: string
+
+concurrency:
+  group: freight-production-deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     name: 部署与探活
     runs-on: ubuntu-latest
-    # 未配置 DEPLOY_HOST 时，job 正常完成（fail-open），避免被跳过后 run 被判为 failure 而误发失败邮件。
-    # 注意：不能用 job 级 if 跳过（GitHub 会把全跳过 run 标记为 failure），故在首个 step 显式 exit 0。
+    permissions:
+      contents: read
+    env:
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
     steps:
-      - name: 检查部署配置（未配置则跳过并正常结束）
-        id: check
-        run: |
-          if [ -z "${{ secrets.DEPLOY_HOST }}" ]; then
-            echo "DEPLOY_HOST 未配置，跳过部署（fail-open）"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v4
-        if: steps.check.outputs.skip != 'true'
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
 
-      - name: 配置 SSH
-        if: steps.check.outputs.skip != 'true'
+      - name: 校验发布版本和部署配置
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo '提交 SHA 必须是完整的 40 位小写十六进制'; exit 1; }
+          for key in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_KNOWN_HOSTS GHCR_USERNAME GHCR_TOKEN; do
+            [[ -n "${!key}" ]] || { echo "缺少必需部署配置: $key"; exit 1; }
+          done
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ && "$DEPLOY_PATH" != *..* ]] || {
+            echo 'DEPLOY_PATH 必须是不含空格和 .. 的绝对路径'; exit 1;
+          }
+          [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]] || { echo 'GHCR_USERNAME 格式不合法'; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            current_main=$(git ls-remote origin refs/heads/main | cut -f1)
+            [[ "$DEPLOY_SHA" == "$current_main" ]] || {
+              echo '主线已更新，跳过过期的自动部署'
+              echo 'skip=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            }
+          fi
+          echo "DEPLOY_TAG=sha-${DEPLOY_SHA}" >> "$GITHUB_ENV"
+
+      - name: 配置并校验 SSH 主机身份
+        if: steps.validate.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          ssh-keygen -lf "$HOME/.ssh/known_hosts" >/dev/null
+
+      - name: 配置 SSH 密钥
+        if: steps.validate.outputs.skip != 'true'
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
-      - name: 登录 GHCR、拉取镜像并重启服务
-        if: steps.check.outputs.skip != 'true'
+      - name: 登录服务器的 GHCR
+        if: steps.validate.outputs.skip != 'true'
+        shell: bash
         run: |
-          ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=15 \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "echo '${{ secrets.GHCR_TOKEN }}' | docker login ghcr.io -u '${{ secrets.GHCR_USERNAME }}' --password-stdin && \
-             cd ${{ secrets.DEPLOY_PATH }} && \
-             docker compose -f docker-compose.prod.yml pull && \
-             docker compose -f docker-compose.prod.yml up -d --remove-orphans && \
-             docker image prune -f || true"
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=15 "$DEPLOY_USER@$DEPLOY_HOST" \
+            "docker login ghcr.io -u '$GHCR_USERNAME' --password-stdin"
 
-      - name: 等待后端健康
-        if: steps.check.outputs.skip != 'true'
+      - name: 拉取、部署、探活并在失败时恢复上一应用版本
+        if: steps.validate.outputs.skip != 'true'
+        shell: bash
         run: |
-          for i in $(seq 1 30); do
-            if ssh -o StrictHostKeyChecking=no "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-              "curl -sf http://127.0.0.1:${{ secrets.DEPLOY_HEALTH_PORT || 3000 }}/api/health | grep -q '\"status\":\"up\"'"; then
-              echo "健康检查通过";
-              exit 0;
-            fi
-            sleep 5;
-          done
-          echo "健康检查超时" && exit 1
-
-      - name: 校验指标端点可抓取
-        if: steps.check.outputs.skip != 'true'
-        run: |
-          ssh -o StrictHostKeyChecking=no "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "curl -sf http://127.0.0.1:${{ secrets.DEPLOY_HEALTH_PORT || 3000 }}/api/metrics | head -n 5"
-
-      - name: 记录部署完成
-        if: steps.check.outputs.skip != 'true'
-        run: echo "部署完成：${{ github.sha }} → ${{ secrets.DEPLOY_HOST }}（${{ github.event.inputs.env || 'production' }}）"
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '$DEPLOY_PATH' '$DEPLOY_TAG'" < scripts/deploy-release.sh
+          echo "部署完成: $DEPLOY_TAG" >> "$GITHUB_STEP_SUMMARY"

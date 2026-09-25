@@ -9,6 +9,7 @@
 # 镜像来源：CI 在 GitHub 云端构建并推送 ghcr.io，服务器只 pull 不本地构建。
 # 使用方式：
 #   cp .env.prod .env && vim .env   (填 JWT_SECRET 等，并设 IMAGE_REGISTRY / IMAGE_TAG)
+#   生产发布由 CI 传入 IMAGE_TAG=sha-<完整提交 SHA>，不再使用可变的 main 标签。
 #   docker compose -f docker-compose.prod.yml pull
 #   docker compose -f docker-compose.prod.yml up -d
 # 如需本地构建（开发调试），去掉 image 前的 IMAGE_REGISTRY 变量并改回 build 即可。

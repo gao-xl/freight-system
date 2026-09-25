@@ -29,6 +29,8 @@ jobs:
         run: npm ci --prefix frontend
       - name: 格式与静态检查
         run: npm run check
+      - name: 发布与回滚脚本回归
+        run: bash scripts/test-deploy-release.sh
 
   backend:
     name: 后端测试 (PostgreSQL)
@@ -287,6 +289,7 @@ jobs:
     #       npm ci 编译原生模块崩溃（exit 132 / SIGILL），且生产机为 amd64 无需 arm64，
     #       故收敛为单架构，构建更快更稳。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [code-quality, backend, security-regression, frontend, docs, bootstrap]
     name: 镜像构建与推送 (amd64)
     runs-on: ubuntu-latest
     permissions:
@@ -310,7 +313,7 @@ jobs:
       - name: 构建并推送镜像
         env:
           IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}/
-          IMAGE_TAG: ${{ github.ref_name }}
+          IMAGE_TAG: sha-${{ github.sha }}
           PLATFORMS: linux/amd64
           # 用 -f docker-bake.hcl 显式只加载 HCL 定义，避免 bake 默认再合并根目录
           # docker-compose.yml（其 backend 服务引用 env_file: .env，CI runner 无该文件会报错）。
