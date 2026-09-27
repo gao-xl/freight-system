@@ -70,7 +70,12 @@ async function main() {
     const r = await createBackup({
       outDir: process.env.BACKUP_DIR || path.join(BACKEND_ROOT, 'backups'),
       keep,
+      // 每日运维备份承诺覆盖业务数据，不允许 BACKUP_NO_PG 静默降级。
+      noPg: false,
     });
+    if (!r.dbBackup || !r.dbBackup.size) {
+      throw new Error('每日备份缺少有效的数据库转储，不能报告为成功');
+    }
     const meta = {
       filename: path.basename(r.file),
       size: r.size,
@@ -86,6 +91,7 @@ async function main() {
 
     // ---- 2. 异地同步 ----
     let syncResult = null;
+    let syncFailed = false;
     if (noSync) {
       console.log('[同步] 已跳过（--no-sync）');
     } else if (syncDir && syncRsync) {
@@ -97,6 +103,7 @@ async function main() {
         syncResult = { target: dest, method: 'dir' };
         console.log(`[同步完成] → ${dest}`);
       } catch (e) {
+        syncFailed = true;
         console.error(`[同步失败] ${e.message}`);
         await notify({
           eventType: 'ops.sync.failed',
@@ -111,6 +118,7 @@ async function main() {
         syncResult = { target: dest, method: 'rsync' };
         console.log(`[同步完成] rsync → ${syncRsync}`);
       } catch (e) {
+        syncFailed = true;
         console.error(`[同步失败] ${e.message}`);
         await notify({
           eventType: 'ops.sync.failed',
@@ -123,9 +131,15 @@ async function main() {
       console.log('[同步] 未配置异地目标（OPS_SYNC_DIR / OPS_SYNC_RSYNC），仅保留本地备份');
     }
 
+    if (syncFailed) {
+      // 本地备份可留存，但配置过的异地同步失败不能报告整条运维任务成功。
+      process.exitCode = 1;
+      return;
+    }
+
     // ---- 3. 结果通知 ----
     const results = await notify({
-      eventType: syncResult ? 'ops.backup.completed' : 'ops.backup.completed',
+      eventType: 'ops.backup.completed',
       title: syncResult ? '每日备份与异地同步完成' : '每日备份完成（未异地同步）',
       message: [
         `备份文件：${meta.filename}`,

@@ -36,6 +36,22 @@ const { packToGzip } = require('./lib/tar');
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(BACKEND_ROOT, '..');
 const PREFIX = 'freight-backup';
+const VERIFIED_FULL_BACKUP_MARKER = '.latest-full-backup.json';
+
+function latestVerifiedFullBackup(dir) {
+  try {
+    const record = JSON.parse(fs.readFileSync(path.join(dir, VERIFIED_FULL_BACKUP_MARKER), 'utf8'));
+    if (!/^freight-backup-\d{8}-\d{6}\.tar\.gz$/.test(record.filename)) return null;
+    if (!Number.isFinite(record.dbBackupSize) || record.dbBackupSize <= 0) return null;
+    if (!Number.isFinite(Date.parse(record.createdAt))) return null;
+    const file = path.join(dir, record.filename);
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size === 0) return null;
+    return record;
+  } catch {
+    return null;
+  }
+}
 
 const HELP = `一键备份 - 把 PostgreSQL 业务库、上传文件、运行配置打成单个 .tar.gz
 
@@ -382,6 +398,17 @@ async function createBackup(options = {}) {
     await packToGzip(entries, file);
 
     const removed = applyRetention(outDir, prefix, keep);
+    if (prefix === PREFIX && dbBackup && dbBackup.size > 0) {
+      fs.writeFileSync(
+        path.join(outDir, VERIFIED_FULL_BACKUP_MARKER),
+        JSON.stringify({
+          filename: path.basename(file),
+          createdAt: new Date().toISOString(),
+          dbBackupSize: dbBackup.size,
+        }),
+        { mode: 0o600 }
+      );
+    }
     return {
       file,
       size: fs.statSync(file).size,
@@ -478,6 +505,7 @@ module.exports = {
   humanSize,
   parseArgs,
   PREFIX,
+  latestVerifiedFullBackup,
   dbConfigFromEnv,
   pgDumpAvailable,
   buildPgDumpArgs,

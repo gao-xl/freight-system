@@ -1,7 +1,7 @@
 // 备份调度单元测试：强制月度备份 + 超期检查/补备 + 结果提醒
 //
 // 策略：不连真实数据库、不执行真实 pg_dump。在 require backupScheduler 之前，
-// 先替换其依赖（scripts/backup.createBackup、backupRestoreService.listServerBackups、
+// 先替换其依赖（scripts/backup.createBackup、latestVerifiedFullBackup、
 // notificationService.push、eventBus.emit）为可断言的 mock。
 // 因 require 缓存 + 解构发生在模块顶层，mock 会随解构被一并捕获。
 // 运行：node --test --test-concurrency=1 tests/backupScheduler.test.js
@@ -28,21 +28,28 @@ const eventBus = require('../src/services/eventBus');
 
 const calls = { emit: [], push: [], create: [] };
 let fakeBackups = []; // [{mtime, kind:'backup'}]
+let includeDbBackup = true;
 let createImpl = async (opts) => {
   // 模拟一次成功备份：在 BACKUP_DIR 生成一个真实命名文件，便于 listServerBackups 逻辑自洽
   const dir = opts.outDir || path.join(TMP, 'backups');
   fs.mkdirSync(dir, { recursive: true });
   const fname = `freight-backup-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 8)}-${String(Date.now()).slice(-6)}.tar.gz`;
   fs.writeFileSync(path.join(dir, fname), 'fake');
-  calls.create.push({ reason: opts.reason, file: fname });
-  return { file: path.join(dir, fname), size: 4, entries: 1, warnings: [] };
+  calls.create.push({ reason: opts.reason, file: fname, noPg: opts.noPg });
+  return {
+    file: path.join(dir, fname),
+    size: 4,
+    entries: 1,
+    warnings: [],
+    dbBackup: includeDbBackup ? { dbName: 'freight_test', size: 4 } : null,
+  };
 };
 
 backupScript.createBackup = createImpl;
-backupScript.pgDumpAvailable = () => false;
-// 让 listServerBackups 基于真实目录 + 我们注入的 fakeBackups 返回
+// 让完整备份记录基于注入的 fakeBackups 返回
 restoreSvc.backupDir = () => path.join(TMP, 'backups');
-restoreSvc.listServerBackups = () => [...fakeBackups];
+backupScript.latestVerifiedFullBackup = () =>
+  fakeBackups.length ? { createdAt: fakeBackups[0].mtime } : null;
 notifSvc.push = async (data) => {
   calls.push.push(data);
   return { ok: true };
@@ -129,6 +136,7 @@ describe('备份调度服务', () => {
     const meta = await scheduler.performBackup('monthly');
     assert.ok(meta.filename && meta.filename.endsWith('.tar.gz'), '应生成备份文件名');
     assert.strictEqual(meta.reason, 'monthly');
+    assert.strictEqual(calls.create[0].noPg, false, '自动备份不能跳过数据库');
     assert.ok(
       calls.emit.some((c) => c.name === 'backup.completed'),
       '应发 backup.completed'
@@ -137,6 +145,19 @@ describe('备份调度服务', () => {
       calls.push.some((c) => c.eventType === 'backup.completed'),
       '应外发备份完成提醒'
     );
+  });
+
+  test('performBackup：缺数据库转储 → 失败且不发完成通知', async () => {
+    calls.emit.length = 0;
+    calls.push.length = 0;
+    includeDbBackup = false;
+    try {
+      await assert.rejects(scheduler.performBackup('monthly'), /缺少有效的数据库转储/);
+      assert.ok(!calls.emit.some((c) => c.name === 'backup.completed'));
+      assert.ok(!calls.push.some((c) => c.eventType === 'backup.completed'));
+    } finally {
+      includeDbBackup = true;
+    }
   });
 
   test('startBackupScheduler：默认挂载月度 + 超期检查任务', () => {

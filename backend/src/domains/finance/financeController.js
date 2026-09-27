@@ -363,22 +363,20 @@ const pushVoucher = asyncHandler(async (req, res) => {
   try {
     const { IntegrationClient } = require('../../integrations');
     const client = await IntegrationClient.get('finance');
-    // 如果没有抛异常且启用了配置，就会 send
     await client.send(voucherPayload);
-    ok(res, { voucherId: voucherPayload.voucherId, lines: voucherLines.length }, '凭证推送成功');
+    ok(
+      res,
+      { voucherId: voucherPayload.voucherId, lines: voucherLines.length },
+      '凭证请求已发送，请以财务系统回执为准'
+    );
   } catch (err) {
     if (err.message.includes('未启用')) {
-      // 优雅降级，如果未配置真实财务系统，做 Mock 记录
-      console.log(
-        '[Mock Finance Sync] Push Voucher Payload:',
-        JSON.stringify(voucherPayload, null, 2)
-      );
-      return ok(
-        res,
-        { voucherId: voucherPayload.voucherId, lines: voucherLines.length, mock: true },
-        '凭证生成成功（模拟推送）'
-      );
+      return fail(res, '财务系统未启用，凭证未推送', 1, 503);
     }
+    if (err.message.includes('未配置服务地址'))
+      return fail(res, '财务系统未配置服务地址，凭证未推送', 1, 503);
+    if (err.message.includes('未确认真实接收'))
+      return fail(res, '财务系统未确认接收凭证，请检查对接结果', 1, 502);
     throw err;
   }
 });

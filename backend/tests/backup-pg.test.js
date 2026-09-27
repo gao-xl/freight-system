@@ -70,6 +70,11 @@ describe('--no-pg 仅文件备份路径', () => {
       assert.ok(fs.existsSync(r.file), '应产出 tar.gz');
       assert.ok(r.size > 0, '归档非空');
       assert.equal(r.dbBackup, null, '跳过数据库时 dbBackup 应为 null');
+      assert.equal(
+        fs.existsSync(path.join(outDir, '.latest-full-backup.json')),
+        false,
+        '只有文件的归档不能被记为完整备份'
+      );
       assert.ok(
         r.warnings.some((w) => /跳过数据库/.test(w)),
         '应提示已跳过数据库'

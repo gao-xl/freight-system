@@ -31,6 +31,8 @@ jobs:
         run: npm run check
       - name: 发布与回滚脚本回归
         run: bash scripts/test-deploy-release.sh
+      - name: 只读容量工具回归
+        run: node --test scripts/test-load-check.mjs
 
   backend:
     name: 后端测试 (PostgreSQL)

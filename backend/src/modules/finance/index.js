@@ -1,8 +1,8 @@
 'use strict';
 
 // finance 模块 —— 路由收敛（架构 P1-3）：从 routes/finance.js 迁出全部财务域路由，
-// 与迁移前守卫/校验/注册顺序等价（含结账锁帐、对账、凭证、数电票、美元支付）。
-const { guard, requireReauthIfEnabled } = require('../../middleware/auth');
+// 含结账锁帐、对账、凭证、数电票、美元支付；资金相关推送采用交互会话与二次复核。
+const { guard, denyApiKeyAuth, requireReauthIfEnabled } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const S = require('../../validation/schemas');
 const {
@@ -122,7 +122,13 @@ module.exports = {
     router.post('/finance/batch', guard('finance', 'create'), finance.batchCreate); // N1 批量建费（多行快录）
     router.get('/finance/payments', guard('finance', 'read'), payment.paymentList); // N3 收款/付款单
     router.post('/finance/payments', guard('finance', 'create'), payment.createPayment); // N3 收款核销
-    router.post('/finance/push-voucher', guard('finance', 'read'), finance.pushVoucher); // 财务系统凭证推流
+    router.post(
+      '/finance/push-voucher',
+      guard('finance', 'update'),
+      denyApiKeyAuth,
+      requireReauthIfEnabled,
+      finance.pushVoucher
+    ); // 外部凭证推流属于敏感写操作
     router.post('/finance/:id/writeoff', guard('finance', 'update'), payment.writeoff);
     router.post(
       '/finance/:id/reverse',
@@ -177,13 +183,31 @@ module.exports = {
     // P2-3 财务凭证导出/推送 + 数电发票推送
     router.get('/finance/vouchers/preview', guard('finance', 'read'), voucher.preview);
     router.get('/finance/vouchers/export', guard('finance', 'read'), voucher.exportVoucher);
-    router.post('/finance/vouchers/push', guard('finance', 'update'), voucher.pushVoucher);
-    router.post('/finance/vouchers/invoices/push', guard('finance', 'update'), voucher.pushInvoice);
+    router.post(
+      '/finance/vouchers/push',
+      guard('finance', 'update'),
+      denyApiKeyAuth,
+      requireReauthIfEnabled,
+      voucher.pushVoucher
+    );
+    router.post(
+      '/finance/vouchers/invoices/push',
+      guard('finance', 'update'),
+      denyApiKeyAuth,
+      requireReauthIfEnabled,
+      voucher.pushInvoice
+    );
 
     // C3 美元支付
     router.get('/payments', guard('finance', 'read'), usdPayment.list);
     router.post('/payments', guard('finance', 'create'), usdPayment.create);
-    router.post('/payments/:id/submit', guard('finance', 'update'), usdPayment.submit);
+    router.post(
+      '/payments/:id/submit',
+      guard('finance', 'update'),
+      denyApiKeyAuth,
+      requireReauthIfEnabled,
+      usdPayment.submit
+    );
     router.get('/payments/:id', guard('finance', 'read'), usdPayment.status);
   },
   services: {},

@@ -17,8 +17,61 @@ const {
   parsePgRestoreList,
   listServerBackups,
   deleteServerBackup,
+  restoreApiArchive,
 } = require('../src/services/backupRestoreService');
-const { sanitizeEnvFile } = require('../scripts/backup');
+const { packToGzip } = require('../scripts/lib/tar');
+const { sanitizeEnvFile, latestVerifiedFullBackup } = require('../scripts/backup');
+
+test('新鲜度只认可追溯的完整数据库备份记录', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freight-verified-backup-'));
+  try {
+    const filename = 'freight-backup-20260927-120000.tar.gz';
+    fs.writeFileSync(path.join(dir, filename), 'archive');
+    assert.equal(latestVerifiedFullBackup(dir), null, '仅有旧归档不能证明包含数据库');
+    fs.writeFileSync(
+      path.join(dir, '.latest-full-backup.json'),
+      JSON.stringify({ filename, dbBackupSize: 10, createdAt: new Date().toISOString() })
+    );
+    assert.equal(latestVerifiedFullBackup(dir).filename, filename);
+    fs.writeFileSync(
+      path.join(dir, '.latest-full-backup.json'),
+      JSON.stringify({
+        filename: '../outside.tar.gz',
+        dbBackupSize: 10,
+        createdAt: new Date().toISOString(),
+      })
+    );
+    assert.equal(latestVerifiedFullBackup(dir), null, '不能读取目录外的伪造记录');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('全量恢复：归档缺数据库时在任何写入前拒绝', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freight-restore-no-db-'));
+  try {
+    const manifest = Buffer.from(JSON.stringify({ app: 'freight-system', dbDialect: 'postgres' }));
+    const archive = path.join(dir, 'incomplete.tar.gz');
+    await packToGzip(
+      [
+        {
+          name: 'manifest.json',
+          type: 'file',
+          size: manifest.length,
+          mode: 0o600,
+          mtime: Date.now(),
+          content: manifest,
+        },
+      ],
+      archive
+    );
+    const result = await restoreApiArchive(archive, { dryRun: true, scope: 'full' });
+    assert.equal(result.ok, false);
+    assert.match(result.message, /不含数据库转储/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('业务模块-表映射（backupModules）', () => {
   test('allowedTables 覆盖全部业务表', () => {

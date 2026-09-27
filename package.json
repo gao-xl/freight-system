@@ -2,8 +2,8 @@
   "name": "freight-system-code-quality",
   "private": true,
   "scripts": {
-    "format": "prettier --write \"backend/**/*.{js,cjs,mjs,json,css}\" \"frontend/**/*.{js,cjs,mjs,vue,css,json}\" \"docs-site/**/*.{js,cjs,mjs,vue,css,json}\" \"*.{js,cjs,mjs,json,css,yml,yaml}\" \".github/**/*.{js,json,yml,yaml}\" \"backend/.eslintrc.js\" \"frontend/.eslintrc.cjs\" \"frontend/index.html\"",
-    "format:check": "prettier --check \"backend/**/*.{js,cjs,mjs,json,css}\" \"frontend/**/*.{js,cjs,mjs,vue,css,json}\" \"docs-site/**/*.{js,cjs,mjs,vue,css,json}\" \"*.{js,cjs,mjs,json,css,yml,yaml}\" \".github/**/*.{js,json,yml,yaml}\" \"backend/.eslintrc.js\" \"frontend/.eslintrc.cjs\" \"frontend/index.html\"",
+    "format": "prettier --write \"backend/**/*.{js,cjs,mjs,json,css}\" \"frontend/**/*.{js,cjs,mjs,vue,css,json}\" \"docs-site/**/*.{js,cjs,mjs,vue,css,json}\" \"scripts/**/*.{js,cjs,mjs,json,css}\" \"*.{js,cjs,mjs,json,css,yml,yaml}\" \".github/**/*.{js,json,yml,yaml}\" \"backend/.eslintrc.js\" \"frontend/.eslintrc.cjs\" \"frontend/index.html\"",
+    "format:check": "prettier --check \"backend/**/*.{js,cjs,mjs,json,css}\" \"frontend/**/*.{js,cjs,mjs,vue,css,json}\" \"docs-site/**/*.{js,cjs,mjs,vue,css,json}\" \"scripts/**/*.{js,cjs,mjs,json,css}\" \"*.{js,cjs,mjs,json,css,yml,yaml}\" \".github/**/*.{js,json,yml,yaml}\" \"backend/.eslintrc.js\" \"frontend/.eslintrc.cjs\" \"frontend/index.html\"",
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
     "check": "npm run format:check && npm run lint"
   },

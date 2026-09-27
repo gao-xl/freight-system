@@ -69,7 +69,10 @@ function overlayFromStage(stageDir, targetDir) {
 
 // 执行一次备份，返回给前端展示的元数据
 async function createApiBackup() {
-  const r = await createBackup({ outDir: backupDir(), keep: 7, noPg: !pgDumpAvailable() });
+  const r = await createBackup({ outDir: backupDir(), keep: 7, noPg: false });
+  if (!r.dbBackup || !r.dbBackup.size) {
+    throw new Error('备份缺少有效的数据库转储，不能报告为成功');
+  }
   return {
     filename: path.basename(r.file),
     size: r.size,
@@ -338,7 +341,6 @@ async function restoreApiArchive(archivePath, opts = {}) {
     const dumpPath = path.join(stage, 'pg', 'dump.pg_dump');
     const hasDbDump = fs.existsSync(dumpPath);
     const needsDb = scope === 'full' || (scope === 'partial' && opts.tables && opts.tables.length);
-    const includeFiles = opts.includeData !== false || opts.includeUploads !== false;
 
     const details = {
       hostname: manifest.hostname,
@@ -366,28 +368,31 @@ async function restoreApiArchive(archivePath, opts = {}) {
       }
     }
 
+    if (needsDb && !hasDbDump)
+      return { ok: false, message: '归档不含数据库转储，拒绝执行数据库恢复', details };
+    if (needsDb && !pgDumpAvailable())
+      return { ok: false, message: '未找到 pg_dump，无法生成恢复前的数据库快照', details };
+    if (needsDb && !pgRestoreAvailable())
+      return { ok: false, message: '未找到 pg_restore，无法恢复数据库', details };
+
     if (dryRun) {
       return { ok: true, dryRun: true, message: '预检通过（dry-run，未修改任何数据）', details };
     }
 
-    // --- 2. 快照当前状态（恢复失败可退回；pg_dump 不可用时退化为仅文件快照）---
+    // --- 2. 快照当前状态；数据库恢复必须先取得可用的数据库快照 ---
     const snapshot = await createBackup({
       outDir: backupDir(),
       keep: 5,
       prefix: SNAPSHOT_PREFIX,
-      noPg: !pgDumpAvailable(),
+      noPg: !needsDb && !pgDumpAvailable(),
     });
+    if (needsDb && (!snapshot.dbBackup || !snapshot.dbBackup.size))
+      return { ok: false, message: '恢复前快照缺少数据库转储，拒绝修改当前数据', details };
 
     // --- 3. 数据库恢复 ---
     let dbResult = 'skip';
     const dbErrors = [];
     if (needsDb && hasDbDump) {
-      if (!pgRestoreAvailable()) {
-        return {
-          ok: false,
-          message: `归档含数据库数据，但未找到 pg_restore（PostgreSQL 客户端）。Docker 镜像已内置；本机请安装 postgresql-client。快照已生成：${path.basename(snapshot.file)}`,
-        };
-      }
       try {
         if (scope === 'partial') {
           await truncateTables(tables);
@@ -401,8 +406,14 @@ async function restoreApiArchive(archivePath, opts = {}) {
       } catch (e) {
         dbErrors.push(e.message);
       }
-    } else if (needsDb && !hasDbDump) {
-      dbErrors.push('归档不含数据库转储（pg/dump.pg_dump），本次未还原数据库');
+    }
+
+    if (dbErrors.length) {
+      return {
+        ok: false,
+        message: `数据库恢复失败，未继续覆盖文件；请用恢复前快照人工核查：${dbErrors.join('；')}`,
+        details: { ...details, snapshotFile: path.basename(snapshot.file), dbErrors },
+      };
     }
 
     // --- 4. 替换文件（非破坏性覆盖，不覆盖 .env）---
@@ -414,12 +425,11 @@ async function restoreApiArchive(archivePath, opts = {}) {
       skipped.push(...overlayFromStage(stageUploads, targetUploads));
 
     logger.info(
-      `[RESTORE] ${scope} 恢复完成：来源 ${details.hostname}，快照 ${path.basename(snapshot.file)}，数据库:${dbResult}${dbErrors.length ? `，错误:${dbErrors.join(';')}` : ''}`
+      `[RESTORE] ${scope} 恢复完成：来源 ${details.hostname}，快照 ${path.basename(snapshot.file)}，数据库:${dbResult}`
     );
 
-    const message = dbErrors.length
-      ? `恢复完成，但数据库存在异常：${dbErrors.join('；')}。请重启后端服务后核对。`
-      : dbResult === 'skip'
+    const message =
+      dbResult === 'skip'
         ? '仅还原了文件（归档不含数据库或未选择数据库）。请重启后端服务使数据生效。'
         : '恢复完成，请重启后端服务使数据生效。';
 

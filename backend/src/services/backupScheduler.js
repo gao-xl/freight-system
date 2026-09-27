@@ -15,8 +15,8 @@
 // 优雅停机：stopBackupScheduler() 停止所有 cron 并等待在途备份完成，防止连接池关闭后被调用。
 const path = require('path');
 const cron = require('node-cron');
-const { createBackup, pgDumpAvailable, humanSize } = require('../../scripts/backup');
-const { listServerBackups, backupDir } = require('./backupRestoreService');
+const { createBackup, humanSize, latestVerifiedFullBackup } = require('../../scripts/backup');
+const { backupDir } = require('./backupRestoreService');
 const { push } = require('./notificationService');
 const { emit } = require('./eventBus');
 const { logger } = require('../utils/logger');
@@ -32,9 +32,9 @@ function track(promise) {
 
 // 距最近一次备份的天数；从未备份返回 null
 function lastBackupAgeDays() {
-  const list = listServerBackups().filter((b) => b.kind === 'backup');
-  if (!list.length) return null;
-  return (Date.now() - new Date(list[0].mtime).getTime()) / 86400000;
+  const record = latestVerifiedFullBackup(config.backup.dir || backupDir());
+  if (!record) return null;
+  return (Date.now() - new Date(record.createdAt).getTime()) / 86400000;
 }
 
 // 执行一次备份并发出结果事件与推送；失败不抛致命错误（由调用方决定是否补备）
@@ -42,8 +42,12 @@ async function performBackup(reason) {
   const r = await createBackup({
     outDir: config.backup.dir || backupDir(),
     keep: config.backup.keep,
-    noPg: !pgDumpAvailable(),
+    // 自动备份必须包含业务数据库；缺 pg_dump 时由 createBackup 抛错并发失败告警。
+    noPg: false,
   });
+  if (!r.dbBackup || !r.dbBackup.size) {
+    throw new Error('自动备份缺少有效的数据库转储，不能标记为完成');
+  }
   const meta = {
     reason,
     filename: path.basename(r.file),

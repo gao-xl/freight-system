@@ -6,18 +6,20 @@ const code = 'finance';
 
 async function call(cfg, payload, action) {
   if (!cfg.baseUrl) {
-    // 优雅降级：模拟成功并打印日志
-    console.log(
-      `\n=== 财务系统凭证推流 (Mock ${action}) ===\n[Payload]:`,
-      JSON.stringify(payload, null, 2),
-      '\n============================================\n'
-    );
-    return { success: true, mock: true, message: 'Simulated success because baseUrl is empty' };
+    throw new Error('财务系统未配置服务地址，未向外部系统发送数据');
   }
   const url = `${cfg.baseUrl}/api/${action}`;
   const headers = { ...(cfg.gatewayHeaders || {}) };
   if (!headers['X-API-Key'] && cfg.apiKey) headers['X-API-Key'] = cfg.apiKey;
   const resp = await axios.post(url, payload, { headers, timeout: cfg.gatewayTimeout || 8000 });
+  if (
+    resp.data?.success === false ||
+    resp.data?.ok === false ||
+    resp.data?.mock ||
+    resp.data?.simulated
+  ) {
+    throw new Error('财务系统未确认真实接收，请检查对接配置和上游响应');
+  }
   return resp.data;
 }
 

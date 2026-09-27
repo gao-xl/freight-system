@@ -191,6 +191,19 @@ describe('S4 二次认证', () => {
     // 无 reauth 头 → 428
     const deny = await post('/finance/periods/2026-08/close', {}, token);
     assert.equal(deny.status, 428, `敏感操作无复核应 428，实际 ${deny.status}`);
+    for (const [url, body] of [
+      ['/finance/push-voucher', { ids: [1] }],
+      ['/finance/vouchers/push', {}],
+      ['/finance/vouchers/invoices/push', {}],
+      ['/payments/999/submit', {}],
+    ]) {
+      const protectedResult = await post(url, body, token);
+      assert.equal(
+        protectedResult.status,
+        428,
+        `${url} 无复核应 428，实际 ${protectedResult.status}`
+      );
+    }
 
     // 复核 → 拿到 reauthToken
     const ra = await post(
