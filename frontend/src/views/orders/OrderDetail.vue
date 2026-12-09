@@ -980,7 +980,7 @@
         <div class="page-card">
           <div class="table-topbar">
             <div class="left">
-              <span class="tl-hint">放单前校验应收结清：未结清自动进入审批流</span>
+              <span class="tl-hint">逐笔核销完成可自动批准；无应收等异常由他人审批</span>
               <el-tag
                 v-if="releaseData.order"
                 size="small"
@@ -992,7 +992,11 @@
               <span class="fin-sum"
                 >应收未收
                 <b :class="releaseData.receivableBalance > 0 ? 'recv' : 'profit'">{{
-                  money(releaseData.receivableBalance)
+                  releaseLoadError
+                    ? '加载失败，待核验'
+                    : releaseLoading
+                      ? '加载中'
+                      : releaseBalanceText
                 }}</b></span
               >
             </div>
@@ -1000,6 +1004,13 @@
               <el-button
                 type="primary"
                 size="small"
+                v-permission="'release:create'"
+                :disabled="
+                  releaseLoading ||
+                  !!releaseLoadError ||
+                  !releaseData.order ||
+                  ['pending', 'approved', 'delivered'].includes(releaseData.order.releaseStatus)
+                "
                 @click="openReleaseDialog"
                 ><el-icon><Check /></el-icon>申请放单</el-button
               >
@@ -1008,7 +1019,7 @@
                 size="small"
                 plain
                 v-permission="'release:approve'"
-                :disabled="!pendingReleaseCount"
+                :disabled="!pendingReleaseCount || releaseLoading || !!releaseLoadError"
                 @click="doBatchApprove(true)"
               >
                 <el-icon><Select /></el-icon>批量通过<span v-if="pendingReleaseCount">
@@ -1020,13 +1031,35 @@
                 size="small"
                 plain
                 v-permission="'release:approve'"
-                :disabled="!pendingReleaseCount"
+                :disabled="!pendingReleaseCount || releaseLoading || !!releaseLoadError"
                 @click="doBatchApprove(false)"
                 >批量驳回</el-button
               >
             </div>
           </div>
+          <el-alert
+            v-if="releaseLoadError"
+            :title="releaseLoadError"
+            type="error"
+            :closable="false"
+            show-icon
+          >
+            <el-button
+              link
+              type="primary"
+              @click="loadRelease"
+              >重试加载</el-button
+            >
+          </el-alert>
+          <el-alert
+            v-else-if="releaseData.reviewReason"
+            :title="releaseData.reviewReason"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
           <el-table
+            v-loading="releaseLoading"
             :data="releaseData.records"
             size="small"
             stripe
@@ -1049,7 +1082,9 @@
               width="120"
               align="right"
             >
-              <template #default="{ row }">{{ money(row.receivableBalance) }}</template>
+              <template #default="{ row }">{{
+                row.receivableBalance == null ? '待核验' : money(row.receivableBalance)
+              }}</template>
             </el-table-column>
             <el-table-column
               label="审批状态"
@@ -1094,6 +1129,8 @@
               <template #default="{ row }">
                 <el-button
                   v-if="row.approvalStatus === 'pending'"
+                  v-permission="'release:approve'"
+                  :disabled="releaseLoading || !!releaseLoadError"
                   link
                   type="success"
                   size="small"
@@ -1102,6 +1139,8 @@
                 >
                 <el-button
                   v-if="row.approvalStatus === 'pending'"
+                  v-permission="'release:approve'"
+                  :disabled="releaseLoading || !!releaseLoadError"
                   link
                   type="danger"
                   size="small"
@@ -1112,7 +1151,7 @@
             </el-table-column>
           </el-table>
           <el-empty
-            v-if="!releaseData.records.length"
+            v-if="!releaseLoading && !releaseLoadError && !releaseData.records.length"
             description="暂无放单记录"
           />
         </div>
@@ -1824,13 +1863,21 @@ const finDialog = ref(false),
   finForm = ref({});
 const statusDialog = ref(false);
 // B8 放单控制
-const releaseData = ref({ order: null, receivableBalance: 0, records: [] });
+const releaseData = ref({ order: null, receivableBalance: null, records: [] });
+const releaseLoading = ref(false);
+const releaseLoadError = ref('');
+const releaseBalanceText = computed(() => {
+  const balances = Object.entries(releaseData.value.balancesByCurrency || {});
+  if (balances.length)
+    return balances.map(([currency, value]) => money(value, currency)).join(' / ');
+  return releaseData.value.hasReceivables === false ? '尚未建立应收' : '待核验';
+});
 const releaseDialog = ref(false);
 const releaseSaving = ref(false);
 const releaseForm = ref({ releaseType: 'original', releaseNo: '', remark: '' });
 const RELEASE_TYPE = { original: '正本', telex: '电放' };
 const APPROVAL_STATUS = { pending: '待审批', approved: '已通过', rejected: '已驳回', none: '' };
-const REL_STATUS = { pending: '待放单', approved: '已放单', none: '' };
+const REL_STATUS = { pending: '待审批', approved: '已批准，待交付', delivered: '已交付', none: '' };
 const flowData = ref({
   nodes: [],
   currentIndex: 0,
@@ -2039,10 +2086,15 @@ async function saveFinance() {
 
 // B8 放单控制
 async function loadRelease() {
+  releaseLoading.value = true;
+  releaseLoadError.value = '';
   try {
     releaseData.value = await releaseAPI.records(route.params.id);
   } catch (e) {
-    releaseData.value = { order: null, receivableBalance: 0, records: [] };
+    releaseData.value = { order: null, receivableBalance: null, records: [] };
+    releaseLoadError.value = '放单信息加载失败，无法确认应收或审批状态，请重试';
+  } finally {
+    releaseLoading.value = false;
   }
 }
 function openReleaseDialog() {
@@ -2052,8 +2104,8 @@ function openReleaseDialog() {
 async function submitRelease() {
   releaseSaving.value = true;
   try {
-    await releaseAPI.apply(route.params.id, releaseForm.value);
-    ElMessage.success('放单申请已提交');
+    const result = await releaseAPI.apply(route.params.id, releaseForm.value);
+    ElMessage.success(result.autoApproved ? '申请已自动批准，待实际交付' : '申请已提交人工审批');
     releaseDialog.value = false;
     loadRelease();
   } catch (e) {
@@ -2063,9 +2115,22 @@ async function submitRelease() {
   }
 }
 async function approveRelease(rec, approve) {
-  await releaseAPI.approve(rec.id, { approve });
-  ElMessage.success(approve ? '放单已审批通过' : '放单已驳回');
-  loadRelease();
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '请填写核验依据或驳回原因（申请人不能审批自己的申请）',
+      approve ? '批准放单' : '驳回申请',
+      { inputValidator: approvalReasonValidator, inputPlaceholder: '1–255 字审批意见' }
+    );
+    await releaseAPI.approve(rec.id, { approve, remark: value.trim() });
+    ElMessage.success(approve ? '放单已批准，待实际交付' : '放单已驳回');
+    await loadRelease();
+  } catch {
+    // 用户取消或请求失败；请求错误由统一拦截器提示。
+  }
+}
+function approvalReasonValidator(value) {
+  const length = String(value || '').trim().length;
+  return (length > 0 && length <= 255) || '请填写 1–255 字的审批意见';
 }
 const pendingReleaseCount = computed(
   () => (releaseData.value.records || []).filter((r) => r.approvalStatus === 'pending').length
@@ -2079,16 +2144,17 @@ async function doBatchApprove(approve) {
     return;
   }
   try {
-    await ElMessageBox.confirm(
-      `确认批量${approve ? '通过' : '驳回'} ${pendingRows.length} 条待审批放单记录？`,
-      '批量审批确认',
-      { type: 'warning' }
+    const { value } = await ElMessageBox.prompt(
+      `批量${approve ? '通过' : '驳回'} ${pendingRows.length} 条申请，请填写共同审批依据；本人的申请会被拒绝。`,
+      '批量审批意见',
+      { inputValidator: approvalReasonValidator }
     );
     const res = await releaseAPI.batchApprove(
       pendingRows.map((r) => r.id),
-      { approve }
+      { approve, remark: value.trim() }
     );
-    ElMessage.success(
+    const notify = res.failed?.length ? ElMessage.warning : ElMessage.success;
+    notify(
       `批量审批完成：成功 ${res.succeeded?.length || 0} 条${res.failed?.length ? `，失败 ${res.failed.length} 条：${res.failed.map((f) => f.reason).join('; ')}` : ''}`
     );
     loadRelease();
