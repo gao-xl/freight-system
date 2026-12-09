@@ -267,42 +267,6 @@ describe('P1 越权与凭据生命周期修复回归测试', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // P1-E 密钥生命周期：绑定用户被禁用后，其接口密钥立即失效
-  // ---------------------------------------------------------------------------
-  test('P1-E 密钥生命周期：绑定用户禁用后接口密钥立即失效', async () => {
-    const { User } = require('../src/models');
-    const apiKeyService = require('../src/services/apiKeyService');
-    const pwd = await bcrypt.hash('tmp-pass-12345', 10);
-    const u = await User.create({
-      username: 'p1_apikey' + Date.now(),
-      name: '密钥测试',
-      role: 'operator',
-      password: pwd,
-      status: 'active',
-    });
-
-    const { plainKey } = await apiKeyService.createKey({
-      name: 'p1-key',
-      role: 'operator',
-      userId: u.id,
-    });
-    assert.equal(
-      (await apiKeyService.verifyPlainKey(plainKey))?.userId,
-      u.id,
-      '用户 active 时密钥应有效'
-    );
-
-    // 模拟离职/禁用：置为非 active
-    await u.update({ status: 'disabled' });
-    assert.equal(await apiKeyService.verifyPlainKey(plainKey), null, '用户禁用后密钥必须失效');
-
-    // 清理
-    const { ApiKey } = require('../src/models');
-    await ApiKey.destroy({ where: { userId: u.id } });
-    await u.destroy();
-  });
-
-  // ---------------------------------------------------------------------------
   // P1-F 二次因子复核：绑定/重绑 TOTP 必须先通过当前密码校验
   // ---------------------------------------------------------------------------
   test('P1-F 二次因子复核：TOTP 绑定需当前密码，绑定后可用当前密码解绑(不留状态)', async () => {

@@ -11,7 +11,6 @@ const { Op } = require('sequelize');
 const { ok, fail, asyncHandler, getPagination } = require('../utils/response');
 const { validatePassword } = require('../utils/passwordPolicy');
 const { invalidate, hasPermission } = require('../services/permissionService');
-const apiKeyService = require('../services/apiKeyService');
 const { collectHealth } = require('../services/healthCheck');
 const { collectSecurity } = require('../services/securityCheck');
 const auditService = require('../core/auditService'); // A3 加固：权限变更审计留痕
@@ -155,10 +154,6 @@ const updateUser = asyncHandler(async (req, res) => {
   }
   if (needsTokenReset) {
     await user.update({ tokenVersion: (user.tokenVersion || 0) + 1 });
-  }
-  // P1 修复：账号被禁用或密码被重置时，吊销其全部接口密钥，使长期凭据随之失效
-  if (status === 'disabled' || password) {
-    await apiKeyService.revokeAllForUser(user.id);
   }
   invalidate(user.id);
   ok(res, user, '更新成功');
@@ -513,48 +508,6 @@ const clientError = asyncHandler(async (req, res) => {
   ok(res, null);
 });
 
-// 邮件监听器设置
-const getEmailListenerSettings = asyncHandler(async (req, res) => {
-  const { IntegrationConfig } = require('../services/dataAccess');
-  const cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
-  if (!cfg) return ok(res, { enabled: false, host: '', port: 993, user: '', passSet: false });
-  const configJson = cfg.config ? JSON.parse(cfg.config) : {};
-  ok(res, {
-    enabled: !!cfg.enabled,
-    host: configJson.host || '',
-    port: configJson.port || 993,
-    user: configJson.user || '',
-    passSet: !!cfg.apiKey,
-    passTail: cfg.apiKey ? '****' : '',
-  });
-});
-
-const saveEmailListenerSettings = asyncHandler(async (req, res) => {
-  const { IntegrationConfig } = require('../services/dataAccess');
-  const { enabled = false, host = '', port = 993, user = '', pass = '' } = req.body || {};
-  let cfg = await IntegrationConfig.findOne({ where: { code: 'email_listener' } });
-  if (!cfg) {
-    cfg = await IntegrationConfig.create({
-      code: 'email_listener',
-      name: '邮件自动解析建单',
-      enabled,
-      config: JSON.stringify({ host, port, user }),
-      apiKey: pass || '',
-    });
-  } else {
-    cfg.enabled = enabled;
-    cfg.config = JSON.stringify({ host, port, user });
-    if (pass) cfg.apiKey = pass;
-    await cfg.save();
-  }
-
-  // 热重载
-  const emailListenerService = require('../services/emailListenerService');
-  emailListenerService.reload().catch((e) => console.error('[Email] 热重载失败', e));
-
-  ok(res, null, '邮件监听器设置已保存');
-});
-
 module.exports = {
   permissionList,
   userList,
@@ -572,6 +525,4 @@ module.exports = {
   putSecuritySettings,
   smtpTest,
   clientError,
-  getEmailListenerSettings,
-  saveEmailListenerSettings,
 };

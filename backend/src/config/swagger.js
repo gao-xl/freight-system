@@ -29,11 +29,8 @@ const definition = {
       '所有业务接口返回 `{ code, message, data }`，`code=0` 表示成功，非 0 为业务错误码。',
       'HTTP 状态码同时生效：401 未认证、403 无权限、404 资源不存在、429 触发限流、500 服务端异常。',
       '',
-      '### 两种认证方式',
-      '- **bearerAuth**：`POST /api/auth/login` 拿到 JWT，放进 `Authorization: Bearer <token>`，有效期 12 小时。适合前端会话。',
-      '- **apiKeyAuth**：管理员在 `POST /api/api-keys` 生成密钥，放进 `X-API-Key: <key>` 请求头。适合脚本、定时任务、第三方系统对接。',
-      '',
-      '两者同时存在时以 `Authorization` 为准。',
+      '### 认证方式',
+      '- **bearerAuth**：`POST /api/auth/login` 拿到 JWT，放进 `Authorization: Bearer <token>`，有效期 12 小时。',
       '',
       '### 数据隔离',
       '业务列表接口按调用者角色的 dataScope（all / group / self）自动过滤，接口层无需额外传参。',
@@ -43,11 +40,12 @@ const definition = {
   servers: [{ url: `http://localhost:${config.port}`, description: '本地开发环境' }],
   tags: [
     { name: '认证', description: '登录与身份信息' },
-    { name: '订单', description: '订单主流程' },
-    { name: '财务', description: '应收应付与开票' },
-    { name: '自动化', description: '规则引擎与自动动作' },
-    { name: '自定义字段', description: '不改代码扩展业务字段' },
-    { name: '接口密钥', description: '面向脚本与第三方系统的 API Key 管理' },
+    { name: '客户', description: '客户与供应商管理' },
+    { name: '报价', description: 'FCL 报价与费用模板' },
+    { name: '订单', description: '海运整箱订单主流程' },
+    { name: '财务', description: '应收应付与核销对账' },
+    { name: '单证', description: '业务单证与批量导入' },
+    { name: '系统', description: '权限、用户与公司配置' },
   ],
   components: {
     securitySchemes: {
@@ -57,17 +55,11 @@ const definition = {
         bearerFormat: 'JWT',
         description: '登录接口返回的 JWT，放在 Authorization 请求头',
       },
-      apiKeyAuth: {
-        type: 'apiKey',
-        in: 'header',
-        name: 'X-API-Key',
-        description: '管理员签发的接口密钥，明文仅在创建时返回一次',
-      },
     },
     schemas,
   },
   // 全局默认要求认证；公开端点（如登录）在自身定义里用 security: [] 覆盖
-  security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+  security: [{ bearerAuth: [] }],
   paths,
 };
 
@@ -79,7 +71,8 @@ const swaggerSpec = swaggerJsdoc({
   // 从这些文件里抓取 @openapi 注释块
   apis: [
     globPath('../routes/*.js'),
-    globPath('../modules/*/index.js'),
+    globPath('../domains/*/routes.js'),
+    globPath('../domains/*/*.js'),
     globPath('../controllers/*.js'),
   ],
 });

@@ -4,10 +4,9 @@ const { Op } = require('sequelize');
 const { ExchangeRate } = require('../services/dataAccess');
 const {
   getRate,
-  refreshExchangeRates,
   periodOf,
   monthRange,
-} = require('../services/externalService');
+} = require('../services/rateLookupService');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logger } = require('../utils/logger');
 
@@ -21,13 +20,7 @@ function targetCurrencies(base) {
   return list.length ? list : ['CNY'];
 }
 
-// 内置兜底汇率（外部 API 未启用时使用，近似值仅作展示/换算兜底）
-const FALLBACK_RATES = {
-  USD: { CNY: 7.2, EUR: 0.92, HKD: 7.8, JPY: 150 },
-  CNY: { USD: 0.139, EUR: 0.128, HKD: 1.083, JPY: 20.83 },
-};
-
-// 查询某会计期间汇率（月固定汇率）；当期缺失时回退最近上期，并标注来源
+// 查询某会计期间汇率（月固定汇率）；当期缺失时回退最近上期，v1.0 不再提供静默硬编码兜底汇率
 async function effectiveRates(base = 'USD', period) {
   const p = periodOf(period);
   const { start, next } = monthRange(p);
@@ -41,17 +34,15 @@ async function effectiveRates(base = 'USD', period) {
     const inMonth = rowsForTarget.find((r) => r.rateDate >= start && r.rateDate < next);
     const latest = rowsForTarget[0];
     const row = inMonth || latest;
-    const fallback = FALLBACK_RATES[base]?.[target];
     return {
       id: row?.id || null,
       baseCurrency: base,
       targetCurrency: target,
-      rate: row ? Number(row.rate) : (fallback ?? null),
+      rate: row ? Number(row.rate) : null,
       rateDate: row ? row.rateDate : null,
       period: row ? row.rateDate.slice(0, 7) : null,
-      source: inMonth ? 'db' : latest ? 'latest' : 'fallback',
+      source: inMonth ? 'db' : latest ? 'latest' : 'unconfigured',
       isCurrent: !!inMonth,
-      fallbackRate: fallback ?? null,
     };
   });
   return { baseCurrency: base, period: p, list };
@@ -109,10 +100,9 @@ const upsert = asyncHandler(async (req, res) => {
   ok(res, row, '汇率已保存');
 });
 
-// 手动触发自动刷新（POST /exchange-rates/refresh）——显式调整，覆盖当期
+// 手动触发汇率校验/刷新提示（v1.0 移除外部汇率接口自动抓取，改为后台手工维护）
 const refresh = asyncHandler(async (req, res) => {
-  const n = await refreshExchangeRates(undefined, undefined, req.body?.period, { overwrite: true });
-  ok(res, { updated: n }, n > 0 ? `已刷新 ${n} 条汇率` : '汇率对接未启用或无需刷新');
+  ok(res, { updated: 0 }, 'v1.0 已关闭外部汇率自动抓取，请在财务汇率设置中手工维护当期汇率');
 });
 
 // 金额换算（POST /exchange-rates/convert { amount, from, to, period? }）

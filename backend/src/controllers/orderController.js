@@ -3,7 +3,7 @@ const {
   Customer,
   Booking,
   CustomsDeclaration,
-  ShipmentTrack,
+  OrderNode,
 } = require('../services/dataAccess');
 const { Op } = require('sequelize');
 const { crudController } = require('./baseController');
@@ -30,11 +30,14 @@ const flow = asyncHandler(async (req, res) => {
   const order = await findVisibleOrder(req, req.params.id);
   if (!order) return fail(res, '订单不存在', 1, 404);
   const nodes = ORDER_NODES[order.type] || ORDER_NODES.export;
-  const [bookings, customs, tracks] = await Promise.all([
+  const [bookings, customs, orderNodes] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
-    ShipmentTrack.findAll({ where: { orderId: order.id } }),
+    OrderNode.findAll({ where: { orderId: order.id } }),
   ]);
+  const tracks = orderNodes
+    .filter((n) => n.status === 'done')
+    .map((n) => ({ stage: NODE_TRACK_STAGE[n.nodeCode] || n.nodeCode }));
   const reached = computeReached(order, bookings, customs, tracks);
   const lastReachedIdx = Math.max(-1, ...nodes.map((n, i) => (reached.has(n.key) ? i : -1)));
   const list = nodes.map((n, i) => ({
@@ -128,11 +131,14 @@ const batchStatus = asyncHandler(async (req, res) => {
     }
     // completed：校验所有业务节点已到达（复用状态机判定，与 advanceOne 同源）
     const nodes = ORDER_NODES[o.type] || ORDER_NODES.export;
-    const [bookings, customs, tracks] = await Promise.all([
+    const [bookings, customs, orderNodes] = await Promise.all([
       Booking.findAll({ where: { orderId: o.id } }),
       CustomsDeclaration.findAll({ where: { orderId: o.id } }),
-      ShipmentTrack.findAll({ where: { orderId: o.id } }),
+      OrderNode.findAll({ where: { orderId: o.id } }),
     ]);
+    const tracks = orderNodes
+      .filter((n) => n.status === 'done')
+      .map((n) => ({ stage: NODE_TRACK_STAGE[n.nodeCode] || n.nodeCode }));
     const reached = computeReached(o, bookings, customs, tracks);
     const missing = nodes.filter((n) => !reached.has(n.key)).map((n) => n.label);
     if (missing.length) {
@@ -336,11 +342,11 @@ const detail = asyncHandler(async (req, res) => {
   const [bookings, customs, tracks, financeData, documents] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
-    ShipmentTrack.findAll({ where: { orderId: order.id }, order: [['eventTime', 'ASC']] }),
+    OrderNode.findAll({ where: { orderId: order.id }, order: [['doneAt', 'ASC'], ['id', 'ASC']] }),
     finance.findRecordsByOrderId(order.id),
     require('../services/dataAccess').Document.findAll({ where: { orderId: order.id } }),
   ]);
-  ok(res, { order, bookings, customs, tracks, finance: financeData, documents });
+  ok(res, { order, bookings, customs, tracks, orderNodes: tracks, finance: financeData, documents });
 });
 
 // A4 订单完整时间线：聚合订舱/报关/运输跟踪/财务/单证/放单状态
@@ -350,7 +356,7 @@ const timeline = asyncHandler(async (req, res) => {
   const [bookings, customs, tracks, financeData, releases] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
-    ShipmentTrack.findAll({ where: { orderId: order.id }, order: [['eventTime', 'ASC']] }),
+    OrderNode.findAll({ where: { orderId: order.id }, order: [['doneAt', 'ASC'], ['id', 'ASC']] }),
     finance.findRecordsByOrderId(order.id),
     require('../services/dataAccess').ReleaseRecord.findAll({ where: { orderId: order.id } }),
   ]);
@@ -412,14 +418,16 @@ const timeline = asyncHandler(async (req, res) => {
       riskLevel: riskLevelFor('customs', meta),
     });
   }
-  // 3. 运输跟踪节点（人工+自动）
+  // 3. 订单履约节点（原运输跟踪节点由 OrderNode 统一记录）
   for (const t of tracks) {
+    if (t.status !== 'done' && !t.doneAt) continue;
+    const stage = NODE_TRACK_STAGE[t.nodeCode] || t.nodeCode;
     push(
       'track',
-      `运输 ${dict(t.stage)}`,
-      [t.description, t.location, t.operator].filter(Boolean).join(' · '),
-      t.eventTime,
-      { stage: t.stage, auto: t.auto, riskLevel: 'normal' }
+      `节点 ${dict(stage) || t.nodeCode}`,
+      t.remark || '',
+      t.doneAt || t.updatedAt || t.createdAt,
+      { nodeCode: t.nodeCode, stage, status: t.status, riskLevel: 'normal' }
     );
   }
   // 4. 财务节点

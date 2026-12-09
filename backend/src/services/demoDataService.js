@@ -18,7 +18,6 @@ const {
   Booking,
   CustomsDeclaration,
   FinanceRecord,
-  FreightRate,
   CompanyProfile,
   DemoDataLog,
 } = require('../models');
@@ -36,7 +35,6 @@ const EMPTY_CHECK_TABLES = [
   Booking,
   CustomsDeclaration,
   FinanceRecord,
-  FreightRate,
 ];
 
 const day = (n) => {
@@ -497,26 +495,6 @@ async function generateDemoData() {
       { transaction: t }
     );
 
-    // ---- 运价表 ×1（FreightRate） ----
-    const validTo = new Date();
-    validTo.setDate(validTo.getDate() + 90);
-    await FreightRate.create(
-      {
-        route: '青岛-洛杉矶',
-        originPort: '青岛港',
-        destPort: '洛杉矶',
-        carrier: '中远海运',
-        containerType: '40HQ',
-        rate: 1850,
-        currency: 'USD',
-        validFrom: new Date(),
-        validTo,
-        remark: '演示运价',
-        isDemo: true,
-      },
-      { transaction: t }
-    );
-
     const counts = {
       customers: customers.length,
       suppliers: suppliers.length,
@@ -525,7 +503,6 @@ async function generateDemoData() {
       bookings: 1,
       declarations: 1,
       financeRecords: 4,
-      freightRates: 1,
     };
     return { batchId, counts };
   });
@@ -566,7 +543,6 @@ async function clearDemoData() {
     deleted += await Quotation.destroy({ where: { isDemo: true }, force: true, transaction: t });
     if (demoOrderIds.length)
       deleted += await Order.destroy({ where: { id: demoOrderIds }, force: true, transaction: t });
-    deleted += await FreightRate.destroy({ where: { isDemo: true }, transaction: t });
     deleted += await Supplier.destroy({ where: { isDemo: true }, force: true, transaction: t });
     deleted += await Customer.destroy({ where: { isDemo: true }, force: true, transaction: t });
 
@@ -586,7 +562,6 @@ async function getOnboardingStatus() {
     bookings,
     declarations,
     financeRecords,
-    freightRates,
     companyProfile,
   ] = await Promise.all([
     Customer.count(),
@@ -595,7 +570,6 @@ async function getOnboardingStatus() {
     Booking.count(),
     CustomsDeclaration.count(),
     countRecords(),
-    FreightRate.count(),
     CompanyProfile.findOne({ attributes: ['companyName'] }),
   ]);
   return {
@@ -605,7 +579,6 @@ async function getOnboardingStatus() {
     bookings,
     declarations,
     financeRecords,
-    freightRates,
     companyConfigured: !!(
       companyProfile &&
       companyProfile.companyName &&

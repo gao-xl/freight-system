@@ -6,13 +6,24 @@
 // 依赖方向：controller / automation 引用本文件；本文件只依赖 domain 与 models，不反向依赖 controller。
 // 来源：controllers/orderController.js 的 advanceOne 事务外壳迁入（打破 controller↔service 耦合）。
 
-const { Booking, CustomsDeclaration, ShipmentTrack } = require('../models');
+const { Booking, CustomsDeclaration, OrderNode } = require('../models');
 const {
   ORDER_NODES,
   NODE_TRACK_STAGE,
   computeReached,
   deriveOrderStatus,
 } = require('../domains/order/orderDomain');
+
+function nodesToTrackStages(nodes = []) {
+  return nodes
+    .filter((n) => n.status === 'done')
+    .map((n) => ({
+      stage: NODE_TRACK_STAGE[n.nodeCode] || n.nodeCode,
+      nodeCode: n.nodeCode,
+      doneAt: n.doneAt,
+      remark: n.remark,
+    }));
+}
 
 // 手动推进单个订单节点（供单票/批量共用）
 // opts.strict：手动推进开启顺序防呆（不允许跳过/重复推进）；自动化推进传 { strict: false }（业务证据驱动跳进，系统信任）
@@ -26,12 +37,12 @@ async function advanceOne(order, node, operatorName, opts = {}) {
   const { sequelize } = require('../models');
   const t = await sequelize.transaction();
   try {
-    const [bookings, customs, tracks] = await Promise.all([
+    const [bookings, customs, orderNodes] = await Promise.all([
       Booking.findAll({ where: { orderId: order.id }, transaction: t }),
       CustomsDeclaration.findAll({ where: { orderId: order.id }, transaction: t }),
-      ShipmentTrack.findAll({ where: { orderId: order.id }, transaction: t }),
+      OrderNode.findAll({ where: { orderId: order.id }, transaction: t }),
     ]);
-    const reached = computeReached(order, bookings, customs, tracks);
+    const reached = computeReached(order, bookings, customs, nodesToTrackStages(orderNodes));
 
     // D6 顺序防呆（仅手动推进）：不允许重复推进已到达节点；不允许跳过前置节点直达更远节点
     if (opts.strict !== false) {
@@ -50,28 +61,32 @@ async function advanceOne(order, node, operatorName, opts = {}) {
       }
     }
 
-    const stage = NODE_TRACK_STAGE[node];
-    if (stage) {
-      await ShipmentTrack.create(
+    const remark = `推进至「${nodes[nodeIdx].label}」${operatorName ? `（${operatorName}）` : ''}`;
+    const existingNode = await OrderNode.findOne({
+      where: { orderId: order.id, nodeCode: node },
+      transaction: t,
+    });
+    if (existingNode) {
+      await existingNode.update({ status: 'done', doneAt: new Date(), remark }, { transaction: t });
+    } else {
+      await OrderNode.create(
         {
           orderId: order.id,
-          stage,
-          description: `推进至「${nodes[nodeIdx].label}」`,
-          location: '',
-          eventTime: new Date(),
-          operator: operatorName || '',
-          auto: true,
+          nodeCode: node,
+          status: 'done',
+          doneAt: new Date(),
+          remark,
         },
         { transaction: t }
       );
     }
 
-    const [bookings2, customs2, tracks2] = await Promise.all([
+    const [bookings2, customs2, orderNodes2] = await Promise.all([
       Booking.findAll({ where: { orderId: order.id }, transaction: t }),
       CustomsDeclaration.findAll({ where: { orderId: order.id }, transaction: t }),
-      ShipmentTrack.findAll({ where: { orderId: order.id }, transaction: t }),
+      OrderNode.findAll({ where: { orderId: order.id }, transaction: t }),
     ]);
-    const reached2 = computeReached(order, bookings2, customs2, tracks2);
+    const reached2 = computeReached(order, bookings2, customs2, nodesToTrackStages(orderNodes2));
     const derived = deriveOrderStatus(order, reached2, nodes);
     if (derived !== order.status) await order.update({ status: derived }, { transaction: t });
     await t.commit();

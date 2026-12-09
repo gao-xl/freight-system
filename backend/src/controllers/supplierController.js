@@ -34,7 +34,7 @@ const SUPPLIER_HEADERS = [
 
 const importExcel = asyncHandler(async (req, res) => {
   if (!req.file) return fail(res, '请上传 Excel 文件', 1, 400);
-  const rows = parseExcel(req.file.buffer);
+  const rows = await parseExcel(req.file.buffer);
   if (!rows.length) return fail(res, '文件中没有数据', 1, 400);
   const created = [],
     errors = [];
@@ -84,7 +84,7 @@ const importExcel = asyncHandler(async (req, res) => {
 
 // 下载供应商导入模板：GET /suppliers/import-template
 const importTemplate = asyncHandler(async (req, res) => {
-  const buf = buildTemplate(SUPPLIER_HEADERS, '供应商导入');
+  const buf = await buildTemplate(SUPPLIER_HEADERS, '供应商导入');
   res.setHeader(
     'Content-Type',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

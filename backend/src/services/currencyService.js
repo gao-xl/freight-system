@@ -1,7 +1,7 @@
 // B6 多币种换算 + 信用额度管控
 const { ExchangeRate, Customer, Order } = require('../models');
 const { findRecordsForAggregation } = require('../domains/finance/financeService');
-const { getRate } = require('./externalService');
+const { getRate } = require('./rateLookupService');
 
 // 将指定金额换算为基准币种（默认 USD），无汇率时返回 null
 async function convertTo(amount, currency, baseCurrency = 'USD') {

@@ -15,34 +15,11 @@ const { authRequired, requirePermission } = require('./middleware/auth');
 const { observability } = require('./middleware/observability');
 const { logger } = require('./utils/logger');
 const { swaggerSpec } = require('./config/swagger');
-const { ModuleRegistry } = require('./core/moduleRegistry');
-const { startAlertScheduler, stopAlertScheduler } = require('./services/alertScheduler');
 const { startDataRetention, stopDataRetention } = require('./services/dataRetention');
 const { startBackupScheduler, stopBackupScheduler } = require('./services/backupScheduler');
-const { subscribeEvents: subscribeAlertEvents } = require('./services/alertService');
-const { subscribe: subscribeAiAlertAnalysis } = require('./services/aiAlertAnalysisService'); // Track 2: AI 预警处置建议
-const { subscribeEvents: subscribeAutomationEvents } = require('./services/automationService');
-const { subscribe: subscribeNotificationEvents } = require('./services/notificationService');
-const {
-  subscribe: subscribeCustomerNotificationEvents,
-} = require('./services/customerNotificationService'); // P2-4 客户订阅通知
-const {
-  subscribe: subscribeRealtime,
-  closeAll: closeRealtime,
-} = require('./services/realtimeService'); // F5/F6 实时推送
-// 方案 A：读缓存失效订阅（运价写事件 → 失效 rate 缓存）
-const { subscribe: subscribeCacheInvalidation } = require('./services/cacheInvalidation');
-// F8 可观测性：Prometheus 指标 + 周期采样
-const metricsService = require('./services/metricsService');
-// P3-3 运维监控增强：指标快照 + 告警规则 + 流程节点超时自动升级
-const monitoringService = require('./services/monitoringService');
-const cacheService = require('./services/cacheService');
 // Onboarding 地基：启动自动迁移 + 启动自检（bootstrap）
 const { runMigrations } = require('./services/migrateRunner');
 const { ensureBootstrap } = require('./services/bootstrapService');
-// F1 邮件自动建单：IMAP 收件监听
-const emailListenerService = require('./services/emailListenerService');
-const ocrService = require('./services/ocrService');
 
 const app = express();
 
@@ -113,28 +90,6 @@ function adminOnlyInProd(req, res, next) {
   if (!config.isProd) return next();
   return authRequired(req, res, () => requirePermission('system', '*')(req, res, next));
 }
-// protectMetrics：生产环境优先接受静态抓取令牌（METRICS_TOKEN，供 Prometheus/Grafana），
-// 其次接受 admin 登录会话；令牌未配置时仅 admin 会话可访问。
-function protectMetrics(req, res, next) {
-  if (!config.isProd) return next();
-  const token =
-    (req.headers.authorization || '').replace(/^Bearer\s+/i, '') ||
-    req.headers['x-metrics-token'] ||
-    '';
-  if (config.metricsToken && token === config.metricsToken) return next();
-  return authRequired(req, res, () => requirePermission('system', '*')(req, res, next));
-}
-
-// F8 Prometheus 指标端点：供 Grafana/Prometheus 抓取（文本格式）
-app.get('/api/metrics', protectMetrics, async (req, res) => {
-  try {
-    res.set('Content-Type', metricsService.contentType);
-    res.end(await metricsService.registry());
-  } catch (e) {
-    logger.error('[METRICS] 指标生成失败', { message: e.message });
-    res.status(500).end();
-  }
-});
 
 // 接口文档（Swagger UI + 原始 OpenAPI JSON）
 // 挂在 /api-docs 而非 /api/*，不占用业务命名空间，也不受 /api 全局限流影响
@@ -221,21 +176,10 @@ function shutdown(signal) {
   logger.info(
     `[SHUTDOWN] 收到 ${signal}，开始优雅停机（等待在途请求完成，上限 ${SHUTDOWN_TIMEOUT_MS / 1000}s）...`
   );
-  // 停止定时任务，避免停机窗口内重复触发；并等待在途扫描/自动化完成，防止连接池关闭后被调用
-  const schedulerDrain = stopAlertScheduler();
+  // 停止定时任务，避免停机窗口内重复触发；并等待在途备份完成，防止连接池关闭后被调用
   stopDataRetention();
   // 停止备份守护并等待在途备份完成，避免备份写到一半连接池被关闭
   const backupDrain = stopBackupScheduler();
-  // F5 SSE 长连接先断开，避免阻塞 server.close 等待空闲连接回收
-  closeRealtime();
-  // F8 可观测性：停止指标周期采样
-  metricsService.stopSampler();
-  // P3-3 运维监控：停止指标评估与告警结算
-  monitoringService.stopMonitoring();
-  // F1 邮件自动建单：断开 IMAP 连接并停止轮询定时器
-  emailListenerService.stop();
-  // F7 OCR 识别：终止 tesseract worker，释放 wasm 内存
-  ocrService.terminate().catch(() => {});
   if (!server) {
     process.exit(0);
     return;
@@ -249,8 +193,6 @@ function shutdown(signal) {
   forceTimer.unref(); // 不阻止进程自然退出
   server.close(async () => {
     if (forceTimer) clearTimeout(forceTimer);
-    // 等待在途扫描/自动化完成后再关闭连接池，避免「连接池已关闭仍被调用」竞态
-    await schedulerDrain;
     await backupDrain;
     await closeDb();
     logger.info('[SHUTDOWN] 已安全退出');
@@ -292,38 +234,11 @@ async function start() {
   if (boot.needsSetup) {
     logger.info('[BOOT] 系统待初始化：访问 /setup-admin 创建首个管理员');
   }
-  // 扫描 src/modules 下的模块目录，登记元信息（模型/菜单/事件）
-  // 只做发现与校验，不挂载路由：业务路由的唯一权威来源仍是 src/routes/index.js
-  ModuleRegistry.load(path.join(__dirname, 'modules'));
-  // 挂载「目录式插件」路由（模块注册协议）：autoMount !== false 的插件自动挂载。
-  // 存量模块（order/customer 等）autoMount=false，不会被重复挂载。
-  ModuleRegistry.mountRoutes(routes, { guard: require('./middleware/auth').guard });
-  // 挂载预警定时任务 + 事件驱动监听
-  startAlertScheduler();
   // 数据保留：每日清理过期审计日志（默认关闭，AUDIT_RETENTION_DAYS>0 启用）
   startDataRetention();
   // 备份守护：强制月度自动备份 + 超期提醒/补备（默认强制开启，BACKUP_AUTO=off 关闭）
   startBackupScheduler();
-  subscribeAlertEvents();
-  subscribeAutomationEvents();
-  subscribeAiAlertAnalysis(); // Track 2: 预警创建后异步生成 AI 处置建议
-  // E2 通知推送：订阅预警/业务事件，出站邮件/企微/通用 Webhook（渠道缺配置自动跳过）
-  subscribeNotificationEvents();
-  // F5/F6 实时推送：订阅业务事件 → 统一消息落库 + SSE 实时广播
-  subscribeRealtime();
-  // 方案 A：订阅运价写事件 → 失效读缓存
-  subscribeCacheInvalidation();
-  // P2-4 客户订阅通知：按 PortalSubscription 偏好下发订单/跟踪/账单/报关事件
-  subscribeCustomerNotificationEvents();
-  // F8 可观测性：启动周期采样（DB 连接池 / 事件循环延迟 / 缓存命中）
-  metricsService.startSampler(sequelize, cacheService);
-  // P3-3 运维监控：启动指标评估 + 告警结算 + 流程节点升级
-  monitoringService.startMonitoring();
 
-  // F1 邮件自动建单：启动 IMAP 收件监听
-  emailListenerService.init();
-
-  logger.info('[EVENT] 事件驱动监听已启动（预警 + 自动化 + 通知推送 + 实时推送）');
   server = app.listen(config.port, () => {
     logger.info(`[SERVER] 货运代理管理系统后端已启动: http://localhost:${config.port}`);
   });

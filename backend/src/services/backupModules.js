@@ -6,13 +6,16 @@
 const BACKUP_MODULES = {
   auth: {
     label: '认证与系统',
-    tables: ['Users', 'Sessions', 'ApiKeys', 'AuditLogs', 'DemoDataLogs'],
+    tables: ['Users', 'Sessions', 'AuditLogs', 'DemoDataLogs', 'NumberSegments'],
   },
   rbac: {
     label: '角色权限与小组',
     tables: ['Roles', 'Permissions', 'UserRoles', 'RolePermissions', 'Groups', 'UserGroups'],
   },
-  customer: { label: '客户', tables: ['Customers', 'CustomerFollows'] },
+  customer: {
+    label: '客户',
+    tables: ['Customers', 'Contacts', 'CustomerFollows', 'CustomerAttachments'],
+  },
   supplier: { label: '供应商', tables: ['Suppliers'] },
   order: {
     label: '订单',
@@ -20,13 +23,11 @@ const BACKUP_MODULES = {
       'Orders',
       'OrderContainers',
       'OrderNodes',
+      'BillOfLadings',
       'Documents',
-      'ShipmentTracks',
       'ReleaseRecords',
-      'QingdaoNodes',
-      'EdiMessages',
-      'PaymentTransactions',
       'FlowNodes',
+      'PortMasters',
     ],
   },
   booking: { label: '订舱', tables: ['Bookings'] },
@@ -35,25 +36,23 @@ const BACKUP_MODULES = {
     label: '财务',
     tables: [
       'FinanceRecords',
-      'Invoices',
+      'PaymentReceipts',
       'PaymentRecords',
+      'Invoices',
+      'DebitNotes',
       'AccountingPeriods',
       'FeeTemplates',
       'ExchangeRates',
     ],
   },
-  quotation: { label: '报价与运价', tables: ['Quotations', 'QuotationItems', 'FreightRates'] },
-  alert: { label: '预警与业务规则', tables: ['AlertRecords', 'BusinessRules', 'WorkflowConfigs'] },
-  report: { label: '报表定义', tables: ['ReportDefinitions'] },
-  yard: { label: '场站', tables: ['YardRecords', 'YardMetas'] },
+  quotation: {
+    label: '报价与模板',
+    tables: ['Quotations', 'QuotationItems', 'QuotationTemplates'],
+  },
   company: {
     label: '公司设置',
     tables: ['CompanyProfiles', 'Departments', 'CompanyAccounts', 'InvoiceTitles'],
   },
-  integration: { label: '外部对接', tables: ['IntegrationConfigs'] },
-  print: { label: '打印模板', tables: ['PrintTemplates'] },
-  custom: { label: '自定义字段', tables: ['CustomFields'] },
-  notification: { label: '通知记录', tables: ['NotificationRecords'] },
 };
 
 // 反向索引：表名 → 模块 key

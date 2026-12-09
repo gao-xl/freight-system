@@ -17,7 +17,6 @@ const path = require('path');
 const cron = require('node-cron');
 const { createBackup, humanSize, latestVerifiedFullBackup } = require('../../scripts/backup');
 const { backupDir } = require('./backupRestoreService');
-const { push } = require('./notificationService');
 const { emit } = require('./eventBus');
 const { logger } = require('../utils/logger');
 const config = require('../config');
@@ -58,12 +57,7 @@ async function performBackup(reason) {
     time: new Date().toISOString(),
   };
   emit('backup.completed', meta);
-  await push({
-    eventType: 'backup.completed',
-    targetType: 'system',
-    targetId: null,
-    payload: { ...meta, message: `备份完成：${meta.filename}（${meta.sizeText}）` },
-  });
+  logger.info(`[BACKUP] 备份完成：${meta.filename}（${meta.sizeText}）`);
   return meta;
 }
 
@@ -85,7 +79,7 @@ async function checkBackupFreshness({ forceBackup }) {
     time: new Date().toISOString(),
   };
   emit('backup.overdue', meta);
-  await push({ eventType: 'backup.overdue', targetType: 'system', targetId: null, payload: meta });
+  logger.warn('[BACKUP] ' + meta.message, meta);
 
   // 强制补备：默认开启（BACKUP_AUTO 未关）。补备失败会再走 backup.failed 提醒。
   if (forceBackup) {
@@ -129,12 +123,6 @@ function startBackupScheduler() {
         } catch (e) {
           logger.error(`[BACKUP] ${label}执行失败`, { message: e.message });
           emit('backup.failed', { label, message: e.message, time: new Date().toISOString() });
-          await push({
-            eventType: 'backup.failed',
-            targetType: 'system',
-            targetId: null,
-            payload: { label, message: e.message, time: new Date().toISOString() },
-          });
         } finally {
           running = false;
         }

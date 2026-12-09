@@ -192,10 +192,8 @@ describe('S4 二次认证', () => {
     const deny = await post('/finance/periods/2026-08/close', {}, token);
     assert.equal(deny.status, 428, `敏感操作无复核应 428，实际 ${deny.status}`);
     for (const [url, body] of [
-      ['/finance/push-voucher', { ids: [1] }],
-      ['/finance/vouchers/push', {}],
-      ['/finance/vouchers/invoices/push', {}],
-      ['/payments/999/submit', {}],
+      ['/finance/periods/2026-08/close', {}],
+      ['/auth/change-password', { oldPassword: 'x', newPassword: 'y' }],
     ]) {
       const protectedResult = await post(url, body, token);
       assert.equal(
@@ -225,9 +223,11 @@ describe('S4 二次认证', () => {
   });
 
   test('单元：邮箱验证码限频与一次性消费', async () => {
-    const notification = require('../src/services/notificationService');
+    const nodemailer = require('nodemailer');
+    const { CompanyProfile } = require('../src/models');
     const svc = require('../src/services/twoFactorService');
-    mock.method(notification, 'sendEmailTo', async () => ({ sent: true }));
+    mock.method(CompanyProfile, 'findOne', async () => ({ smtpHost: 'smtp.example.com', smtpPort: 465, smtpUser: 'u', smtpPassEnc: '' }));
+    mock.method(nodemailer, 'createTransport', () => ({ sendMail: async () => ({ messageId: 'ok' }) }));
     const user = { id: 99999, email: '2fa@example.com' };
     const first = await svc.sendEmailCode(user, { purpose: '登录' });
     assert.equal(first.sent, true);

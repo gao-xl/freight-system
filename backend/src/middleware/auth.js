@@ -4,8 +4,7 @@ const jwt = require('jsonwebtoken');
 
 const config = require('../config');
 const { User, Session } = require('../models');
-const { getPermissions, getEffectivePermissions } = require('../services/permissionService');
-const { verifyPlainKey, touchLastUsed } = require('../services/apiKeyService');
+const { getPermissions } = require('../services/permissionService');
 const twoFactorService = require('../services/twoFactorService');
 const { logger } = require('../utils/logger');
 
@@ -64,37 +63,11 @@ async function authRequired(req, res, next) {
     }
   }
 
-  const rawKey = req.headers['x-api-key'];
-  if (rawKey) {
-    try {
-      const apiKey = await verifyPlainKey(rawKey);
-      // 无效 / 已撤销 / 已过期一律同一文案，不向调用方透露具体原因
-      if (!apiKey) {
-        return res.status(401).json({ code: 401, message: '接口密钥无效或已失效' });
-      }
-      req.user = { id: apiKey.userId, role: apiKey.role || null, name: apiKey.name };
-      req.apiKey = apiKey;
-      req.authType = 'apikey';
-      // 异步节流回写使用时间，不阻塞请求
-      touchLastUsed(apiKey);
-      return next();
-    } catch (e) {
-      logger.error('[AUTH] 接口密钥校验异常', { message: e.message });
-      return res.status(401).json({ code: 401, message: '接口密钥无效或已失效' });
-    }
-  }
-
   return res.status(401).json({ code: 401, message: '未登录或登录已过期' });
 }
 
-// 拒绝密钥认证：用于密钥自管理这类敏感端点
-// 否则一把密钥可以自己再签发新密钥，绕过管理员对密钥生命周期的控制
+// 兼容保留导出：v1.0 已移除 API Key，一律放行标准 JWT 会话
 function denyApiKeyAuth(req, res, next) {
-  if (req.authType === 'apikey') {
-    return res
-      .status(403)
-      .json({ code: 403, message: '该操作需要管理员登录后执行，不支持接口密钥调用' });
-  }
   next();
 }
 
@@ -138,11 +111,7 @@ function forcePasswordChange(req, res, next) {
 }
 
 // 解析当前请求的有效权限集合
-// JWT 会话取用户权限；密钥调用再与密钥声明的角色求交集，保证密钥只能收窄不能提权
 function resolvePermissions(req) {
-  if (req.authType === 'apikey' && req.apiKey) {
-    return getEffectivePermissions(req.user.id, req.apiKey.role);
-  }
   return getPermissions(req.user.id);
 }
 

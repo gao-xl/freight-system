@@ -87,15 +87,16 @@ async function resolveLocalAmount(instance) {
   }
 
   try {
-    const { getRate } = require('../services/externalService');
+    const { getRate } = require('../services/rateLookupService');
     let targetDate = new Date();
     let exactDay = false;
 
     if (instance.exchangeRateMode === 'departure') {
       const { Order } = require('../services/dataAccess');
-      const order = await Order.findByPk(instance.orderId, { attributes: ['departureDate'] });
-      if (order && order.departureDate) {
-        targetDate = new Date(order.departureDate);
+      const order = await Order.findByPk(instance.orderId, { attributes: ['atd', 'etd'] });
+      const dep = order && (order.atd || order.etd);
+      if (dep) {
+        targetDate = new Date(dep);
         exactDay = true;
       }
     } else if (instance.exchangeRateMode === 'invoice') {
@@ -117,12 +118,15 @@ async function resolveLocalAmount(instance) {
       instance.exchangeRate = Number(rate);
       instance.localAmount = Number((amount * rate).toFixed(2));
     } else {
-      instance.exchangeRate = 1;
-      instance.localAmount = amount;
+      const err = new Error(`缺少 ${currency} → CNY 有效汇率，请先在汇率表中维护或手动指定锁定汇率`);
+      err.status = 400;
+      throw err;
     }
-  } catch {
-    instance.exchangeRate = 1;
-    instance.localAmount = amount;
+  } catch (e) {
+    if (e && e.status === 400) throw e;
+    const err = new Error(`无法解析 ${currency} 汇率：${e.message}`);
+    err.status = 400;
+    throw err;
   }
 }
 

@@ -5,7 +5,6 @@ const { ok, fail, asyncHandler } = require('../utils/response');
 const { getPermissions } = require('../services/permissionService');
 const sessionService = require('../services/sessionService');
 const twoFactorService = require('../services/twoFactorService');
-const apiKeyService = require('../services/apiKeyService');
 const auditService = require('../core/auditService');
 // A4 可插拔认证框架：登录入口委托给当前配置的 AuthProvider；
 // 会话签发（access/refresh token 抓发 + httpOnly cookie）统一走 sessionIssuer，与实际来源解耦。
@@ -193,8 +192,6 @@ const changePassword = asyncHandler(async (req, res) => {
   await user.save();
   // M3：改密即全局下线所有会话
   await sessionService.revokeAllForUser(user.id);
-  // P1 修复：改密后吊销该用户全部接口密钥（长期无失效交互的凭据不应在密码重置后继续有效）
-  await apiKeyService.revokeAllForUser(user.id);
   ok(res, null, '密码修改成功，其他设备需重新登录');
 });
 

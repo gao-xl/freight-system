@@ -4,12 +4,34 @@
 // 依赖方向：本服务经 dataAccess 取模型与 CompanyProfile 配置；配置读取走本项目既有 crypto 与 notificationService。
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const { authenticator } = require('otplib');
 const QRCode = require('qrcode');
 const config = require('../config');
 const { CompanyProfile } = require('../services/dataAccess');
 const { encryptSecret, decryptSecret } = require('../utils/crypto');
-const notificationService = require('../services/notificationService');
+
+async function sendSmtpEmail(to, { subject, text }) {
+  const target = String(to || '').trim();
+  if (!target) return { sent: false, skipped: true, reason: '用户未配置邮箱' };
+  const profile = await CompanyProfile.findOne();
+  const host = String(profile?.smtpHost || '').trim();
+  if (!host) return { sent: false, skipped: true, reason: 'SMTP 未配置' };
+  const port = Number(profile.smtpPort || 465);
+  const user = String(profile.smtpUser || '').trim();
+  const pass = profile.smtpPassEnc ? decryptSecret(profile.smtpPassEnc) : '';
+  const from = String(profile.smtpFrom || '').trim() || (user ? `货代系统 <${user}>` : '');
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: user ? { user, pass } : undefined,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+  });
+  await transporter.sendMail({ from, to: target, subject, text });
+  return { sent: true };
+}
 
 // otplib 默认 preset 即 RFC 6238 / RFC 4226 兼容（30s 一步），这里显式声明窗口容忍 ±1 步
 authenticator.options = { ...authenticator.options, window: 1 };
@@ -149,7 +171,7 @@ async function sendEmailCode(user, { purpose = '登录' } = {}) {
     lastSentAt: now,
     attempts: 0,
   });
-  const result = await notificationService.sendEmailTo(user.email, {
+  const result = await sendSmtpEmail(user.email, {
     subject: `【货代系统】${purpose}验证码`,
     text: `您的${purpose}验证码是：${code}\n有效期 ${Math.floor(config.twoFactor.codeTtlMs / 60000)} 分钟，请勿泄露给他人。`,
   });

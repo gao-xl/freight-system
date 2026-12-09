@@ -1,7 +1,7 @@
 // Excel 批量导入业务配置与行级校验（客户/供应商/订单）
 // 职责：定义各业务类型的表头/示例/校验逻辑，以及模板生成、编码分配、数据库错误转友好文案。
 // 与控制器分离：控制器只做「解析 -> 逐行校验 -> 事务写入 -> 汇总」，具体业务规则都收敛在本文件。
-const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const { Op } = require('sequelize');
 const { Customer, Supplier, Order } = require('../models');
 const { genCode } = require('../utils/response');
@@ -109,18 +109,22 @@ function friendlyDbError(e, cfg) {
 }
 
 // 生成模板 Excel buffer：表头 + 中文示例行
-function buildTemplateBuffer(cfg) {
-  const aoa = [cfg.headers.map((h) => h.header)];
+async function buildTemplateBuffer(cfg) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(cfg.sheetName);
+  ws.columns = cfg.headers.map((h) => ({
+    header: h.header,
+    key: h.key,
+    width: h.width || Math.max(h.header.length + 4, 16),
+  }));
+  ws.getRow(1).font = { bold: true };
   for (const ex of cfg.examples) {
-    aoa.push(
+    ws.addRow(
       cfg.headers.map((h) => (ex[h.key] !== undefined && ex[h.key] !== null ? ex[h.key] : ''))
     );
   }
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = cfg.headers.map((h) => ({ wch: h.width || Math.max(h.header.length + 4, 16) }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, cfg.sheetName);
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const buf = await wb.xlsx.writeBuffer();
+  return Buffer.from(buf);
 }
 
 // 各业务类型的导入配置与行级校验

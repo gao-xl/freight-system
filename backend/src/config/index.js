@@ -82,20 +82,7 @@ module.exports = {
     resendWindowMs: parseInt(process.env.TWO_FACTOR_RESEND_WINDOW_MS) || 60000, // 重发最小间隔(60s)
     maxAttempts: parseInt(process.env.TWO_FACTOR_MAX_ATTEMPTS) || 5, // 单次暂态期最多校验次数
   },
-  // 外部系统对接配置（端口/海关/财务等），可在运行期通过 IntegrationConfig 表动态维护
-  integrations: {
-    port: process.env.PORT_SVC_URL || 'http://localhost:4001',
-    customs: process.env.CUSTOMS_SVC_URL || 'http://localhost:4002',
-    finance: process.env.FINANCE_SVC_URL || 'http://localhost:4003',
-  },
-  // E1 外部跟踪自动拉取：默认开启；适配器无 IntegrationConfig 密钥（未启用/无 apiKey）时自动跳过（fail-open）
-  trackAutoPull: {
-    enabled: process.env.TRACK_AUTO_PULL !== 'off', // 总开关，默认开
-    schedule: process.env.TRACK_AUTO_PULL_SCHEDULE !== 'off', // 船期同步（每 6h）
-    ais: process.env.TRACK_AUTO_PULL_AIS !== 'off', // AIS 船位（每 2h）
-    yard: process.env.TRACK_AUTO_PULL_YARD !== 'off', // 场站状态（每 4h）
-  },
-  // E2 通知推送：渠道缺配置/未启用时自动跳过（fail-open），默认零副作用
+  // v1.0 邮件发送统一由 CompanyProfile SMTP 配置驱动
   notification: {
     smtpHost: process.env.SMTP_HOST || '',
     smtpPort: parseInt(process.env.SMTP_PORT) || 465,

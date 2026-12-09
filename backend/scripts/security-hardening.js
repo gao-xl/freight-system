@@ -23,7 +23,6 @@ const {
   sequelize,
   User,
   Session,
-  ApiKey,
   UserRole,
   UserGroup,
   Order,
@@ -68,7 +67,6 @@ async function removeUser(user) {
   const t = await sequelize.transaction();
   try {
     await Session.destroy({ where: { userId: user.id }, transaction: t });
-    await ApiKey.destroy({ where: { userId: user.id }, transaction: t });
     await UserRole.destroy({ where: { userId: user.id }, transaction: t });
     await UserGroup.destroy({ where: { userId: user.id }, transaction: t });
     // 业务数据保留，归属置空（避免外键挂空）
@@ -84,7 +82,7 @@ async function removeUser(user) {
     // 审计痕保留（AuditLog.userId 无外键且含冗余 username，不删）
     await User.destroy({ where: { id: user.id }, transaction: t });
     await t.commit();
-    console.log(`    已清理账号 ${user.username}（关联会话/密钥/角色/小组已删，业务归属已置空）`);
+    console.log(`    已清理账号 ${user.username}（关联会话/角色/小组已删，业务归属已置空）`);
   } catch (e) {
     await t.rollback();
     throw e;

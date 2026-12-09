@@ -66,7 +66,7 @@ module.exports = {
     // 但允许依赖同层 baseController、子层 services/domains 及 utils/middleware（放行 no-restricted-imports 的"禁依赖控制器层"）。
     { files: ['src/controllers/**'], rules: { 'no-restricted-imports': 'off' } },
     {
-      files: ['src/modules/**'],
+      files: ['src/domains/*/routes.js'],
       rules: { 'no-restricted-imports': 'off', 'import/no-restricted-paths': 'off' },
     },
     {

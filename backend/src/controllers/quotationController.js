@@ -112,22 +112,6 @@ const stats = asyncHandler(async (req, res) => {
   ok(res, await svc.stats());
 });
 
-const aiService = require('../services/aiService');
-
-const aiParse = asyncHandler(async (req, res) => {
-  const { text } = req.body;
-  if (!text) return fail(res, '询价文本不能为空');
-  const parsed = await aiService.parseQuotationRequest(text);
-  ok(res, parsed, '解析成功');
-});
-
-const aiGenerate = asyncHandler(async (req, res) => {
-  const { parsedData, rateData } = req.body;
-  if (!parsedData) return fail(res, '参数缺失');
-  const emailDraft = await aiService.generateQuotationEmail(parsedData, rateData);
-  ok(res, { emailDraft }, '邮件生成成功');
-});
-
 module.exports = {
   ...base,
   list,
@@ -139,6 +123,4 @@ module.exports = {
   confirm,
   convertOrder,
   stats,
-  aiParse,
-  aiGenerate,
 };

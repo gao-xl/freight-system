@@ -15,14 +15,7 @@ const path = require('path');
 const fs = require('fs');
 
 function buildRouteTable() {
-  // 与 server.js 完全一致的挂载顺序：先 require（全局中间件链 + 直挂路由），
-  // 再扫描注册模块并挂载 autoMount !== false 的模块路由。
   const routes = require('../src/routes');
-  const { ModuleRegistry } = require('../src/core/moduleRegistry');
-  const { guard } = require('../src/middleware/auth');
-
-  ModuleRegistry.load(path.resolve(__dirname, '../src/modules'));
-  ModuleRegistry.mountRoutes(routes, { guard });
   return collectRoutes(routes);
 }
 

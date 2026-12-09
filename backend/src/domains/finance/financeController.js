@@ -21,14 +21,6 @@ const { financeSummaryByCurrency, checkCustomerCredit } = require('../../service
 const currencySvc = require('../../services/currencyService');
 const finance = require('./financeService');
 const {
-  buildDigitalTaxExcel,
-  validateInvoice,
-  countRemarkChars,
-  getTaxInfo,
-  TAX_CODE_MAP,
-  TRANSPORT_MODE_MAP,
-} = require('../../services/digitalTaxInvoiceService');
-const {
   periodCodeFromDate,
   getOrCreatePeriod,
   buildPeriodDefaults,
@@ -320,67 +312,6 @@ const getReversals = asyncHandler(async (req, res) => {
   ok(res, { reversals, original });
 });
 
-// 凭证同步：推流到财务系统
-const pushVoucher = asyncHandler(async (req, res) => {
-  const { ids } = req.body;
-  if (!Array.isArray(ids) || !ids.length) return fail(res, '请选择要推送的费用记录', 1, 400);
-
-  const feeWhere = await scopedWhere(req, { id: { [Op.in]: ids } });
-  const fees = await FinanceRecord.findAll({
-    where: feeWhere,
-    include: [{ model: require('../../models').Order, as: 'order' }],
-  });
-
-  if (!fees.length) return fail(res, '未找到合法的费用记录', 1, 404);
-
-  // 构建标准凭证 Payload
-  const voucherLines = fees.map((f) => {
-    return {
-      id: f.id,
-      direction: f.direction,
-      amount: Number(f.amount),
-      currency: f.currency,
-      localAmount: Number(f.localAmount),
-      exchangeRate: Number(f.exchangeRate),
-      accountCode: f.direction === 'receivable' ? '1122' : '2202', // 简单映射：1122应收账款, 2202应付账款
-      description: f.description || `单号 ${f.order ? f.order.orderNo : '无'} 费用`,
-      partnerId: f.counterpartyId,
-      date: f.createdAt.toISOString().slice(0, 10),
-    };
-  });
-
-  const voucherPayload = {
-    voucherId: `VOUCHER-${Date.now()}`,
-    date: new Date().toISOString().slice(0, 10),
-    lines: voucherLines,
-    totalLocalAmount: voucherLines.reduce(
-      (acc, l) => acc + (l.direction === 'receivable' ? l.localAmount : -l.localAmount),
-      0
-    ),
-    source: 'FREIGHT_SYSTEM',
-  };
-
-  try {
-    const { IntegrationClient } = require('../../integrations');
-    const client = await IntegrationClient.get('finance');
-    await client.send(voucherPayload);
-    ok(
-      res,
-      { voucherId: voucherPayload.voucherId, lines: voucherLines.length },
-      '凭证请求已发送，请以财务系统回执为准'
-    );
-  } catch (err) {
-    if (err.message.includes('未启用')) {
-      return fail(res, '财务系统未启用，凭证未推送', 1, 503);
-    }
-    if (err.message.includes('未配置服务地址'))
-      return fail(res, '财务系统未配置服务地址，凭证未推送', 1, 503);
-    if (err.message.includes('未确认真实接收'))
-      return fail(res, '财务系统未确认接收凭证，请检查对接结果', 1, 502);
-    throw err;
-  }
-});
-
 module.exports = {
   ...base,
   summary,
@@ -393,5 +324,4 @@ module.exports = {
   aging,
   reverse,
   getReversals,
-  pushVoucher,
 };

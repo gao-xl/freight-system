@@ -21,14 +21,6 @@ const { financeSummaryByCurrency, checkCustomerCredit } = require('../../service
 const currencySvc = require('../../services/currencyService');
 const finance = require('./financeService');
 const {
-  buildDigitalTaxExcel,
-  validateInvoice,
-  countRemarkChars,
-  getTaxInfo,
-  TAX_CODE_MAP,
-  TRANSPORT_MODE_MAP,
-} = require('../../services/digitalTaxInvoiceService');
-const {
   periodCodeFromDate,
   getOrCreatePeriod,
   buildPeriodDefaults,

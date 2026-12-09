@@ -62,7 +62,7 @@ function importGuard(action) {
 const template = asyncHandler(async (req, res) => {
   const cfg = BIZ_CONFIG[req.params.biz];
   if (!cfg) return fail(res, `不支持的导入类型：${req.params.biz}`, 1, 400);
-  const buf = buildTemplateBuffer(cfg);
+  const buf = await buildTemplateBuffer(cfg);
   res.setHeader(
     'Content-Type',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -136,7 +136,7 @@ const importFile = asyncHandler(async (req, res) => {
 
   let rawRows;
   try {
-    rawRows = parseExcel(req.file.buffer);
+    rawRows = await parseExcel(req.file.buffer);
   } catch (e) {
     return fail(res, '无法解析文件，请上传有效的 xlsx 文件', 1, 400);
   }

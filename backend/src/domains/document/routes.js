@@ -1,0 +1,44 @@
+'use strict';
+
+const router = require('express').Router();
+const { authRequired, guard } = require('../../middleware/auth');
+const { validate } = require('../../middleware/validate');
+const { uploadMemory } = require('../../middleware/upload');
+const S = require('../../validation/schemas');
+const documentController = require('../../controllers/documentController');
+const importCtrl = require('../../controllers/importController');
+
+// 业务单证
+const g = (...args) => guard('document', ...args);
+router.get('/documents', g('read'), documentController.list);
+router.get('/documents/generate', g('create'), documentController.generate);
+router.get('/documents/:id/download', g('read'), documentController.download);
+router.get('/documents/:id/file', g('read'), documentController.preview);
+router.post('/documents/:id/status', g('update'), documentController.changeStatus);
+router.post(
+  '/documents/:id/upload',
+  g('update'),
+  documentController.upload.single('file'),
+  documentController.uploadFile
+);
+router.get('/documents/:id', g('read'), documentController.get);
+router.post('/documents', g('create'), validate(S.documentCreate), documentController.create);
+router.put('/documents/:id', g('update'), validate(S.documentUpdate), documentController.update);
+router.delete('/documents/:id', g('delete'), documentController.remove);
+
+// Excel 批量导入（客户/供应商/订单）
+router.get(
+  '/import/templates/:biz',
+  authRequired,
+  importCtrl.importGuard('read'),
+  importCtrl.template
+);
+router.post(
+  '/import/:biz',
+  authRequired,
+  importCtrl.importGuard('create'),
+  uploadMemory.single('file'),
+  importCtrl.importFile
+);
+
+module.exports = router;
