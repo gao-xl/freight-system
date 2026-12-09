@@ -63,10 +63,22 @@ router.post(
   payment.batchWriteoff
 );
 router.post('/finance/batch', guard('finance', 'create'), finance.batchCreate);
+router.post('/finance/orders/:orderId/lock-fees', guard('finance', 'lock'), finance.lockOrderFees);
+router.get('/finance/receipts', guard('finance', 'read'), payment.listReceipts);
+router.get('/finance/receipts/:id', guard('finance', 'read'), payment.getReceipt);
+router.post('/finance/receipts', guard('finance', 'create'), validate(S.receiptCreate), payment.createReceipt);
+router.post(
+  '/finance/receipts/:id/allocate',
+  guard('finance', 'update'),
+  validate(S.receiptAllocate),
+  payment.allocateReceipt
+);
 router.get('/finance/payments', guard('finance', 'read'), payment.paymentList);
 router.post('/finance/payments', guard('finance', 'create'), payment.createPayment);
 
-// 单条费用记录及核销/冲销/恢复
+// 单条费用记录及锁费/核销/冲销/恢复
+router.post('/finance/:id/lock', guard('finance', 'lock'), finance.lockFee);
+router.post('/finance/:id/unlock', guard('finance', 'unlock'), finance.unlockFee);
 router.post('/finance/:id/writeoff', guard('finance', 'update'), payment.writeoff);
 router.post('/finance/:id/reverse', guard('finance', 'update'), requireReauthIfEnabled, finance.reverse);
 router.get('/finance/:id/reversals', guard('finance', 'read'), finance.getReversals);

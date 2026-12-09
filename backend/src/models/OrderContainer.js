@@ -10,11 +10,13 @@ const OrderContainer = sequelize.define(
     containerNo: { type: DataTypes.STRING(20), allowNull: false }, // 箱号
     sealNo: { type: DataTypes.STRING(20) }, // 封号
     sizeType: {
-      type: DataTypes.ENUM('20', '40', '40HQ', '45', '20RF', '40RF'),
-      defaultValue: '40',
-    }, // 尺寸类型
+      type: DataTypes.ENUM('20GP', '40GP', '40HQ', '45HQ', '20RF', '40RF'),
+      defaultValue: '40HQ',
+    }, // 标准箱型
     cargoDesc: { type: DataTypes.STRING(255) }, // 本箱货描
-    weight: { type: DataTypes.DECIMAL(12, 2) }, // 重量(t)
+    weight: { type: DataTypes.DECIMAL(12, 2) }, // 货重(t)
+    tareWeight: { type: DataTypes.DECIMAL(12, 2) }, // 箱皮重(t)
+    vgmWeight: { type: DataTypes.DECIMAL(12, 2) }, // VGM 总重(t)
     volume: { type: DataTypes.DECIMAL(12, 2) }, // 体积(m3)
     packageCount: { type: DataTypes.INTEGER }, // 件数
     status: {

@@ -45,7 +45,8 @@ function fixture({ rows = [], status = 'none', records = [], visible = true } = 
     ReleaseRecord: {
       async findOne(options) {
         assert.equal(options.lock, 'UPDATE');
-        return [...recordMap.values()].find((record) => record.approvalStatus === 'pending');
+        const targetStatus = options?.where?.approvalStatus || 'pending';
+        return [...recordMap.values()].find((record) => record.approvalStatus === targetStatus);
       },
       async findByPk(id, options) {
         assert.ok(options.transaction);
@@ -168,4 +169,51 @@ test('审批必须有意见且结果不能用字符串伪造', async () => {
     status: 400,
   });
   assert.equal(f.calls.length, 0);
+});
+
+test('结构化字段：applyRemark / reviewRemark / snapshotByCurrency 正确写入', async () => {
+  const f = fixture({
+    rows: [{ amount: '200.00', paidAmount: '50.00', currency: 'USD', status: 'partial' }],
+  });
+  const res = await f.service.apply(req(1), { releaseType: 'telex', remark: '部分收款申请特批' });
+  assert.equal(res.record.applyRemark, '部分收款申请特批');
+  assert.deepEqual(JSON.parse(res.record.snapshotByCurrency), { USD: 150 });
+  const dec = await f.service.decide(req(2), res.record.id, { approve: true, remark: '总助特批放行' });
+  assert.equal(dec.reviewRemark, '总助特批放行');
+  assert.equal(dec.reviewedBy, 2);
+  assert.ok(dec.reviewedAt instanceof Date);
+});
+
+test('撤销放单批准与实际交付登记：approved 可撤销/可交付，delivered 不可撤销', async () => {
+  const f = fixture({
+    status: 'approved',
+    records: [{ id: 1, operatorId: 1, approvalStatus: 'approved', releaseType: 'telex' }],
+  });
+  await assert.rejects(f.service.revoke(req(2), 10, { reason: '   ' }), { status: 400 });
+  const rev = await f.service.revoke(req(2), 10, { reason: '客户追加目的港滞箱费应收' });
+  assert.equal(rev.record.approvalStatus, 'revoked');
+  assert.equal(rev.record.revokeReason, '客户追加目的港滞箱费应收');
+  assert.equal(rev.record.revokedBy, 2);
+  assert.equal(f.order.releaseStatus, 'none');
+
+  // 重新置为 approved 后测试交付，再尝试撤销应拒绝
+  const f2 = fixture({
+    status: 'approved',
+    records: [{ id: 2, operatorId: 1, approvalStatus: 'approved', releaseType: 'original' }],
+  });
+  const deliv = await f2.service.deliver(req(3), 10, {
+    deliveryMethod: 'original',
+    deliveryRef: 'SF1234567890',
+    deliveryRemark: '正本顺丰寄出',
+  });
+  assert.equal(f2.order.releaseStatus, 'delivered');
+  assert.equal(deliv.record.deliveryMethod, 'original');
+  assert.equal(deliv.record.deliveryRef, 'SF1234567890');
+  assert.equal(deliv.record.deliveredBy, 3);
+  assert.ok(deliv.record.deliveredAt instanceof Date);
+
+  await assert.rejects(
+    f2.service.revoke(req(2), 10, { reason: '尝试撤销已交付' }),
+    { status: 409 }
+  );
 });

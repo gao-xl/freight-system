@@ -36,19 +36,38 @@ const reconciliation = require('./reconciliationService');
 const { nextNumber } = require('../../services/numberingService');
 const events = require('../../services/eventBus');
 const auditService = require('../../core/auditService'); // A1/A2 加固：财务合规操作审计留痕
+const { withOrderLock } = require('../../core/orderLock');
+const {
+  assertFeeUnlockedForUser,
+  assertFeeStatusTransitionAllowed,
+  assertOrderNotReleaseLocked,
+} = require('./financeGuards');
 
-// beforeWrite 钩子：锁账拦截（落入已锁账期则拒绝写操作）
+// beforeWrite 钩子：锁账 + 锁费 + 放单锁定三重拦截
 async function beforeWrite(req, item, body) {
-  // 新增：按目标结算月份校验
   if (!item) {
     await assertBodyEditable(body || {});
+    await assertFeeStatusTransitionAllowed(req, body);
+    if (body && body.orderId) {
+      const order = await Order.findByPk(body.orderId, { attributes: ['id', 'releaseStatus'] });
+      assertOrderNotReleaseLocked(order, 'create', null, body);
+    }
     return;
   }
   const list = Array.isArray(item) ? item : [item];
+  const action = body ? 'update' : 'delete';
+  if (body) await assertFeeStatusTransitionAllowed(req, body);
+  const orderIds = [...new Set(list.map((r) => r.orderId).filter(Boolean))];
+  const orders = orderIds.length
+    ? await Order.findAll({ where: { id: { [Op.in]: orderIds } }, attributes: ['id', 'releaseStatus'] })
+    : [];
+  const orderMap = new Map(orders.map((o) => [o.id, o]));
   for (const rec of list) {
-    if (rec instanceof FinanceRecord) await assertRecordEditable(rec);
+    if (!(rec instanceof FinanceRecord)) continue;
+    await assertRecordEditable(rec);
+    await assertFeeUnlockedForUser(req, rec);
+    assertOrderNotReleaseLocked(orderMap.get(rec.orderId), action, rec, body);
   }
-  // 编辑时若将结算月份改到已锁账期，一并拦截
   if (!Array.isArray(item) && body && body.settleMonth) {
     await assertBodyEditable(body);
   }
@@ -165,32 +184,50 @@ const batchCreate = asyncHandler(async (req, res) => {
   const { orderId, items } = req.body || {};
   if (!orderId) return fail(res, '缺少订单号', 1, 400);
   if (!Array.isArray(items) || !items.length) return fail(res, '缺少费用明细', 1, 400);
-  const list = items.filter((i) => i && Number(i.amount) > 0);
+  const order = await scopedFindOne(req, Order, { id: orderId });
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  const list = items.filter((i) => {
+    if (!i) return false;
+    const calcAmt =
+      i.unitPrice != null && i.unitPrice !== ''
+        ? Number(i.unitPrice) * Number(i.quantity ?? 1)
+        : Number(i.amount);
+    return Number.isFinite(calcAmt) && calcAmt > 0;
+  });
   if (!list.length) return fail(res, '费用明细金额均为空', 1, 400);
-  // 锁账拦截：订单级 + 逐项结算月份
+  // 锁账 + 放单锁定拦截：订单级 + 逐项结算月份
   await assertOrderEditable(orderId);
   for (const it of list) {
+    assertOrderNotReleaseLocked(order, 'create', null, it);
     if (it.settleMonth) await assertBodyEditable({ settleMonth: it.settleMonth });
   }
-  const rows = await FinanceRecord.bulkCreate(
-    list.map((it) => ({
-      orderId,
-      direction: it.direction === 'payable' ? 'payable' : 'receivable',
-      category: it.category || 'other',
-      transportScope: it.transportScope || null,
-      description: String(it.description || '').slice(0, 255),
-      amount: Number(it.amount) || 0,
-      currency: String(it.currency || 'USD')
-        .toUpperCase()
-        .slice(0, 10),
-      dueDate: it.dueDate || null,
-      settleMonth: it.settleMonth || null,
-      remark: String(it.remark || '').slice(0, 500),
-      groupId: req.user?.groupId || null,
-      ownerId: req.user?.id || null,
-    })),
-    { validate: true, individualHooks: true }
-  ); // individualHooks 触发每条 beforeCreate 汇率折算
+  const rows = await withOrderLock(order.id, async (transaction, lockedOrder) => {
+    for (const it of list) assertOrderNotReleaseLocked(lockedOrder, 'create', null, it);
+    return FinanceRecord.bulkCreate(
+      list.map((it) => ({
+        orderId,
+        direction: it.direction === 'payable' ? 'payable' : 'receivable',
+        category: it.category || 'other',
+        transportScope: it.transportScope || null,
+        description: String(it.description || '').slice(0, 255),
+        unitPrice: it.unitPrice ?? null,
+        quantity: it.quantity ?? 1,
+        unitType: it.unitType || null,
+        amount: Number(it.amount) || 0,
+        currency: String(it.currency || 'USD')
+          .toUpperCase()
+          .slice(0, 10),
+        exchangeRate: it.exchangeRate ?? null,
+        exchangeRateMode: it.exchangeRateMode || 'locked',
+        dueDate: it.dueDate || null,
+        settleMonth: it.settleMonth || null,
+        remark: String(it.remark || '').slice(0, 500),
+        groupId: req.user?.groupId || null,
+        ownerId: req.user?.id || null,
+      })),
+      { validate: true, individualHooks: true, transaction }
+    );
+  });
   for (const r of rows)
     events.emit('finance.created', { id: r.id, data: r.toJSON(), user: req.user });
   ok(res, { count: rows.length }, `已创建 ${rows.length} 条费用`);
@@ -208,42 +245,56 @@ const aging = asyncHandler(async (req, res) => {
 // 红字冲销：创建一笔与原记录金额相等、方向相反的冲销记录，并将原记录标记为已冲销
 // POST /finance/:id/reverse { reason? }
 const reverse = asyncHandler(async (req, res) => {
-  const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
-  if (!rec) return fail(res, '费用记录不存在', 1, 404);
-  await assertRecordEditable(rec);
-  if (rec.status === 'paid' || rec.status === 'waived')
-    return fail(res, '已完成记录不可冲销', 1, 400);
-  if (rec.reverseRef) return fail(res, '该记录已是冲销记录，不可再次冲销', 1, 400);
-
-  // 查找是否存在已冲销的记录（防止重复冲销）
-  const existingReverse = await FinanceRecord.findOne({ where: { reverseRef: rec.id } });
-  if (existingReverse) return fail(res, '该记录已被冲销，请勿重复操作', 1, 400);
-
+  const preRec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
+  if (!preRec) return fail(res, '费用记录不存在', 1, 404);
   const reason = ((req.body || {}).reason || '').toString().trim() || '红字冲销';
 
-  const t = await sequelize.transaction();
-  try {
-    // 1. 创建冲销记录（方向相反、金额相同、币种一致）
-    const reverseDir = rec.direction === 'receivable' ? 'payable' : 'receivable';
-    const reverseRecord = await FinanceRecord.create(
+  const { rec, reverseRecord } = await withOrderLock(preRec.orderId, async (t, lockedOrder) => {
+    const lockedRec = await FinanceRecord.findByPk(preRec.id, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!lockedRec) {
+      throw Object.assign(new Error('费用记录不存在'), { status: 404 });
+    }
+    await assertRecordEditable(lockedRec);
+    await assertFeeUnlockedForUser(req, lockedRec);
+    assertOrderNotReleaseLocked(lockedOrder, 'reverse', lockedRec);
+    if (lockedRec.status === 'paid' || lockedRec.status === 'waived') {
+      throw Object.assign(new Error('已完成记录不可冲销'), { status: 400 });
+    }
+    if (lockedRec.reverseRef) {
+      throw Object.assign(new Error('该记录已是冲销记录，不可再次冲销'), { status: 400 });
+    }
+    const existingReverse = await FinanceRecord.findOne({
+      where: { reverseRef: lockedRec.id },
+      transaction: t,
+    });
+    if (existingReverse) {
+      throw Object.assign(new Error('该记录已被冲销，请勿重复操作'), { status: 400 });
+    }
+
+    const reverseDir = lockedRec.direction === 'receivable' ? 'payable' : 'receivable';
+    const revRec = await FinanceRecord.create(
       {
-        orderId: rec.orderId,
+        orderId: lockedRec.orderId,
         direction: reverseDir,
-        category: rec.category,
-        description: `[红冲] ${rec.description}（${reason}）`,
-        amount: rec.amount,
-        currency: rec.currency,
-        exchangeRate: rec.exchangeRate,
-        localAmount: rec.localAmount ? Number(-Math.abs(Number(rec.localAmount)).toFixed(2)) : null,
-        status: 'paid', // 冲销记录直接标记为已完成
-        counterpartyId: rec.counterpartyId,
-        dueDate: rec.dueDate,
-        settleMonth: rec.settleMonth,
-        remark: `冲销原记录 #${rec.id}，${reason}`,
-        groupId: rec.groupId,
-        ownerId: req.user?.id || rec.ownerId,
-        // 冲销关联
-        reverseRef: rec.id,
+        category: lockedRec.category,
+        description: `[红冲] ${lockedRec.description}（${reason}）`,
+        amount: lockedRec.amount,
+        currency: lockedRec.currency,
+        exchangeRate: lockedRec.exchangeRate,
+        localAmount: lockedRec.localAmount
+          ? Number(-Math.abs(Number(lockedRec.localAmount)).toFixed(2))
+          : null,
+        status: 'paid',
+        counterpartyId: lockedRec.counterpartyId,
+        dueDate: lockedRec.dueDate,
+        settleMonth: lockedRec.settleMonth,
+        remark: `冲销原记录 #${lockedRec.id}，${reason}`,
+        groupId: lockedRec.groupId,
+        ownerId: req.user?.id || lockedRec.ownerId,
+        reverseRef: lockedRec.id,
         reverseType: 'full',
         reversedAt: new Date(),
         reversedBy: req.user?.id || null,
@@ -252,39 +303,35 @@ const reverse = asyncHandler(async (req, res) => {
       { transaction: t }
     );
 
-    // 2. 将原记录标记为已冲销（保留原记录，不删除）
-    await rec.update(
+    await lockedRec.update(
       {
         status: 'paid',
-        paidAmount: rec.amount, // 全额冲销
+        paidAmount: lockedRec.amount,
         paidAt: new Date(),
-        remark: (rec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
+        remark: (lockedRec.remark || '') + ` [已冲销 ${new Date().toISOString().slice(0, 10)}]`,
       },
       { transaction: t }
     );
 
-    await t.commit();
-    events.emit('finance.created', {
-      id: reverseRecord.id,
-      data: reverseRecord.toJSON(),
-      user: req.user,
-    });
-    events.emit('finance.updated', { id: rec.id, data: rec.toJSON(), user: req.user });
-    // A2 审计：红字冲销直接影响账务，事务提交后留痕
-    await auditService.record({
-      userId: req.user?.id,
-      username: req.user?.username,
-      module: 'finance',
-      action: 'red_letter_reversal',
-      targetId: rec.id,
-      summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
-    });
+    return { rec: lockedRec, reverseRecord: revRec };
+  });
 
-    ok(res, { original: rec.toJSON(), reversed: reverseRecord.toJSON() }, '红字冲销成功');
-  } catch (e) {
-    await t.rollback();
-    throw e;
-  }
+  events.emit('finance.created', {
+    id: reverseRecord.id,
+    data: reverseRecord.toJSON(),
+    user: req.user,
+  });
+  events.emit('finance.updated', { id: rec.id, data: rec.toJSON(), user: req.user });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'red_letter_reversal',
+    targetId: rec.id,
+    summary: `红字冲销原记录 #${rec.id}，金额 ${Number(rec.amount)} ${rec.currency}，原因：${reason}`,
+  });
+
+  ok(res, { original: rec.toJSON(), reversed: reverseRecord.toJSON() }, '红字冲销成功');
 });
 
 // 查询冲销记录：GET /finance/:id/reversals
@@ -312,6 +359,75 @@ const getReversals = asyncHandler(async (req, res) => {
   ok(res, { reversals, original });
 });
 
+// 财务锁费：POST /finance/:id/lock
+const lockFee = asyncHandler(async (req, res) => {
+  const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
+  if (!rec) return fail(res, '费用记录不存在', 1, 404);
+  await assertRecordEditable(rec);
+  await rec.update({
+    feeStatus: 'locked',
+    confirmedBy: req.user?.id || null,
+    confirmedAt: new Date(),
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'fee_lock',
+    targetId: rec.id,
+    summary: `锁定费用 #${rec.id}（${rec.direction} ${Number(rec.amount)} ${rec.currency}）`,
+  });
+  ok(res, rec, '费用已锁定');
+});
+
+// 财务解锁：POST /finance/:id/unlock
+const unlockFee = asyncHandler(async (req, res) => {
+  const rec = await scopedFindOne(req, FinanceRecord, { id: req.params.id });
+  if (!rec) return fail(res, '费用记录不存在', 1, 404);
+  await assertRecordEditable(rec);
+  await rec.update({ feeStatus: 'draft' });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'fee_unlock',
+    targetId: rec.id,
+    summary: `解锁费用 #${rec.id}`,
+  });
+  ok(res, rec, '费用已解锁');
+});
+
+// 按订单一键锁费：POST /finance/orders/:orderId/lock-fees
+const lockOrderFees = asyncHandler(async (req, res) => {
+  const order = await scopedFindOne(req, Order, { id: req.params.orderId });
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  const lockedCount = await withOrderLock(order.id, async (t) => {
+    const fees = await FinanceRecord.findAll({
+      where: { orderId: order.id, feeStatus: { [Op.ne]: 'locked' } },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    await assertRecordsEditable(fees);
+    const now = new Date();
+    for (const f of fees) {
+      await f.update(
+        { feeStatus: 'locked', confirmedBy: req.user?.id || null, confirmedAt: now },
+        { transaction: t }
+      );
+    }
+    return fees.length;
+  });
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'finance',
+    action: 'order_fees_lock',
+    targetId: order.id,
+    summary: `订单 ${order.orderNo} 整票锁定 ${lockedCount} 条费用`,
+  });
+  ok(res, { orderId: order.id, lockedCount }, `已锁定 ${lockedCount} 条费用`);
+});
+
 module.exports = {
   ...base,
   summary,
@@ -324,4 +440,7 @@ module.exports = {
   aging,
   reverse,
   getReversals,
+  lockFee,
+  unlockFee,
+  lockOrderFees,
 };

@@ -167,7 +167,7 @@ const batchStatus = asyncHandler(async (req, res) => {
 const base = crudController({
   name: 'order',
   model: Order,
-  searchFields: ['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'],
+  searchFields: ['orderNo', 'bookingNo', 'mblNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'],
   codePrefix: 'SO',
   codeField: 'orderNo',
   includes: [{ model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] }],
@@ -213,7 +213,7 @@ function buildListWhere(req) {
     baseWhere.deletedAt = { [Op.ne]: null };
   }
   if (req.query.keyword) {
-    baseWhere[Op.or] = ['orderNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'].map(
+    baseWhere[Op.or] = ['orderNo', 'bookingNo', 'mblNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'].map(
       (f) => ({
         [f]: { [Op.like]: `%${req.query.keyword}%` },
       })
@@ -250,10 +250,6 @@ const PROTECTED_CREATE = new Set([
   'version',
   'isDemo',
   'releaseStatus',
-  'siStatus',
-  'siSubmittedAt',
-  'siSubmittedBy',
-  'siSubmittedByName',
   'createdAt',
   'updatedAt',
   'deletedAt',
@@ -269,14 +265,67 @@ const PROTECTED_UPDATE = new Set([
   'ownerId',
   'version',
   'isDemo',
-  'siStatus',
-  'siSubmittedAt',
-  'siSubmittedBy',
-  'siSubmittedByName',
   'createdAt',
   'updatedAt',
   'deletedAt',
 ]);
+
+// 根据实际到港日(ata)与免箱天数(freeTimeDays)自动计算免箱期到期日(YYYY-MM-DD)
+function computeFreeTimeExpireAt(ata, freeTimeDays) {
+  if (!ata || freeTimeDays == null || freeTimeDays === '') return null;
+  const days = Number(freeTimeDays);
+  if (!Number.isInteger(days) || days < 0) return null;
+  const base = new Date(`${String(ata).slice(0, 10)}T00:00:00.000Z`);
+  if (Number.isNaN(base.getTime())) return null;
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+// 一键复制建单：继承客户/航线/贸易条款/拖车工厂等模板字段，清空 SO/MBL/箱号/船期/四截/放单/结算口径
+function buildDuplicateOrderPayload(sourceOrder) {
+  const src = sourceOrder && typeof sourceOrder.toJSON === 'function' ? sourceOrder.toJSON() : sourceOrder || {};
+  return {
+    customerId: src.customerId,
+    type: src.type || 'export',
+    mode: src.mode || 'sea',
+    serviceType: src.serviceType || 'fcl',
+    status: 'draft',
+    releaseStatus: 'none',
+    originPort: src.originPort || null,
+    destPort: src.destPort || null,
+    originPortCode: src.originPortCode || null,
+    destPortCode: src.destPortCode || null,
+    originPlace: src.originPlace || null,
+    destPlace: src.destPlace || null,
+    incoterms: src.incoterms || null,
+    carrier: src.carrier || null,
+    cargoDesc: src.cargoDesc || null,
+    currency: src.currency || 'USD',
+    freeTimeDays: src.freeTimeDays ?? null,
+    loadingFactory: src.loadingFactory || null,
+    truckCompany: src.truckCompany || null,
+    remark: src.remark || null,
+    totalAmount: 0,
+    bookingNo: null,
+    mblNo: null,
+    vessel: null,
+    voyage: null,
+    containerNo: null,
+    etd: null,
+    eta: null,
+    atd: null,
+    ata: null,
+    siCutoff: null,
+    vgmCutoff: null,
+    customsCutoff: null,
+    portCutoff: null,
+    freeTimeExpireAt: null,
+    loadingTime: null,
+    truckPlate: null,
+    driverPhone: null,
+    quotationId: null,
+  };
+}
 function pickOrderFields(body, protectedSet) {
   const cols = Order.rawAttributes || {};
   const out = {};
@@ -293,8 +342,9 @@ const create = asyncHandler(async (req, res) => {
   // 归属以服务端解析的用户默认组/本人为准，不信任客户端传入的 groupId/ownerId
   await attachOwnership(req, body);
   body.orderNo = body.orderNo || require('../utils/response').genCode('SO');
-  if (body.customFields && typeof body.customFields !== 'string')
-    body.customFields = JSON.stringify(body.customFields);
+  if (!body.freeTimeExpireAt && body.ata && body.freeTimeDays != null) {
+    body.freeTimeExpireAt = computeFreeTimeExpireAt(body.ata, body.freeTimeDays);
+  }
   // B6 信用额度校验：客户未收已超限时拦截（除非显式 forceCredit=1）
   if (body.customerId && !req.body.forceCredit) {
     const credit = await checkCustomerCredit(body.customerId, body.currency || 'CNY');
@@ -317,8 +367,11 @@ const update = asyncHandler(async (req, res) => {
   if (!item) return fail(res, '订单不存在', 1, 404);
   // 受保护字段（归属/状态机/单号/客户归属等）不允许在此直接修改，交由专门流程/接口处理
   const body = pickOrderFields(req.body || {}, PROTECTED_UPDATE);
-  if (body.customFields && typeof body.customFields !== 'string')
-    body.customFields = JSON.stringify(body.customFields);
+  const nextAta = body.ata !== undefined ? body.ata : item.ata;
+  const nextFreeDays = body.freeTimeDays !== undefined ? body.freeTimeDays : item.freeTimeDays;
+  if (body.freeTimeExpireAt === undefined && (body.ata !== undefined || body.freeTimeDays !== undefined)) {
+    body.freeTimeExpireAt = computeFreeTimeExpireAt(nextAta, nextFreeDays);
+  }
   // P3.7 乐观锁：携带 version 时校验，冲突返回 409；不带则兼容旧前端
   if (req.body.version !== undefined) {
     const clientVersion = Number(req.body.version);
@@ -557,12 +610,33 @@ const profitSummary = asyncHandler(async (req, res) => {
   ok(res, { groupBy, list });
 });
 
+// 一键复制历史订单建新单 POST /orders/:id/duplicate
+const duplicate = asyncHandler(async (req, res) => {
+  const source = await findVisibleOrder(req, req.params.id);
+  if (!source) return fail(res, '原订单不存在或无权访问', 1, 404);
+  const payload = buildDuplicateOrderPayload(source);
+  await attachOwnership(req, payload);
+  payload.orderNo = require('../utils/response').genCode('SO');
+  const created = await Order.create(payload);
+  events.emit('order.created', {
+    orderId: created.id,
+    orderNo: created.orderNo,
+    customerId: created.customerId,
+    type: created.type,
+    duplicatedFrom: source.id,
+  });
+  ok(res, created, '复制建单成功');
+});
+
 module.exports = {
   ...base,
   get,
   list,
   create,
   update,
+  duplicate,
+  computeFreeTimeExpireAt,
+  buildDuplicateOrderPayload,
   detail,
   timeline,
   exportExcel,

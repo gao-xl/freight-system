@@ -181,10 +181,78 @@ async function currencyReconcile(baseCurrency = 'USD', where = {}) {
   };
 }
 
+// 客户信用与超期欠款汇总（供 CRM / 下单提醒 / 放单校验共用，纯提醒不强阻）
+async function getCustomerCreditSummary(customerId) {
+  const customer = await Customer.findByPk(customerId);
+  if (!customer) return null;
+  const creditCurrency = String(customer.creditCurrency || 'CNY').toUpperCase();
+  const creditLimit = Number(customer.creditLimit || 0);
+  const paymentTermDays = Number(customer.paymentTermDays ?? customer.paymentTerms ?? 30);
+  const rows = await findRecordsForAggregation(
+    { direction: 'receivable' },
+    {
+      attributes: ['currency', 'amount', 'paidAmount', 'status', 'dueDate'],
+      include: [
+        { model: Order, as: 'order', attributes: ['id', 'customerId'], where: { customerId } },
+      ],
+    }
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  const usedByCurrency = {};
+  const overdueByCurrency = {};
+  let overdueCount = 0;
+  for (const r of rows) {
+    if (r.status === 'paid' || r.status === 'waived') continue;
+    const open = Number((Number(r.amount || 0) - Number(r.paidAmount || 0)).toFixed(2));
+    if (open <= 0) continue;
+    const cur = String(r.currency || 'CNY').toUpperCase();
+    usedByCurrency[cur] = Number(((usedByCurrency[cur] || 0) + open).toFixed(2));
+    const due = r.dueDate ? String(r.dueDate).slice(0, 10) : null;
+    if (due && due < today) {
+      overdueCount += 1;
+      overdueByCurrency[cur] = Number(((overdueByCurrency[cur] || 0) + open).toFixed(2));
+    }
+  }
+  let usedInCreditCurrency = 0;
+  let conversionMissing = false;
+  for (const [cur, bal] of Object.entries(usedByCurrency)) {
+    const conv = await convertTo(bal, cur, creditCurrency);
+    if (conv == null) conversionMissing = true;
+    else usedInCreditCurrency += conv;
+  }
+  usedInCreditCurrency = Number(usedInCreditCurrency.toFixed(2));
+  const isOverCredit = creditLimit > 0 && usedInCreditCurrency > creditLimit;
+  const hasOverdue = overdueCount > 0;
+  const warnings = [];
+  if (isOverCredit) {
+    warnings.push(`未核销应收(${usedInCreditCurrency} ${creditCurrency})已超信用额度(${creditLimit} ${creditCurrency})`);
+  }
+  if (hasOverdue) {
+    const parts = Object.entries(overdueByCurrency).map(([c, v]) => `${c} ${v}`).join(' + ');
+    warnings.push(`存在 ${overdueCount} 笔超期未收(${parts})`);
+  }
+  if (conversionMissing) warnings.push('部分外币缺少汇率，额度合计仅供参考');
+  return {
+    customerId: customer.id,
+    customerName: customer.name,
+    creditLimit,
+    creditCurrency,
+    paymentTermDays,
+    usedByCurrency,
+    usedInCreditCurrency,
+    overdueCount,
+    overdueByCurrency,
+    isOverCredit,
+    hasOverdue,
+    warningMessage: warnings.join('；'),
+  };
+}
+
 module.exports = {
   convertTo,
   financeSummaryByCurrency,
   customerReceivableBalance,
   checkCustomerCredit,
+  getCustomerCreditSummary,
   currencyReconcile,
 };

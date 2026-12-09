@@ -31,6 +31,7 @@ router.post('/orders/batch-status', guard('order', 'update'), order.batchStatus)
 
 router.get('/orders/:id/nodes', guard('order', 'read'), flow.orderNodes);
 router.put('/orders/:id/nodes/:nodeCode', guard('order', 'update'), flow.updateOrderNode);
+router.post('/orders/:id/duplicate', guard('order', 'create'), order.duplicate);
 router.post('/orders/:id/restore', guard('order', 'update'), order.restore);
 router.get('/orders/:id/detail', guard('order', 'read'), order.detail);
 router.get('/orders/:id/timeline', guard('order', 'read'), order.timeline);
@@ -56,6 +57,19 @@ router.delete('/containers/:id', guard('order', 'delete'), container.remove);
 
 // 放单管理
 router.post('/orders/:id/release', guard('release', 'create'), release.apply);
+router.post(
+  '/orders/:id/release/revoke',
+  guard('release', 'approve'),
+  requireReauthIfEnabled,
+  validate(S.releaseRevoke),
+  release.revoke
+);
+router.post(
+  '/orders/:id/release/deliver',
+  guard('release', 'create'),
+  validate(S.releaseDeliver),
+  release.deliver
+);
 router.get('/release', guard('release', 'read'), release.list);
 router.get('/release/orders/:id', guard('release', 'read'), release.records);
 router.post(
@@ -67,6 +81,7 @@ router.post(
 router.post('/release/:id/approve', guard('release', 'approve'), release.approve);
 
 // 提单（主单/分单）
+router.get('/orders/:orderId/bl-defaults', guard('order', 'read'), billOfLading.defaultsByOrder);
 router.get('/orders/:orderId/bills-of-lading', guard('order', 'read'), billOfLading.byOrder);
 router.get('/bills-of-lading', guard('order', 'read'), billOfLading.list);
 router.post(

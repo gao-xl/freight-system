@@ -49,8 +49,13 @@ function createReleaseService({
           releaseNo: input.releaseNo,
           operatorId: req.user.id,
           operatorName: req.user.name || req.user.username,
+          applyRemark: input.remark || null,
           approvalStatus: assessment.autoApproved ? 'approved' : 'pending',
+          approvedAt: assessment.autoApproved ? new Date() : null,
+          reviewedAt: assessment.autoApproved ? new Date() : null,
+          reviewRemark: assessment.autoApproved ? '系统核验应收全部核销自动批准' : null,
           receivableBalance: assessment.receivableBalance,
+          snapshotByCurrency: JSON.stringify(assessment.balancesByCurrency || {}),
           remark: input.remark,
         },
         { transaction }
@@ -84,13 +89,17 @@ function createReleaseService({
       if (String(record.operatorId) === String(req.user.id))
         reject('申请人不能审批自己的放单申请', 403);
       if (['approved', 'delivered'].includes(order.releaseStatus)) reject('该订单已批准或已交付');
+      const now = new Date();
       await record.update(
         {
           approvalStatus: approve ? 'approved' : 'rejected',
           approverId: req.user.id,
           approverName: req.user.name || req.user.username,
-          approvedAt: new Date(),
-          // 保留申请备注；现有表结构暂以带标签的文本保存审批意见。
+          approvedAt: now,
+          reviewedBy: req.user.id,
+          reviewedAt: now,
+          reviewRemark: reason,
+          // 兼容保留旧版 remark 拼接展示
           remark: [record.remark, `[${approve ? '审批通过' : '审批驳回'}] ${reason}`]
             .filter(Boolean)
             .join('\n'),
@@ -102,7 +111,80 @@ function createReleaseService({
     });
   }
 
-  return { apply, decide };
+  // 撤销放单批准（仅 approved 状态可撤销；delivered 已实际交付不可撤销）
+  async function revoke(req, orderId, input = {}) {
+    if (!req.user?.id) reject('请重新登录', 401);
+    const reason = String(input.reason || '').trim();
+    if (!reason || reason.length > 255) reject('请填写 1–255 字的撤销原因', 400);
+    return withTransaction(async (transaction) => {
+      const order = await lockOrder(req, orderId, transaction);
+      if (order.releaseStatus === 'delivered') reject('单证已实际交付，不可撤销放单');
+      if (order.releaseStatus !== 'approved') reject('当前订单未处于已批准放单状态');
+
+      const record = await ReleaseRecord.findOne({
+        where: { orderId: order.id, approvalStatus: 'approved' },
+        order: [['id', 'DESC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!record) reject('未找到已批准的放单记录', 404);
+
+      const now = new Date();
+      await record.update(
+        {
+          approvalStatus: 'revoked',
+          revokedBy: req.user.id,
+          revokedAt: now,
+          revokeReason: reason,
+        },
+        { transaction }
+      );
+      await order.update({ releaseStatus: 'none' }, { transaction });
+      return { record, order };
+    });
+  }
+
+  // 登记实际交付凭证（仅 approved 状态可交付 → delivered）
+  async function deliver(req, orderId, input = {}) {
+    if (!req.user?.id) reject('请重新登录', 401);
+    const method = input.deliveryMethod || null;
+    if (method && !['original', 'telex', 'seaway'].includes(method)) {
+      reject('交付方式无效', 400);
+    }
+    const deliveryRef = input.deliveryRef ? String(input.deliveryRef).trim() : null;
+    const deliveryRemark = input.deliveryRemark ? String(input.deliveryRemark).trim() : null;
+    if (deliveryRef && deliveryRef.length > 100) reject('交付单据号/快递单号不能超过 100 字', 400);
+    if (deliveryRemark && deliveryRemark.length > 255) reject('交付备注不能超过 255 字', 400);
+
+    return withTransaction(async (transaction) => {
+      const order = await lockOrder(req, orderId, transaction);
+      if (order.releaseStatus !== 'approved') reject('仅已批准放单的订单可登记实际交付');
+
+      const record = await ReleaseRecord.findOne({
+        where: { orderId: order.id, approvalStatus: 'approved' },
+        order: [['id', 'DESC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!record) reject('未找到已批准的放单记录', 404);
+
+      const now = new Date();
+      await record.update(
+        {
+          deliveredBy: req.user.id,
+          deliveredAt: now,
+          deliveryMethod: method || record.releaseType || 'original',
+          deliveryRef,
+          deliveryRemark,
+        },
+        { transaction }
+      );
+      await order.update({ releaseStatus: 'delivered' }, { transaction });
+      return { record, order };
+    });
+  }
+
+  return { apply, decide, revoke, deliver };
 }
 
 module.exports = { createReleaseService };

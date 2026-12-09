@@ -13,6 +13,7 @@ const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler, genCode } = require('../utils/response');
 const { Op } = require('sequelize');
 const { scopedWhere, scopedFindOne, attachOwnership } = require('../middleware/dataScope');
+const { getCustomerCreditSummary } = require('../services/currencyService');
 const { parseExcel, buildTemplate, cleanStr } = require('../services/importService');
 
 const base = crudController({
@@ -400,10 +401,19 @@ const removeContact = asyncHandler(async (req, res) => {
   ok(res, null, '联系人已删除');
 });
 
+// 客户信用与超期欠款汇总 GET /customers/:id/credit-summary
+const creditSummary = asyncHandler(async (req, res) => {
+  const customer = await scopedFindOne(req, Customer, { id: req.params.id });
+  if (!customer) return fail(res, '客户不存在', 1, 404);
+  const summary = await getCustomerCreditSummary(customer.id);
+  ok(res, summary);
+});
+
 module.exports = {
   ...base,
   stats,
   overview, // N4 客户360°
+  creditSummary,
   listFollows,
   createFollow,
   updateFollow,

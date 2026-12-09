@@ -38,6 +38,8 @@ router.delete('/customers/follows/:followId', cg('delete'), customerController.r
 
 router.post('/customers/:id/restore', cg('update'), customerController.restore);
 router.get('/customers/:id/overview', cg('read'), customerController.overview);
+router.get('/customers/:id/credit-summary', cg('read'), customerController.creditSummary);
+router.get('/crm/customers/:id/credit-summary', cg('read'), customerController.creditSummary);
 router.get('/customers/:id/contacts', cg('read'), customerController.listContacts);
 router.post('/customers/:id/contacts', cg('update'), customerController.createContact);
 router.get('/customers/:id/attachments', cg('read'), customerAttachment.list);

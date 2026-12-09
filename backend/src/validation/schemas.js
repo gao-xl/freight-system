@@ -99,8 +99,29 @@ const orderBase = Joi.object({
   cargoVolume: Joi.number().min(0).allow(null),
   packageCount: Joi.number().integer().min(0).allow(null),
   containerNo: str(50),
+  carrier: str(100),
+  vessel: str(100),
+  voyage: str(50),
+  bookingNo: str(50),
+  mblNo: str(50),
+  incoterms: str(20),
+  originPortCode: str(20),
+  destPortCode: str(20),
   etd: dateOnly,
   eta: dateOnly,
+  atd: dateOnly,
+  ata: dateOnly,
+  siCutoff: date,
+  vgmCutoff: date,
+  customsCutoff: date,
+  portCutoff: date,
+  freeTimeDays: Joi.number().integer().min(0).max(365).allow(null),
+  freeTimeExpireAt: dateOnly,
+  loadingFactory: str(150),
+  loadingTime: date,
+  truckCompany: str(100),
+  truckPlate: str(30),
+  driverPhone: str(30),
   terminal: str(20),
   openTime: date,
   cutoffTime: date,
@@ -233,6 +254,10 @@ const financeBase = Joi.object({
   transportScope: enumVal(['domestic', 'international']),
   description: str(255),
   amount: dec,
+  unitPrice: Joi.number().min(0).allow(null),
+  quantity: Joi.number().min(0).allow(null),
+  unitType: str(20),
+  feeStatus: enumVal(['draft', 'confirmed', 'locked']),
   currency: str(10),
   rate: dec,
   exchangeRate: dec, // P2.4 本币折算汇率（可空；不传时由服务端按币种查询）
@@ -321,9 +346,11 @@ const containerItem = Joi.object({
   id: id,
   containerNo: Joi.string().trim().max(20).required(),
   sealNo: str(20),
-  sizeType: enumVal(['20', '40', '40HQ', '45', '20RF', '40RF']),
+  sizeType: enumVal(['20GP', '40GP', '40HQ', '45HQ', '20RF', '40RF', '20', '40', '45']),
   cargoDesc: str(255),
   weight: Joi.number().min(0).allow(null),
+  tareWeight: Joi.number().min(0).allow(null),
+  vgmWeight: Joi.number().min(0).allow(null),
   volume: Joi.number().min(0).allow(null),
   packageCount: Joi.number().integer().min(0).allow(null),
   status: enumVal(['planned', 'gate_in', 'loaded', 'arrived', 'delivered']),
@@ -443,10 +470,64 @@ const emailTaskConfirm = Joi.object({
   cargoVolume: Joi.number().min(0).allow(null),
   packageCount: Joi.number().integer().min(0).allow(null),
   containerNo: str(50),
+  carrier: str(100),
+  vessel: str(100),
+  voyage: str(50),
+  bookingNo: str(50),
+  mblNo: str(50),
+  incoterms: str(20),
+  originPortCode: str(20),
+  destPortCode: str(20),
   etd: dateOnly,
   eta: dateOnly,
+  atd: dateOnly,
+  ata: dateOnly,
+  siCutoff: date,
+  vgmCutoff: date,
+  customsCutoff: date,
+  portCutoff: date,
+  freeTimeDays: Joi.number().integer().min(0).max(365).allow(null),
+  freeTimeExpireAt: dateOnly,
+  loadingFactory: str(150),
+  loadingTime: date,
+  truckCompany: str(100),
+  truckPlate: str(30),
+  driverPhone: str(30),
   terminal: str(20),
   remark: text,
+}).unknown(true);
+
+// v1.0 Phase 2 新增校验：水单登记 / 跨单拆分核销 / 放单撤销 / 放单交付
+const receiptCreate = Joi.object({
+  receiptNo: str(40),
+  customerId: id.required(),
+  companyAccountId: id.allow(null),
+  currency: Joi.string().trim().uppercase().length(3).required(),
+  totalAmount: Joi.number().precision(2).positive().required(),
+  receivedDate: dateOnly.required(),
+  bankRef: str(100),
+  remark: text,
+}).unknown(true);
+
+const receiptAllocateItem = Joi.object({
+  financeRecordId: id.required(),
+  amount: Joi.number().precision(2).positive().required(),
+  settlementRate: Joi.number().positive().allow(null),
+});
+
+const receiptAllocate = Joi.object({
+  allocations: Joi.array().items(receiptAllocateItem).min(1).max(200).required(),
+  remark: str(255),
+}).unknown(true);
+
+const releaseRevoke = Joi.object({
+  reason: Joi.string().trim().min(1).max(255).required(),
+}).unknown(true);
+
+const releaseDeliver = Joi.object({
+  deliveryMethod: enumVal(['original', 'telex', 'seaway']),
+  deliveryRef: str(100),
+  deliveryRemark: str(255),
 }).unknown(true);
 
 module.exports = {
@@ -490,4 +571,8 @@ module.exports = {
   batchReleaseApprove,
   emailTaskConfirm,
   documentApply,
+  receiptCreate,
+  receiptAllocate,
+  releaseRevoke,
+  releaseDeliver,
 };

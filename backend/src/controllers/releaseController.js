@@ -5,6 +5,8 @@ const { Op } = require('sequelize');
 const { scopedFindOne, scopedWhere } = require('../middleware/dataScope');
 const { assessReceivables } = require('../domains/order/releasePolicy');
 const { createReleaseService } = require('../domains/order/releaseService');
+const { getCustomerCreditSummary } = require('../services/currencyService');
+const auditService = require('../core/auditService');
 const releaseService = createReleaseService({
   Order,
   ReleaseRecord,
@@ -87,9 +89,8 @@ const batchApprove = asyncHandler(async (req, res) => {
   );
 });
 
-// 放单记录（含订单信息，用于详情）
+// 放单记录（含订单、应收评估、客户信用与超期欠款提示）
 const records = asyncHandler(async (req, res) => {
-  // P0 越权修复：确认订单对当前用户可见后再返回其放单记录与应收结余
   if (!(await assertOrderVisible(req, req.params.id)))
     return fail(res, '订单不存在或无权访问', 1, 404);
   const recs = await ReleaseRecord.findAll({
@@ -101,9 +102,40 @@ const records = asyncHandler(async (req, res) => {
     where: { orderId: req.params.id, direction: 'receivable' },
   });
   const order = await Order.findByPk(req.params.id, {
-    attributes: ['id', 'orderNo', 'releaseStatus'],
+    attributes: ['id', 'orderNo', 'customerId', 'releaseStatus'],
   });
-  ok(res, { order, ...assessReceivables(rows), records: recs });
+  const customerCredit = order?.customerId
+    ? await getCustomerCreditSummary(order.customerId)
+    : null;
+  ok(res, { order, ...assessReceivables(rows), customerCredit, records: recs });
 });
 
-module.exports = { list, apply, approve, batchApprove, records };
+// 撤销放单批准：POST /orders/:id/release/revoke { reason }
+const revoke = asyncHandler(async (req, res) => {
+  const { record, order } = await releaseService.revoke(req, req.params.id, req.body);
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'release',
+    action: 'release_revoke',
+    targetId: record.id,
+    summary: `撤销订单 ${order.orderNo} 放单批准，原因：${record.revokeReason}`,
+  });
+  ok(res, { record, orderReleaseStatus: order.releaseStatus }, '已撤销放单批准');
+});
+
+// 登记实际交付凭证：POST /orders/:id/release/deliver { deliveryMethod, deliveryRef, deliveryRemark }
+const deliver = asyncHandler(async (req, res) => {
+  const { record, order } = await releaseService.deliver(req, req.params.id, req.body);
+  await auditService.record({
+    userId: req.user?.id,
+    username: req.user?.username,
+    module: 'release',
+    action: 'release_deliver',
+    targetId: record.id,
+    summary: `订单 ${order.orderNo} 已完成实际交付（${record.deliveryMethod}${record.deliveryRef ? ` / ${record.deliveryRef}` : ''}）`,
+  });
+  ok(res, { record, orderReleaseStatus: order.releaseStatus }, '已登记实际交付');
+});
+
+module.exports = { list, apply, approve, batchApprove, records, revoke, deliver };
