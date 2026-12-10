@@ -11,6 +11,10 @@ const {
   Document,
   OrderNode,
   FinanceRecord,
+  OrderContainer,
+  BillOfLading,
+  PaymentReceipt,
+  ReleaseRecord,
   Quotation,
   QuotationItem,
   Role,
@@ -19,6 +23,7 @@ const {
   RolePermission,
 } = require('./models');
 const { buildPermissions, buildRoles, buildRolePermissionMap } = require('./seedData/rbac');
+const { buildV1FclSampleBundle } = require('./seedData/fclSamples');
 
 async function seed() {
   await sequelize.sync({ force: true });
@@ -687,6 +692,22 @@ async function seed() {
     },
   ];
   await FinanceRecord.bulkCreate(finance);
+
+  // v1.0 海运 FCL 标准样单（一票多箱出口 + 带免箱期与待放单进口）
+  const sampleBundle = buildV1FclSampleBundle({ ownerId: 3 });
+  const expOrd = await Order.create(sampleBundle.exportOrder);
+  const expRel = sampleBundle.buildExportRelated(expOrd.id);
+  await OrderContainer.bulkCreate(expRel.containers);
+  await BillOfLading.create(expRel.billOfLading);
+  await FinanceRecord.bulkCreate(expRel.finances);
+  await PaymentReceipt.create(expRel.receipt);
+
+  const impOrd = await Order.create(sampleBundle.importOrder);
+  const impRel = sampleBundle.buildImportRelated(impOrd.id);
+  await OrderContainer.bulkCreate(impRel.containers);
+  await CustomsDeclaration.create(impRel.customs);
+  await FinanceRecord.bulkCreate(impRel.finances);
+  await ReleaseRecord.create(impRel.release);
 
   // RBAC：复用 seedData/rbac.js 单一数据源
   const PERMS = buildPermissions();

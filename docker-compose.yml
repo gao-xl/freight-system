@@ -1,14 +1,10 @@
-# 货运代理管理系统 - 一键部署编排
+# 货运代理管理系统 v1.0 - 一键部署编排（纯 PostgreSQL + 轻量 pdfkit 单据导出）
 #
 # 首次启动（三步）:
-#   1. cp .env.example .env        并在 .env 里填一个高强度 JWT_SECRET
-#   2. docker compose run --rm backend npm run seed    建表 + 演示数据（仅首次，会清库）
+#   1. cp .env.example .env        并在 .env 里填一个高强度 JWT_SECRET 与 DB_PASSWORD
+#   2. docker compose run --rm backend npm run seed    建表 + FCL 演示数据（仅首次，会清库）
 #   3. docker compose up -d
-#   浏览器访问 http://localhost:8080  （开发文档并入后端，访问 http://localhost:8080/docs，无独立端口）
-#
-# 注意：后端镜像会封入开发文档。构建后端镜像前需先在本机生成文档产物：
-#   cd docs-site && npm install && npm run build   （产物落到 backend/public/docs）
-# 否则后端镜像缺 /docs，需在 docs-site 构建后重新 docker compose build backend。
+#   浏览器访问 http://localhost:8080
 #
 # 日常运维:
 #   docker compose logs -f backend            看日志
@@ -133,15 +129,8 @@ services:
       DB_DIALECT: postgres
       DB_HOST: pg
       DB_PORT: '5432'
+      # 缓存：单实例默认使用进程内内存缓存（零外部依赖，开箱即用）
       TZ: ${TZ:-Asia/Shanghai}
-      # 共享缓存：仅当启用 cache profile 的 redis 伴生服务时才注入地址；
-      # 缺省留空 = 后端使用进程内内存缓存（零外部依赖，单实例开箱即用）。
-      # 启用方式：.env 设置 REDIS_URL=redis://redis:6379 且 docker compose --profile cache up -d
-      REDIS_URL: ${REDIS_URL:-}
-      # PDF 渲染：无头浏览器(Chromium)渲染 HTML→PDF，完整保留单证版式（提单/对账单/发票）。
-      # 镜像已内置 chromium；低配场景可在 .env 设 PDF_RENDERER=pdfkit 退回轻量纯文本渲染。
-      PDF_RENDERER: ${PDF_RENDERER:-chromium}
-      PDF_BROWSER_PATH: /usr/bin/chromium
 
     ports:
       # 后端直连端口。只用浏览器访问的话可以整行注释掉，让后端只在内网可达
@@ -167,15 +156,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 25s
-    # 资源上限：后端含 PDF 渲染(chromium)，打印单证是内存峰值操作。
-    # 2 核 / 1G：Node 堆已用 NODE_OPTIONS 封顶，chromium 仅在打印时临时拉起，
-    # 峰值靠宿主机 swap 兜底，故设 768M（比纯 pdfkit 时的 512M 略高，容纳无头浏览器）；
-    # 内存更大可在 .env 用 BACKEND_MEM_LIMIT 调高。
+    # 资源上限：纯 Node + pdfkit 轻量导出，2核/1G 服务器设 512M 即可稳定运行
     deploy:
       resources:
         limits:
           cpus: '${BACKEND_CPU_LIMIT:-1.0}'
-          memory: '${BACKEND_MEM_LIMIT:-768M}'
+          memory: '${BACKEND_MEM_LIMIT:-512M}'
     logging:
       driver: json-file
       options:
@@ -210,43 +196,5 @@ services:
         max-size: '10m'
         max-file: '3'
 
-  # F7 共享缓存：可选伴生服务，默认不启动（profile=cache）。
-  # 启用方式：.env 设置 REDIS_URL=redis://redis:6379 后，
-  #   docker compose --profile cache up -d    （同时拉起 redis 和后端）
-  # 未启用时后端自动降级进程内内存缓存（单实例零依赖）。
-  redis:
-    image: redis:7-alpine
-    container_name: freight-redis
-    restart: unless-stopped
-    profiles: ['cache'] # 默认不启动；docker compose --profile cache up -d 启用
-    command:
-      [
-        'redis-server',
-        '--maxmemory',
-        '128mb',
-        '--maxmemory-policy',
-        'allkeys-lru',
-        '--appendonly',
-        'yes',
-      ]
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: '${REDIS_CPU_LIMIT:-0.5}'
-          memory: '${REDIS_MEM_LIMIT:-128M}'
-    logging:
-      driver: json-file
-      options:
-        max-size: '10m'
-        max-file: '3'
-
 volumes:
   pg-data:
-  redis-data:

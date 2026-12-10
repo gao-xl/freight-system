@@ -9,6 +9,7 @@ const {
   computeFreeTimeExpireAt,
   buildDuplicateOrderPayload,
 } = require('../src/controllers/orderController');
+const { buildV1FclSampleBundle } = require('../src/seedData/fclSamples');
 const {
   normalizeContainerItem,
   summarizeContainers,
@@ -134,4 +135,24 @@ test('normalizeContainerItem & summarizeContainers: 标准化箱型、自动算 
   assert.equal(rollup.cargoWeight, 38.5);
   assert.equal(rollup.cargoVolume, 123.2);
   assert.equal(rollup.packageCount, 700);
+});
+
+test('buildV1FclSampleBundle: 生成出口两箱+水单与进口免箱+待放单完整样本', () => {
+  const bundle = buildV1FclSampleBundle({ now: new Date('2026-09-01T00:00:00Z'), ownerId: 3 });
+  assert.equal(bundle.exportOrder.serviceType, 'fcl');
+  assert.equal(bundle.exportOrder.type, 'export');
+  assert.equal(bundle.importOrder.type, 'import');
+  assert.equal(bundle.importOrder.releaseStatus, 'pending');
+
+  const expRel = bundle.buildExportRelated(101);
+  assert.equal(expRel.containers.length, 2);
+  assert.equal(expRel.containers[0].vgmWeight, 15.4);
+  assert.equal(expRel.billOfLading.blType, 'master');
+  assert.ok(expRel.finances.some((f) => f.feeStatus === 'locked' && f.unitPrice === 2850));
+  assert.equal(expRel.receipt.totalAmount, 5000);
+  assert.equal(expRel.receipt.allocatedAmount, 3000);
+
+  const impRel = bundle.buildImportRelated(102);
+  assert.equal(impRel.containers.length, 1);
+  assert.equal(impRel.release.approvalStatus, 'pending');
 });
