@@ -493,6 +493,7 @@ async function main() {
 }
 
 if (require.main === module) {
+  require('dotenv').config({ path: path.join(BACKEND_ROOT, '.env'), quiet: true });
   main().catch((e) => {
     console.error('[备份失败]', e.message);
     process.exit(1);

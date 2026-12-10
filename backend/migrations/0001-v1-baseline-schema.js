@@ -307,27 +307,30 @@ module.exports = {
     });
     await queryInterface.createTable('UserRoles', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      userId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      roleId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      roleId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
+    await queryInterface.addIndex('UserRoles', ['userId', 'roleId'], { unique: true });
     await queryInterface.createTable('RolePermissions', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      roleId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      permissionId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Permissions', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      roleId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      permissionId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Permissions', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
+    await queryInterface.addIndex('RolePermissions', ['roleId', 'permissionId'], { unique: true });
     await queryInterface.createTable('UserGroups', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      userId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      groupId: { type: Sequelize.INTEGER, allowNull: false, unique: true, references: { model: 'Groups', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      groupId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Groups', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
+    await queryInterface.addIndex('UserGroups', ['userId', 'groupId'], { unique: true });
     await queryInterface.createTable('Sessions', {
-      id: { type: Sequelize.UUID, primaryKey: true, defaultValue: {} },
+      id: { type: Sequelize.UUID, primaryKey: true, defaultValue: Sequelize.UUIDV4 },
       userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
       tokenHash: { type: Sequelize.STRING(64), allowNull: false },
       ver: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },

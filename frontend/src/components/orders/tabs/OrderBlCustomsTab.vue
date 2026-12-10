@@ -184,16 +184,16 @@
           width="120"
         />
         <el-table-column
-          prop="goodsDesc"
-          label="申报品名"
+          prop="remark"
+          label="备注/申报说明"
           min-width="150"
         />
         <el-table-column
-          label="申报金额"
+          label="报关货值"
           width="130"
           align="right"
         >
-          <template #default="{ row }">{{ money(row.declaredValue || 0, row.currency) }}</template>
+          <template #default="{ row }">{{ money(row.customsValue || 0) }}</template>
         </el-table-column>
         <el-table-column
           label="状态"
@@ -325,12 +325,12 @@
         <el-form-item label="HS 编码">
           <el-input v-model="customsForm.hsCode" />
         </el-form-item>
-        <el-form-item label="申报品名">
-          <el-input v-model="customsForm.goodsDesc" />
+        <el-form-item label="备注">
+          <el-input v-model="customsForm.remark" />
         </el-form-item>
-        <el-form-item label="申报金额">
+        <el-form-item label="报关货值">
           <el-input-number
-            v-model="customsForm.declaredValue"
+            v-model="customsForm.customsValue"
             :min="0"
             :precision="2"
             style="width: 100%"
@@ -487,10 +487,9 @@ async function saveBl() {
 function openCustomsDialog() {
   customsForm.value = {
     orderId: props.order.id,
-    type: props.order.type === 'import' ? 'import' : 'export',
-    goodsDesc: props.order.cargoDesc || '',
-    currency: 'USD',
-    declaredValue: 0,
+    type: props.order.type === 'import' ? 'import_clearance' : 'export_clearance',
+    remark: props.order.cargoDesc || '',
+    customsValue: 0,
     status: 'prepared',
   };
   customsDialog.value = true;

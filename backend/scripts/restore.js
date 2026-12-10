@@ -340,6 +340,7 @@ async function main() {
 }
 
 if (require.main === module) {
+  require('dotenv').config({ path: path.join(BACKEND_ROOT, '.env'), quiet: true });
   main().catch((e) => {
     console.error('[恢复失败]', e.message);
     console.error('现有数据未被修改，或可用 freight-prerestore-*.tar.gz 快照退回。');

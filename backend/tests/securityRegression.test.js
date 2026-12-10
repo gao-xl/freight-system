@@ -125,9 +125,9 @@ describe('安全修复回归测试', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // H-01 跨组打印越权：group 范围用户经打印接口读取他组订单 → 数据不得泄漏
+  // H-01 跨组 PDF 导出越权：group 范围用户经固定模板 PDF 接口读取他组订单 → 404 拒绝
   // ---------------------------------------------------------------------------
-  test('H-01 跨组打印越权：group 用户无法经打印渲染读取他组订单数据', async () => {
+  test('H-01 跨组 PDF 越权：group 用户无法经 PDF 接口读取他组订单数据', async () => {
     // 1) 管理员创建独立小组（用于承载一张"他组"订单）
     const g = await api('POST', '/api/groups', adminToken, {
       name: '越权隔离测试组',
@@ -137,62 +137,34 @@ describe('安全修复回归测试', () => {
     assert.equal(g.j.code, 0);
     const grpId = g.j.data.id;
 
-    // 2) 创建一张专用打印模板：仅渲染 order.orderNo（符合当前渲染引擎 schema，
-    //    避免依赖默认模板 legacy 结构，保证断言确定）
-    const tpl = await api('POST', '/api/print-templates', adminToken, {
-      name: '回归-跨组隔离',
-      docType: 'bl',
-      isDefault: false,
-      content: JSON.stringify({
-        blocks: [
-          {
-            type: 'fields',
-            columns: 2,
-            fields: [{ key: 'order.orderNo', label: '订单号', show: true, type: 'text' }],
-          },
-        ],
-      }),
-    });
-    assert.equal(tpl.status, 200, `创建打印模板失败: ${tpl.text}`);
-    assert.equal(tpl.j.code, 0);
-    const tplId = tpl.j.data.id;
-
-    // 3) 直接落库：把种子订单1归属到该小组。
-    //    groupId 属服务端数据范围字段，客户端校验会剥离，故此处经模型直写以构造真实隔离场景。
+    // 2) 直接落库：把种子订单1归属到该小组。
     const { Order } = require('../src/models');
     await Order.update({ groupId: grpId }, { where: { id: 1 } });
 
-    // 4) 正控：admin(dataScope=all) 可读取该订单打印数据
-    const adminPrint = await api(
-      'GET',
-      `/api/print/bl/1?format=html&template=${tplId}`,
-      adminToken
-    );
-    assert.equal(adminPrint.status, 200, 'admin 打印应返回 200');
-    assert.ok(adminPrint.text.includes('SO20260801001'), 'admin 应能打印出该订单单号');
+    // 3) 正控：admin(dataScope=all) 可导出该订单提单确认件 PDF
+    const adminPdf = await fetch(`${BASE}/api/documents/pdf/bl/1`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(adminPdf.status, 200, 'admin 导出 PDF 应返回 200');
+    const pdfBuf = Buffer.from(await adminPdf.arrayBuffer());
+    assert.equal(pdfBuf.subarray(0, 4).toString('ascii'), '%PDF');
 
-    // 5) 反控：operator(dataScope=group，未加入该组) 打印同一订单 → 不得泄漏订单单号
-    const opPrint = await api(
-      'GET',
-      `/api/print/bl/1?format=html&template=${tplId}`,
-      operatorToken
-    );
-    assert.equal(opPrint.status, 200, '跨组操作打印应返回 200（空数据）而非泄漏');
-    assert.ok(!opPrint.text.includes('SO20260801001'), '跨组操作的打印 HTML 不应包含他组订单单号');
+    // 4) 反控：operator(dataScope=group，未加入该组) 导出同一订单 → 必须被 404 拦截
+    const opPdf = await api('GET', '/api/documents/pdf/bl/1', operatorToken);
+    assert.equal(opPdf.status, 404, '跨组导出他组订单 PDF 必须返回 404');
   });
 
   // ---------------------------------------------------------------------------
-  // L-02/L-03 低权限写自定义字段：只读用户（finance 无 order:update）不得改写
+  // L-02/L-03 低权限写订单：仅读权限角色（finance 无 order:update）不得改写订单
   // ---------------------------------------------------------------------------
-  test('L-02/L-03 低权限写自定义字段：只读用户改写订单自定义字段被拒(403)', async () => {
-    // finance 角色仅 order:read，无 order:update
-    const read = await api('GET', '/api/orders/1/custom-fields', financeToken);
-    assert.equal(read.status, 200, '只读用户应可读取订单自定义字段');
+  test('L-02/L-03 低权限写订单：finance 用户改写订单被拒(403)', async () => {
+    const read = await api('GET', '/api/orders/1', financeToken);
+    assert.equal(read.status, 200, '只读订单用户应可读取订单详情');
 
-    const write = await api('PUT', '/api/orders/1/custom-fields', financeToken, {
-      values: { secret: 'x' },
+    const write = await api('PUT', '/api/orders/1', financeToken, {
+      remark: 'unauthorized-edit',
     });
-    assert.equal(write.status, 403, '只读用户写订单自定义字段应返回 403');
+    assert.equal(write.status, 403, '无 order:update 权限的用户修改订单应返回 403');
     assert.equal(write.j.code, 403);
   });
 

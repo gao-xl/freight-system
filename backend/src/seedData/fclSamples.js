@@ -239,15 +239,12 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
           declNo: '514120261909002',
           orderId,
           supplierId: 4,
-          type: 'import',
-          port: '广州南沙港',
+          type: 'import_clearance',
           hsCode: '9031809090',
-          goodsDesc: '精密工业传感器配件',
-          declaredValue: 185000,
-          currency: 'USD',
+          customsValue: 185000,
           status: 'inspecting',
           submitDate: isoDay(-1),
-          remark: '待查验放行',
+          remark: '精密工业传感器配件 · 待查验放行',
         },
         finances: [
           {

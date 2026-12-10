@@ -124,19 +124,19 @@ describe('冒烟测试', () => {
     assert.equal(j.code, 0, '财务创建应返回 code:0');
   });
 
-  test('自动化幂等：二次运行不重复执行', async () => {
-    const r1 = await fetch(`${BASE}/api/automation/run`, { method: 'POST', headers: authH(token) });
-    assert.equal(r1.status, 200);
-    const j1 = await r1.json();
-    assert.equal(j1.code, 0);
+  test('v1.0 核心链路：复制建单与订舱确认书 PDF 导出可用', async () => {
+    const dup = await fetch(`${BASE}/api/orders/1/duplicate`, {
+      method: 'POST',
+      headers: authH(token),
+    });
+    assert.equal(dup.status, 200);
+    const dupJson = await dup.json();
+    assert.equal(dupJson.code, 0);
+    assert.ok(dupJson.data?.id && dupJson.data.status === 'draft');
 
-    const r2 = await fetch(`${BASE}/api/automation/run`, { method: 'POST', headers: authH(token) });
-    assert.equal(r2.status, 200);
-    const j2 = await r2.json();
-    assert.equal(j2.code, 0);
-
-    // 幂等：第二次运行不应再推进或新建应收
-    assert.equal(j2.data.advanced, 0, '二次运行 advanced 应为 0');
-    assert.equal(j2.data.financeCreated, 0, '二次运行 financeCreated 应为 0');
+    const pdf = await fetch(`${BASE}/api/documents/pdf/booking/1`, { headers: authH(token) });
+    assert.equal(pdf.status, 200);
+    const buf = Buffer.from(await pdf.arrayBuffer());
+    assert.equal(buf.subarray(0, 4).toString('ascii'), '%PDF');
   });
 });

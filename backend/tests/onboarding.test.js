@@ -154,7 +154,6 @@ describe('Onboarding 引导系统', () => {
       bookings: 0,
       declarations: 0,
       financeRecords: 0,
-      freightRates: 0,
       companyConfigured: false,
     });
   });
@@ -173,7 +172,6 @@ describe('Onboarding 引导系统', () => {
       bookings: 1,
       declarations: 1,
       financeRecords: 4,
-      freightRates: 1,
     });
   });
 
@@ -187,7 +185,6 @@ describe('Onboarding 引导系统', () => {
     assert.equal(d.bookings, 1);
     assert.equal(d.declarations, 1);
     assert.equal(d.financeRecords, 4);
-    assert.equal(d.freightRates, 1);
   });
 
   test('幂等：重复生成先清后建，计数一致且批次更新', async () => {
@@ -229,7 +226,6 @@ describe('Onboarding 引导系统', () => {
     assert.equal(after.body.data.bookings, 0);
     assert.equal(after.body.data.declarations, 0);
     assert.equal(after.body.data.financeRecords, 0);
-    assert.equal(after.body.data.freightRates, 0);
 
     // 真实客户仍可通过详情读取
     const real = await api('GET', `/api/customers/${realId}`, null, token);
