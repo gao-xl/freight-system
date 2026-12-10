@@ -230,7 +230,7 @@
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
-import { financeStatementAPI, customerAPI, printAPI } from '@/api';
+import { financeStatementAPI, customerAPI, statementPdfAPI } from '@/api';
 import { FIN_DIRECTION, money } from '@/utils/dicts';
 import { useAuthStore } from '@/stores/auth';
 import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
@@ -285,7 +285,7 @@ async function printStatement() {
   const to = `${m}-${String(lastDay).padStart(2, '0')}`;
   try {
     await openPrintDocument(() =>
-      printAPI('statement', 0, { customerId: query.customerId, from, to })
+      statementPdfAPI({ customerId: query.customerId, from, to })
     );
   } catch (error) {
     if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);

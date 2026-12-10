@@ -8,13 +8,9 @@
           <span class="total-badge"
             >共 <strong class="tabular-nums">{{ total }}</strong> 份单据</span
           >
-          <span class="ai-status-pill">
-            <span class="pulse-dot"></span>
-            AI OCR 抽取引擎在线
-          </span>
         </div>
         <p class="page-desc">
-          提单 (B/L)、装箱单、发票等全套海空运物流单证的电子化归档、OCR 字段识别与智能生成
+          提单 (B/L)、装箱单、发票等全套海空运物流单证的电子化归档与状态流转
         </p>
       </div>
       <div class="header-actions">
@@ -23,7 +19,7 @@
           plain
           @click="genDialog = true"
         >
-          <el-icon><MagicStick /></el-icon>从订单智能生成
+          <el-icon><DocumentAdd /></el-icon>按订单生成草稿
         </el-button>
         <el-button
           type="primary"
@@ -88,28 +84,6 @@
             @click="load(1)"
           >
             <el-icon><Search /></el-icon>查询
-          </el-button>
-        </div>
-
-        <div class="content-search-box">
-          <el-input
-            v-model="contentKw"
-            placeholder="全文深度检索 (Word / PDF / Excel)..."
-            clearable
-            style="width: 280px"
-            @keyup.enter="searchContent"
-            @clear="clearSearch"
-          >
-            <template #prefix
-              ><el-icon><Document /></el-icon
-            ></template>
-          </el-input>
-          <el-button
-            type="warning"
-            plain
-            @click="searchContent"
-          >
-            <el-icon><Search /></el-icon>全文提取
           </el-button>
         </div>
       </div>
@@ -306,13 +280,6 @@
               <template v-if="row.filePath">
                 <el-button
                   link
-                  type="success"
-                  size="small"
-                  @click="recognize(row)"
-                  >识别</el-button
-                >
-                <el-button
-                  link
                   type="info"
                   size="small"
                   @click="preview(row)"
@@ -326,23 +293,6 @@
                   >下载</el-button
                 >
               </template>
-
-              <el-button
-                v-if="row.aiStatus === 'done'"
-                link
-                type="warning"
-                size="small"
-                @click="openRecognize(row)"
-                >字段</el-button
-              >
-              <el-button
-                v-if="row.orderId"
-                link
-                type="success"
-                size="small"
-                @click="openGenerate(row)"
-                >AI生成</el-button
-              >
 
               <el-dropdown
                 v-if="(DOC_FLOW[row.status] || []).length"
@@ -542,19 +492,6 @@
         >
       </template>
     </el-dialog>
-
-    <!-- F7 OCR 识别结果抽屉：左栏识别文本，右栏 AI 抽取字段可编辑后应用到订单 -->
-    <DocumentRecognizeDrawer
-      v-model="recognizeVisible"
-      :doc-id="recognizeDocId"
-      @refresh="load()"
-    />
-
-    <!-- Track 1: AI 自动生成单证字段预览抽屉 -->
-    <DocumentGenerateDrawer
-      v-model="generateVisible"
-      :doc-id="generateDocId"
-    />
   </div>
 </template>
 
@@ -570,12 +507,8 @@ import {
   documentPreviewAPI,
   documentGenerateAPI,
   documentChangeStatusAPI,
-  documentSearchAPI,
-  documentRecognizeAPI,
 } from '@/api';
 import { DOC_TYPE, DOC_STATUS, DOC_FLOW, dictText, statusOf } from '@/utils/dicts';
-import DocumentRecognizeDrawer from './DocumentRecognizeDrawer.vue';
-import DocumentGenerateDrawer from './DocumentGenerateDrawer.vue';
 
 const router = useRouter();
 const loading = ref(false);
@@ -585,17 +518,12 @@ const list = ref([]);
 const total = ref(0);
 const orders = ref([]);
 const query = reactive({ page: 1, pageSize: 10, keyword: '', docType: '', status: '' });
-const contentKw = ref('');
 const dialogVisible = ref(false);
 const form = ref({});
 const fileInput = ref(null);
 const uploadTarget = ref(null);
 const genDialog = ref(false);
 const genForm = reactive({ orderId: '', docType: 'bl' });
-const recognizeVisible = ref(false);
-const recognizeDocId = ref(null);
-const generateVisible = ref(false);
-const generateDocId = ref(null);
 
 async function load(page) {
   if (page) query.page = page;
@@ -607,22 +535,6 @@ async function load(page) {
   } finally {
     loading.value = false;
   }
-}
-
-// B5 全文内容搜索
-async function searchContent() {
-  if (!contentKw.value.trim()) return load(1);
-  loading.value = true;
-  try {
-    const data = await documentSearchAPI(contentKw.value.trim());
-    list.value = data.list;
-    total.value = data.total;
-  } finally {
-    loading.value = false;
-  }
-}
-function clearSearch() {
-  load(1);
 }
 
 async function loadOptions() {
@@ -696,23 +608,6 @@ async function remove(row) {
 
 function goOrder(row) {
   if (row.order?.id) router.push(`/orders/${row.order.id}`);
-}
-
-// F7：手动（重新）识别 + 打开识别结果抽屉
-async function recognize(row) {
-  await documentRecognizeAPI(row.id);
-  ElMessage.success('识别已开始，稍后点击「字段」查看结果');
-  load();
-}
-function openRecognize(row) {
-  recognizeDocId.value = row.id;
-  recognizeVisible.value = true;
-}
-
-// Track 1: 打开 AI 自动生成字段预览抽屉
-function openGenerate(row) {
-  generateDocId.value = row.id;
-  generateVisible.value = true;
 }
 
 // 从订单一键生成单证草稿

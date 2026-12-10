@@ -687,49 +687,10 @@
         <BackupRestore />
       </el-tab-pane>
       <el-tab-pane
-        label="运维中心"
+        label="系统自检"
         name="ops"
       >
         <div class="ops-band">
-          <div class="ops-status">
-            <span class="ops-label">实时快照</span>
-            <template v-if="opsSnapshot">
-              <span class="ops-chip">QPS {{ opsSnapshot.rates?.qps }}</span>
-              <span
-                class="ops-chip"
-                :class="
-                  (opsSnapshot.rates?.errorRate5xx || 0) >= 5
-                    ? 'bad'
-                    : opsSnapshot.rates?.errorRate5xx > 0
-                      ? 'warn'
-                      : ''
-                "
-                >5xx {{ opsSnapshot.rates?.errorRate5xx }}%</span
-              >
-              <span
-                class="ops-chip"
-                :class="
-                  (opsSnapshot.db?.usedPct || 0) >= 90
-                    ? 'bad'
-                    : opsSnapshot.db?.usedPct >= 54
-                      ? 'warn'
-                      : ''
-                "
-                >DB池 {{ opsSnapshot.db?.usedPct }}%</span
-              >
-              <span
-                class="ops-chip"
-                :class="(opsSnapshot.process?.eventLoopLagMs || 0) >= 200 ? 'bad' : 'ok'"
-                >事件循环 {{ opsSnapshot.process?.eventLoopLagMs }}ms</span
-              >
-              <span class="ops-chip">在途预警 {{ opsSnapshot.alerts?.active ?? '-' }}</span>
-            </template>
-            <span
-              v-else
-              class="ops-chip dim"
-              >快照未加载</span
-            >
-          </div>
           <div class="ops-card-grid">
             <div
               v-for="c in opsCards"
@@ -739,7 +700,7 @@
             >
               <el-icon
                 :size="26"
-                color="#409eff"
+                color="var(--accent)"
                 ><component :is="c.icon"
               /></el-icon>
               <div class="ops-card-body">
@@ -748,17 +709,6 @@
               </div>
               <el-icon class="ops-arrow"><ArrowRight /></el-icon>
             </div>
-          </div>
-          <div class="ops-actions">
-            <el-button
-              type="warning"
-              :loading="escalating"
-              @click="runEscalate"
-              ><el-icon><Top /></el-icon>手动扫描流程节点超时</el-button
-            >
-            <el-button @click="loadOps"
-              ><el-icon><Refresh /></el-icon>刷新快照</el-button
-            >
           </div>
         </div>
       </el-tab-pane>
@@ -1018,24 +968,15 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { userAPI, roleAPI, permissionAPI, auditLogAPI, numberSegmentAPI, securityAPI } from '@/api';
-import { monitorAPI } from '@/api/monitor';
 import DemoDataManager from '@/components/DemoDataManager.vue';
 import BackupRestore from '@/components/BackupRestore.vue';
 
 const router = useRouter();
 const tab = ref('users');
-const goPrintDesigner = () => router.push('/system/print-templates');
 const goGroups = () => router.push('/system/groups');
-const goCustomFields = () => router.push('/system/custom-fields');
 const goCompany = () => router.push('/system/company');
-const goNotification = () => router.push('/system/notification-settings');
-const goAiSettings = () => router.push('/system/ai-settings');
-// P3-4 运维中心入口
 const goHealth = () => router.push('/system/health');
-const goOpsMonitor = () => router.push('/system/monitor');
 const goSecurity = () => router.push('/system/security-check');
-const opsSnapshot = ref(null);
-const escalating = ref(false);
 const users = ref([]);
 const roles = ref([]);
 const permissions = ref([]);
@@ -1310,52 +1251,24 @@ onMounted(async () => {
   loadAudit();
   loadNumberSegs();
   loadSecurity();
-  loadOps();
 });
 
-// P3-4 运维中心：拉取运行态快照 + 触发节点升级扫描
-async function loadOps() {
-  try {
-    const res = await monitorAPI.snapshot();
-    opsSnapshot.value = res.data;
-  } catch (e) {
-    opsSnapshot.value = null;
-  }
-}
-async function runEscalate() {
-  escalating.value = true;
-  try {
-    const r = await monitorAPI.runEscalate();
-    ElMessage.success(`节点升级扫描完成：升级 ${r.escalated} 条，结案 ${r.resolved} 条`);
-    loadOps();
-  } catch (e) {
-    /* 拦截器已提示 */
-  } finally {
-    escalating.value = false;
-  }
-}
 const opsCards = [
-  {
-    icon: 'Monitor',
-    title: '运维监控',
-    desc: 'QPS、延迟、DB 连接池、告警规则与流程节点超时自动升级',
-    to: 'goOpsMonitor',
-  },
   {
     icon: 'DataLine',
     title: '系统健康',
-    desc: '数据库/缓存/磁盘等健康检查与一键自检',
+    desc: '数据库与磁盘空间健康检查与自检',
     to: 'goHealth',
   },
   {
     icon: 'Lock',
     title: '安全检测',
-    desc: '越权访问、敏感字段、备份检查等安全基线扫描',
+    desc: '越权访问、敏感配置与备份基线扫描',
     to: 'goSecurity',
   },
 ];
 function gotoOps(card) {
-  ({ goOpsMonitor, goHealth, goSecurity })[card.to]();
+  ({ goHealth, goSecurity })[card.to]();
 }
 
 // S4 安全设置（2FA 开关 + SMTP 配置）

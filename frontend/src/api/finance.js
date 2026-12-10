@@ -17,7 +17,15 @@ export const financeAPI = {
 };
 export const financeBatchAPI = (data) => request.post('/finance/batch', data); // N1 批量建费
 export const financePaymentAPI = (data) => request.post('/finance/payments', data); // N3 收款核销
-export const financePushVoucherAPI = (ids) => request.post('/finance/push-voucher', { ids }); // 凭证推流
+export const financeLockAPI = (id) => request.post(`/finance/${id}/lock`);
+export const financeUnlockAPI = (id) => request.post(`/finance/${id}/unlock`);
+export const financeLockOrderFeesAPI = (orderId) => request.post(`/finance/orders/${orderId}/lock-fees`);
+export const receiptAPI = {
+  list: (params) => request.get('/finance/receipts', { params }),
+  get: (id) => request.get(`/finance/receipts/${id}`),
+  create: (data) => request.post('/finance/receipts', data),
+  allocate: (id, data) => request.post(`/finance/receipts/${id}/allocate`, data),
+};
 export const feeTemplateAPI = crud('fee-templates'); // N1 费用模板
 export const financeSummaryAPI = () => request.get('/finance/summary');
 export const financeAgingAPI = () => request.get('/finance/aging'); // N5 AR 账龄
@@ -34,11 +42,6 @@ export const invoiceAPI = {
   issue: (id) => request.post(`/finance/invoices/${id}/issue`),
   batchIssue: (ids) => request.post('/finance/invoices/batch-issue', { ids }), // E3 批量开票
   cancel: (id) => request.post(`/finance/invoices/${id}/cancel`),
-  // 数电票批量导入文件
-  digitalTaxPreview: (invoiceIds) =>
-    request.post('/finance/invoices/digital-tax-preview', { invoiceIds }),
-  digitalTaxExport: (data) =>
-    request.post('/finance/invoices/digital-tax-export', data, { responseType: 'blob' }),
 };
 export const financeWriteoffAPI = (id, data) => request.post(`/finance/${id}/writeoff`, data);
 export const financeBatchWriteoffAPI = (ids, amount) =>

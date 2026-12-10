@@ -12,7 +12,6 @@ const crud = (resource) => ({
 });
 
 export const documentAPI = crud('documents');
-export const documentSearchAPI = (q) => request.get('/documents/search', { params: { q } });
 export const documentGenerateAPI = (params) => request.get('/documents/generate', { params });
 export const documentChangeStatusAPI = (id, to) => request.post(`/documents/${id}/status`, { to });
 export const documentUploadAPI = (id, formData) =>
@@ -23,12 +22,19 @@ export const documentDownloadAPI = (id) =>
   request.get(`/documents/${id}/download`, { responseType: 'blob' });
 export const documentPreviewAPI = (id) =>
   request.get(`/documents/${id}/file`, { responseType: 'blob' });
-// F7 OCR 单据识别
-export const documentCrossCheckAPI = (docIds) =>
-  request.post('/documents/ai-crosscheck', { docIds });
-export const documentRecognizeAPI = (id) => request.post(`/documents/${id}/recognize`);
-export const documentApplyAI = (id, data) => request.post(`/documents/${id}/apply`, data);
-// Track 1: AI 自动生成单证字段（预览，不落库）
-export const documentAIGenerateAPI = (id) => request.post(`/documents/${id}/ai-generate`);
-// Track 1: 一键落单 + 套打（提交确认后的字段）
-export const documentAIApplyAPI = (id, data) => request.post(`/documents/${id}/ai-apply`, data);
+
+// Excel 批量导入（客户/供应商/订单）
+export const importTemplateAPI = (biz) =>
+  request.get(`/import/templates/${biz}`, { responseType: 'blob' });
+export const importFileAPI = (biz, formData) =>
+  request.post(`/import/${biz}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+
+// 4 套固定格式商务 PDF（pdfkit 后端直出）
+export const bookingPdfAPI = (orderId) =>
+  request.get(`/documents/pdf/booking/${orderId}`, { responseType: 'blob' });
+export const blPdfAPI = (orderId) =>
+  request.get(`/documents/pdf/bl/${orderId}`, { responseType: 'blob' });
+export const debitNotePdfAPI = (orderId) =>
+  request.get(`/documents/pdf/debit-note/${orderId}`, { responseType: 'blob' });
+export const statementPdfAPI = (params) =>
+  request.get('/documents/pdf/statement', { params, responseType: 'blob' });

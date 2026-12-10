@@ -13,6 +13,7 @@ const crud = (resource) => ({
 
 export const customerAPI = crud('customers');
 export const customerOverviewAPI = (id) => request.get(`/customers/${id}/overview`); // N4 客户360°
+export const customerCreditSummaryAPI = (id) => request.get(`/customers/${id}/credit-summary`);
 export const customerStatsAPI = () => request.get('/customers/stats');
 export const customerPendingFollowsAPI = () => request.get('/customers/pending-follows');
 export const customerImportAPI = (formData) =>

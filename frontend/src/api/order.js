@@ -13,6 +13,8 @@ const crud = (resource) => ({
 });
 
 export const orderAPI = crud('orders');
+export const orderDuplicateAPI = (id) => request.post(`/orders/${id}/duplicate`);
+export const orderBlDefaultsAPI = (orderId) => request.get(`/orders/${orderId}/bl-defaults`);
 export const orderDetailAPI = (id) => request.get(`/orders/${id}/detail`);
 export const orderTimelineAPI = (id) => request.get(`/orders/${id}/timeline`);
 export const orderFlowAPI = (id) => request.get(`/orders/${id}/flow`);
@@ -44,5 +46,7 @@ export const releaseAPI = {
   records: (orderId) => request.get(`/release/orders/${orderId}`),
   apply: (orderId, data) => request.post(`/orders/${orderId}/release`, data),
   approve: (id, data) => request.post(`/release/${id}/approve`, data),
+  revoke: (orderId, data) => request.post(`/orders/${orderId}/release/revoke`, data),
+  deliver: (orderId, data) => request.post(`/orders/${orderId}/release/deliver`, data),
   batchApprove: (ids, data) => request.post('/release/batch-approve', { ids, ...data }), // E3 批量审批放单
 };

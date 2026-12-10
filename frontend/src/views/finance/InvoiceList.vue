@@ -99,15 +99,6 @@
           >
             <el-icon><Check /></el-icon>批量开具
           </el-button>
-          <el-button
-            v-permission="'finance:read'"
-            type="warning"
-            size="small"
-            plain
-            @click="openDigitalTax"
-          >
-            <el-icon><Download /></el-icon>导出数电票 XML
-          </el-button>
         </div>
       </div>
     </transition>
@@ -525,22 +516,15 @@
         </el-table>
       </template>
     </el-dialog>
-
-    <!-- 数电票导出对话框 -->
-    <DigitalTaxExportDialog
-      v-model="dtaxVisible"
-      :invoice-ids="dtaxIds"
-    />
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { invoiceAPI, financeAPI, orderAPI, printAPI } from '@/api';
+import { invoiceAPI, financeAPI, orderAPI, debitNotePdfAPI } from '@/api';
 import { FIN_CATEGORY, FIN_STATUS, TRANSPORT_SCOPE, dictText, money } from '@/utils/dicts';
 import { taxRateLabel, resolveTaxRate } from '@/utils/taxRate';
-import DigitalTaxExportDialog from './DigitalTaxExportDialog.vue';
 import { useAuthStore } from '@/stores/auth';
 import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
 
@@ -556,11 +540,7 @@ const query = reactive({ page: 1, pageSize: 10, invoiceType: null, status: null,
 const list = ref([]);
 const total = ref(0);
 const loading = ref(false);
-
-// 数电票导出
 const selectedRows = ref([]);
-const dtaxVisible = ref(false);
-const dtaxIds = ref([]);
 
 async function load(page) {
   query.page = page || 1;
@@ -637,11 +617,15 @@ async function doCancel(row) {
 }
 async function printInv(row) {
   if (!auth.isPdfEnabled) {
-    ElMessage.warning('PDF 功能已关闭（服务器低配可选项），请开启后再打印');
+    ElMessage.warning('PDF 功能已关闭，请开启后再导出');
+    return;
+  }
+  if (!row.orderId) {
+    ElMessage.warning('该发票未关联订单，暂不支持按订单导出费用账单 PDF');
     return;
   }
   try {
-    await openPrintDocument(() => printAPI('invoice', row.id));
+    await openPrintDocument(() => debitNotePdfAPI(row.orderId));
   } catch (error) {
     if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);
   }
@@ -649,11 +633,6 @@ async function printInv(row) {
 
 function onSelectionChange(rows) {
   selectedRows.value = rows;
-}
-function openDigitalTax() {
-  if (!selectedRows.value.length) return;
-  dtaxIds.value = selectedRows.value.map((r) => r.id);
-  dtaxVisible.value = true;
 }
 
 const detailVisible = ref(false);

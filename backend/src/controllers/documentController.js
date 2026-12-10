@@ -2,7 +2,21 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 const { v4: uuidv4 } = require('uuid');
-const { Document, Order, Customer, Booking, BillOfLading } = require('../services/dataAccess');
+const {
+  Document,
+  Order,
+  Customer,
+  Booking,
+  BillOfLading,
+  OrderContainer,
+  FinanceRecord,
+} = require('../services/dataAccess');
+const {
+  renderBookingPdf,
+  renderBlConfirmPdf,
+  renderDebitNotePdf,
+  renderStatementPdf,
+} = require('../domains/document/pdfTemplates');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { scopedWhere, scopedFindOne } = require('../middleware/dataScope');
@@ -211,6 +225,113 @@ const preview = asyncHandler(async (req, res) => {
 });
 
 
+// 固定业务 PDF 模板输出（订舱确认书 / 提单确认件 / 账单 / 客户对账单）
+function sendPdfBuffer(res, filename, buf) {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(filename)}"`);
+  res.send(buf);
+}
+
+const pdfBooking = asyncHandler(async (req, res) => {
+  const order = await scopedFindOne(req, Order, { id: req.params.orderId }, [
+    { model: Customer, as: 'customer', attributes: ['id', 'code', 'name', 'address'] },
+  ]);
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  const containers = await OrderContainer.findAll({
+    where: { orderId: order.id },
+    order: [['id', 'ASC']],
+  });
+  const buf = await renderBookingPdf({ order, customer: order.customer || {}, containers });
+  sendPdfBuffer(res, `booking_${order.orderNo || order.id}.pdf`, buf);
+});
+
+const pdfBlConfirm = asyncHandler(async (req, res) => {
+  const order = await scopedFindOne(req, Order, { id: req.params.orderId }, [
+    { model: Customer, as: 'customer', attributes: ['id', 'code', 'name', 'address'] },
+  ]);
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  const [bl, containers] = await Promise.all([
+    BillOfLading.findOne({
+      where: { orderId: order.id },
+      order: [
+        ['blType', 'ASC'],
+        ['id', 'DESC'],
+      ],
+    }),
+    OrderContainer.findAll({ where: { orderId: order.id }, order: [['id', 'ASC']] }),
+  ]);
+  const buf = await renderBlConfirmPdf({
+    order,
+    customer: order.customer || {},
+    bl: bl || {},
+    containers,
+  });
+  sendPdfBuffer(res, `bl_${order.orderNo || order.id}.pdf`, buf);
+});
+
+const pdfDebitNote = asyncHandler(async (req, res) => {
+  const order = await scopedFindOne(req, Order, { id: req.params.orderId }, [
+    { model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] },
+  ]);
+  if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  const items = await FinanceRecord.findAll({
+    where: { orderId: order.id, direction: 'receivable' },
+    order: [['id', 'ASC']],
+  });
+  const totalsByCurrency = {};
+  for (const r of items) {
+    const cur = String(r.currency || 'USD').toUpperCase();
+    if (!totalsByCurrency[cur]) totalsByCurrency[cur] = { total: 0, paid: 0, balance: 0 };
+    const amt = Number(r.amount || 0);
+    const paid = Number(r.paidAmount || 0);
+    totalsByCurrency[cur].total += amt;
+    totalsByCurrency[cur].paid += paid;
+    totalsByCurrency[cur].balance += Math.max(0, amt - paid);
+  }
+  const buf = await renderDebitNotePdf({
+    order,
+    customer: order.customer || {},
+    items,
+    totalsByCurrency,
+  });
+  sendPdfBuffer(res, `debit_note_${order.orderNo || order.id}.pdf`, buf);
+});
+
+const pdfStatement = asyncHandler(async (req, res) => {
+  const { customerId, month } = req.query;
+  if (!customerId) return fail(res, '请指定 customerId', 1, 400);
+  const customer = await scopedFindOne(req, Customer, { id: customerId });
+  if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
+  const finWhere = await scopedWhere(req, {
+    direction: 'receivable',
+    ...(month ? { settleMonth: String(month) } : {}),
+  });
+  const items = await FinanceRecord.findAll({
+    where: finWhere,
+    include: [
+      {
+        model: Order,
+        as: 'order',
+        attributes: ['id', 'orderNo', 'customerId'],
+        where: { customerId: customer.id },
+      },
+    ],
+    order: [['id', 'ASC']],
+  });
+  const totalsByCurrency = {};
+  for (const r of items) {
+    const cur = String(r.currency || 'USD').toUpperCase();
+    if (!totalsByCurrency[cur]) totalsByCurrency[cur] = { total: 0, paid: 0, balance: 0 };
+    const amt = Number(r.amount || 0);
+    const paid = Number(r.paidAmount || 0);
+    totalsByCurrency[cur].total += amt;
+    totalsByCurrency[cur].paid += paid;
+    totalsByCurrency[cur].balance += Math.max(0, amt - paid);
+  }
+  const buf = await renderStatementPdf({ customer, month: month || '', items, totalsByCurrency });
+  sendPdfBuffer(res, `statement_${customer.code || customer.id}_${month || 'all'}.pdf`, buf);
+});
+
 module.exports = {
   ...base,
   upload,
@@ -219,5 +340,9 @@ module.exports = {
   preview,
   generate,
   changeStatus,
+  pdfBooking,
+  pdfBlConfirm,
+  pdfDebitNote,
+  pdfStatement,
   DOC_FLOW,
 };

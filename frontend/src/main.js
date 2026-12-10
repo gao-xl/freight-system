@@ -4,11 +4,15 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
+import { initTheme } from './composables/useTheme';
+import 'element-plus/theme-chalk/dark/css-vars.css';
 import './styles/index.css';
-// 引导体系 Design Tokens（Spec §8 扩展 Token：--onboard-* / --health-* / --help-* 等）
+// 引导体系 Design Tokens（双主题语义 Token）
 import './styles/design-tokens.css';
 // Driver.js 带跑气泡主题适配
 import './styles/tour.css';
+
+initTheme();
 
 // 按需引入 Element Plus 图标：只注册实际使用到的 77 个（替代全量 293 个）
 // 白名单来源：scripts/collect-icons.js 扫描模板/meta.icon 的结果。
@@ -58,6 +62,7 @@ import {
   Message,
   Money,
   Monitor,
+  Moon,
   Odometer,
   OfficeBuilding,
   Picture,
@@ -79,6 +84,7 @@ import {
   Share,
   Ship,
   Stamp,
+  Sunny,
   SwitchButton,
   Ticket,
   Tickets,
@@ -147,6 +153,7 @@ const usedIcons = {
   Message,
   Money,
   Monitor,
+  Moon,
   Odometer,
   OfficeBuilding,
   Picture,
@@ -168,6 +175,7 @@ const usedIcons = {
   Share,
   Ship,
   Stamp,
+  Sunny,
   SwitchButton,
   Ticket,
   Tickets,

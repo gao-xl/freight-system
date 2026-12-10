@@ -704,6 +704,12 @@
           >
         </div>
         <div class="right-btn">
+          <el-button
+            type="primary"
+            plain
+            @click="receiptDrawerOpen = true"
+            ><el-icon><Tickets /></el-icon>收款水单/拆分核销</el-button
+          >
           <el-button @click="exportExcel"
             ><el-icon><Download /></el-icon>导出Excel</el-button
           >
@@ -851,6 +857,20 @@
           </template>
         </el-table-column>
         <el-table-column
+          label="锁费"
+          width="84"
+        >
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.feeStatus === 'locked' ? 'warning' : 'info'"
+              effect="plain"
+            >
+              {{ row.feeStatus === 'locked' ? '已锁' : '草稿' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
           label="操作"
           width="260"
           fixed="right"
@@ -891,6 +911,19 @@
               </span>
             </el-tooltip>
             <template v-else>
+              <el-button
+                v-if="row.feeStatus !== 'locked'"
+                link
+                type="warning"
+                @click="toggleFeeLock(row, true)"
+                >锁费</el-button
+              >
+              <el-button
+                v-else
+                link
+                @click="toggleFeeLock(row, false)"
+                >解锁</el-button
+              >
               <el-button
                 link
                 type="primary"
@@ -1557,6 +1590,11 @@
         <el-button @click="fxDialog = false">关闭</el-button>
       </template>
     </el-dialog>
+    <!-- 收款水单与跨单拆分核销抽屉 -->
+    <ReceiptAllocateDrawer
+      v-model="receiptDrawerOpen"
+      @allocated="load()"
+    />
   </div>
 </template>
 
@@ -1590,8 +1628,10 @@ import {
   financeReverseAPI,
   exchangeRateAPI,
   systemDefaultsAPI,
-  financePushVoucherAPI,
+  financeLockAPI,
+  financeUnlockAPI,
 } from '@/api';
+import ReceiptAllocateDrawer from '@/components/finance/ReceiptAllocateDrawer.vue';
 import {
   FIN_DIRECTION,
   FIN_CATEGORY,
@@ -1624,7 +1664,15 @@ const list = ref([]);
 const curLoading = ref(false);
 const currency = ref({ list: [], total: null });
 const multiple = ref([]);
+const receiptDrawerOpen = ref(false);
 const writeoffDialog = ref(false);
+
+async function toggleFeeLock(row, lock) {
+  if (lock) await financeLockAPI(row.id);
+  else await financeUnlockAPI(row.id);
+  ElMessage.success(lock ? '费用已锁定' : '费用已解锁');
+  load();
+}
 const writingoff = ref(false);
 const writeoffAmount = ref(null);
 
