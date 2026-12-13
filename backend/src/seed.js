@@ -21,9 +21,17 @@ const {
   Permission,
   UserRole,
   RolePermission,
+  FlowNode,
+  PortMaster,
+  ExchangeRate,
 } = require('./models');
 const { buildPermissions, buildRoles, buildRolePermissionMap } = require('./seedData/rbac');
 const { buildV1FclSampleBundle } = require('./seedData/fclSamples');
+const {
+  DEFAULT_FLOW_NODES,
+  DEFAULT_PORTS,
+  BASE_EXCHANGE_RATES,
+} = require('./seedData/referenceData');
 
 async function seed() {
   await sequelize.sync({ force: true });
@@ -738,6 +746,12 @@ async function seed() {
     userRoles.push({ userId: u.id, roleId: roleByCode[rc] });
   }
   await UserRole.bulkCreate(userRoles);
+
+  // 基础字典数据：复用 seedData/referenceData.js 单一数据源（节点/港口/当月汇率）
+  const monthStart = `${new Date().toISOString().slice(0, 7)}-01`;
+  await FlowNode.bulkCreate(DEFAULT_FLOW_NODES);
+  await PortMaster.bulkCreate(DEFAULT_PORTS);
+  await ExchangeRate.bulkCreate(BASE_EXCHANGE_RATES.map((r) => ({ ...r, rateDate: monthStart })));
 
   console.log('演示数据初始化完成');
   console.log(

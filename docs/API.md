@@ -32,9 +32,9 @@
 
 ## 5. 放单控制
 
-- `POST /api/release/apply` —— 发起放单（本单应收全额核销完成自动批准，存在未收则转人工审批）
+- `POST /api/orders/:id/release` —— 发起放单（本单应收全额核销完成自动批准，存在未收则转人工审批）
 - `POST /api/release/:id/approve` —— 经理审批批准或驳回
-- `GET /api/orders/:id/release-records` —— 查询放单台账、分币种未收与客户信用警示
+- `GET /api/release` · `GET /api/release/orders/:id` —— 查询放单列表、放单台账、分币种未收与客户信用警示
 - `POST /api/orders/:id/release/revoke` —— 撤销已批准但未交付的放单（解除财务放单锁定）
 - `POST /api/orders/:id/release/deliver` —— 登记电放/快递/当面实际交付凭证
 

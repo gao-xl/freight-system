@@ -299,8 +299,7 @@ async function loadData() {
 watch(() => props.order?.id, () => loadData(), { immediate: true });
 
 async function submitApply() {
-  const res = await releaseAPI.apply({
-    orderId: props.order.id,
+  const res = await releaseAPI.apply(props.order.id, {
     releaseType: applyForm.value.releaseType,
     remark: applyForm.value.remark,
   });

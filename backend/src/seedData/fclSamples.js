@@ -34,7 +34,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
     cargoWeight: 23.6,
     cargoVolume: 112.5,
     packageCount: 640,
-    containerNo: 'CSNU4001001,CSNU4001002',
+    containerNo: 'CSNU4001005,CSNU4001010',
     etd: isoDay(3),
     eta: isoDay(28),
     siCutoff: isoDateTime(20),
@@ -79,7 +79,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
     cargoWeight: 18.2,
     cargoVolume: 48.0,
     packageCount: 210,
-    containerNo: 'MSKU7700123',
+    containerNo: 'MSKU7700125',
     etd: isoDay(-8),
     eta: isoDay(-2),
     atd: isoDay(-8),
@@ -103,7 +103,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
         containers: [
           {
             orderId,
-            containerNo: 'CSNU4001001',
+            containerNo: 'CSNU4001005',
             sealNo: 'COS901101',
             sizeType: '40HQ',
             cargoDesc: '针织成衣（第1箱）',
@@ -116,7 +116,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
           },
           {
             orderId,
-            containerNo: 'CSNU4001002',
+            containerNo: 'CSNU4001010',
             sealNo: 'COS901102',
             sizeType: '40HQ',
             cargoDesc: '家纺面料（第2箱）',
@@ -134,7 +134,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
           blType: 'master',
           vessel: 'COSCO SHIPPING GALAXY',
           voyage: '045W',
-          containerNo: 'CSNU4001001,CSNU4001002',
+          containerNo: 'CSNU4001005,CSNU4001010',
           packageCount: 640,
           grossWeight: 23.6,
           volume: 112.5,
@@ -223,7 +223,7 @@ function buildV1FclSampleBundle({ now = new Date(), ownerId = 3, groupId = null 
         containers: [
           {
             orderId,
-            containerNo: 'MSKU7700123',
+            containerNo: 'MSKU7700125',
             sealNo: 'MSK550291',
             sizeType: '40GP',
             cargoDesc: '精密工业传感器配件',
