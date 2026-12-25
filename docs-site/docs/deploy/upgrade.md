@@ -19,20 +19,21 @@ npm run dev                    # 或 docker compose 重建
 
 ## 迁移文件
 
-`backend/migrations/` 按时间戳命名，当前 11 个：
+`backend/migrations/` 按递增序号命名，当前 12 个：
 
 ```
-20260807000000-initial              基础表
-20260807000001-data-scope-columns   groupId/ownerId
-20260807000002-api-keys             API Key
-20260807000003-finance-local-amount 汇率本币字段
-20260807000004-custom-fields-columns customFields 列
-20260807000005-freight-rates        本地运价
-20260808000006-business-rules       规则引擎
-20260808000007-settle-month         账期月份
-20260808000008-workflow-configs     流程配置
-20260808000009-report-definitions   报表定义
-20260808000010-soft-delete-version  软删除+乐观锁
+0001-v1-baseline-schema.js                         v1.0 基线表结构
+0002-v1-seed-reference.js                          参考数据与 RBAC 种子
+0003-onboarding-state.js                           首次初始化向导状态
+0004-ai-automation-schema.js                       AI 智能抽取基础表
+0005-v1.1-single-team-upgrade.js                   单团队生产级升级（pg_trgm/外键/JSONB/IM/水单核销）
+0006-v1.2-role-workbenches-and-module-assembly.js  分角色工作台与模块装配中心
+0007-commission-rebate.js                          销售佣金与返佣
+0008-accounting-period-year-close-and-change-orders.js 会计关账锁、年结与费用变更单
+0009-vat-auto-invoicing.js                         数电票自动开票与税目配置
+0010-port-facilities-and-qingdao-master.js         港口/场站设施与青岛港主数据
+0011-depot-sync-connectors-and-logs.js             场站同步连接器与流水日志
+0012-automation-center.js                          业务自动化中心（AutomationRules/RunLogs）
 ```
 
 ## 升级注意

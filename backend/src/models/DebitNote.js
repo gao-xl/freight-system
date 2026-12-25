@@ -8,6 +8,7 @@ const DebitNote = sequelize.define(
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     debitNoteNo: { type: DataTypes.STRING(50), unique: true, allowNull: false },
     supplierId: { type: DataTypes.INTEGER },
+    ourTitleId: { type: DataTypes.INTEGER, allowNull: true }, // 我方结算抬头
     orderId: { type: DataTypes.INTEGER },
     blId: { type: DataTypes.INTEGER },
     amount: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
@@ -15,7 +16,25 @@ const DebitNote = sequelize.define(
     taxRate: { type: DataTypes.DECIMAL(5, 2), defaultValue: 0 },
     taxAmount: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
     totalAmount: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
-    items: { type: DataTypes.TEXT },
+    items: {
+      type: DataTypes.JSONB,
+      get() {
+        const raw = this.getDataValue('items');
+        if (raw == null) return raw;
+        return typeof raw === 'string' ? raw : JSON.stringify(raw);
+      },
+      set(val) {
+        if (typeof val === 'string') {
+          try {
+            this.setDataValue('items', JSON.parse(val));
+          } catch {
+            this.setDataValue('items', []);
+          }
+        } else {
+          this.setDataValue('items', val);
+        }
+      },
+    },
     status: { type: DataTypes.ENUM('draft', 'issued', 'paid', 'cancelled'), defaultValue: 'draft' },
     issuedAt: { type: DataTypes.DATE },
     remark: { type: DataTypes.TEXT },

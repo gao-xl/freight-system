@@ -126,13 +126,14 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { User, Lock } from '@element-plus/icons-vue';
 import { useAuthStore } from '@/stores/auth';
 import { safeHome } from '@/router';
 import { send2faAPI, verify2faAPI } from '@/api';
+import { getInitStatus } from '@/api/onboarding';
 
 const router = useRouter();
 const route = useRoute();
@@ -151,6 +152,17 @@ const countdown = ref(0);
 let timer = null;
 
 const channelHint = ref('');
+
+onMounted(async () => {
+  try {
+    const status = await getInitStatus();
+    if (status?.needsSetup) {
+      router.replace('/onboarding');
+    }
+  } catch {
+    /* 探测失败不影响正常登录 */
+  }
+});
 
 // 校验 redirect 目标对当前用户是否可访问，避免跳到无权限页造成 403 死循环
 function resolveHome() {
@@ -329,7 +341,7 @@ function backToLogin() {
 .form-box {
   width: 100%;
   max-width: 380px;
-  background: #fff;
+  background: var(--bg-surface);
   border-radius: var(--radius-xl);
   padding: 40px 36px 32px;
   box-shadow: var(--shadow-lg);

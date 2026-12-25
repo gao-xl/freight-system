@@ -18,6 +18,7 @@ const cron = require('node-cron');
 const { createBackup, humanSize, latestVerifiedFullBackup } = require('../../scripts/backup');
 const { backupDir } = require('./backupRestoreService');
 const { emit } = require('./eventBus');
+const { withAdvisoryLock } = require('./distributedLock');
 const { logger } = require('../utils/logger');
 const config = require('../config');
 
@@ -119,7 +120,7 @@ function startBackupScheduler() {
     track(
       (async () => {
         try {
-          await fn();
+          await withAdvisoryLock(`backup_scheduler:${label}`, fn);
         } catch (e) {
           logger.error(`[BACKUP] ${label}执行失败`, { message: e.message });
           emit('backup.failed', { label, message: e.message, time: new Date().toISOString() });

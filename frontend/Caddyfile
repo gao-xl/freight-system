@@ -1,0 +1,81 @@
+# 直连 HTTPS 自动证书反代配置（启用方式：docker compose --profile caddy up -d）
+# 无需额外网关中间件，Caddy 原生自动化申请并续期 Let's Encrypt / ZeroSSL 证书
+
+{$DOMAIN:localhost} {
+	encode gzip zstd
+
+	# TLS 1.3 优先 & 安全响应头
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+		-Server
+	}
+
+	# 拦截常见漏洞扫描路径
+	@scanners path_regexp (?i)(\.env|\.git|wp-admin|wp-login|phpmyadmin|\.php$|actuator|solr|cgi-bin)
+	respond @scanners 404
+
+	# 备份恢复端点单独放宽请求体上限
+	@restore path /api/system/restore
+	handle @restore {
+		request_body {
+			max_size 550MB
+		}
+		reverse_proxy {$BACKEND_UPSTREAMS:backend:3000} {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up -X-Network-Zone
+		}
+	}
+
+	# 业务 API 反代（强制剥离客户端伪造的 X-Network-Zone，覆写 X-Real-IP，启用就绪探针与故障摘除）
+	handle /api/* {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy {$BACKEND_UPSTREAMS:backend:3000} {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up -X-Network-Zone
+			health_uri /api/health/ready
+			health_interval 15s
+			health_timeout 5s
+			fail_duration 30s
+			max_fails 3
+			lb_try_duration 5s
+		}
+	}
+
+	# 文档路由（由后端控制仅内网/admin 访问）
+	handle /api-docs* {
+		reverse_proxy {$BACKEND_UPSTREAMS:backend:3000} {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up -X-Network-Zone
+		}
+	}
+	handle /openapi.json {
+		reverse_proxy {$BACKEND_UPSTREAMS:backend:3000} {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up -X-Network-Zone
+		}
+	}
+
+	# 其余静态 SPA 页面反代到 frontend 容器
+	handle {
+		reverse_proxy frontend:80 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up -X-Network-Zone
+		}
+	}
+}

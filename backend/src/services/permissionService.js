@@ -1,14 +1,29 @@
 const { User, Role, Permission } = require('../models');
+const config = require('../config');
+const { TtlCache } = require('../core/ttlCache');
+const clusterSync = require('./clusterSync');
 
-// 内存缓存：userId -> [permissionCodes]
-const permCache = new Map();
-// 内存缓存：roleCode -> [permissionCodes]
-const rolePermCache = new Map();
+// 有界短效 TTL 缓存：杜绝进程内存无限增长，并经 PG LISTEN/NOTIFY 跨副本同步失效
+const permCache = new TtlCache({
+  defaultTtlMs: config.authCacheTtlMs ?? 30000,
+  maxEntries: 600,
+});
+const rolePermCache = new TtlCache({
+  defaultTtlMs: config.authCacheTtlMs ?? 30000,
+  maxEntries: 200,
+});
+
+function cacheTtlMs() {
+  return config.authCacheTtlMs ?? 30000;
+}
 
 // 查询用户权限集合，返回 ['order:create', 'finance:read', ...]
 async function getPermissions(userId) {
-  const cached = permCache.get(userId);
-  if (cached) return cached;
+  const ttl = cacheTtlMs();
+  if (ttl > 0) {
+    const cached = permCache.get(userId);
+    if (cached) return cached;
+  }
   const user = await User.findByPk(userId, {
     include: [{ model: Role, as: 'roles', include: [{ model: Permission, as: 'permissions' }] }],
   });
@@ -27,7 +42,7 @@ async function getPermissions(userId) {
     }
   }
   const perms = [...set];
-  permCache.set(userId, perms);
+  if (ttl > 0) permCache.set(userId, perms, ttl);
   return perms;
 }
 
@@ -36,8 +51,11 @@ async function getPermissions(userId) {
 // 注意：这里不会因为 code==='admin' 就返回 '*'，角色权限严格来自 RolePermission 表
 async function getRolePermissions(roleCode) {
   if (!roleCode) return [];
-  const cached = rolePermCache.get(roleCode);
-  if (cached) return cached;
+  const ttl = cacheTtlMs();
+  if (ttl > 0) {
+    const cached = rolePermCache.get(roleCode);
+    if (cached) return cached;
+  }
   const role = await Role.findOne({
     where: { code: roleCode },
     include: [{ model: Permission, as: 'permissions' }],
@@ -48,7 +66,7 @@ async function getRolePermissions(roleCode) {
   }
   const perms = [...set];
   // 角色不存在时缓存空数组：认证失败要一致地失败，不要每次请求都回查数据库
-  rolePermCache.set(roleCode, perms);
+  if (ttl > 0) rolePermCache.set(roleCode, perms, ttl);
   return perms;
 }
 
@@ -67,13 +85,20 @@ async function getEffectivePermissions(userId, roleCode) {
   );
 }
 
-// 权限变更时失效缓存
-function invalidate(userId) {
+// 权限变更时失效缓存（并向集群其它副本广播）
+function invalidate(userId, opts = {}) {
   if (userId) permCache.delete(userId);
   else permCache.clear();
   // 角色-权限映射可能同时被改动，一并失效，避免读到旧的角色权限
   rolePermCache.clear();
+  if (!opts.localOnly) {
+    clusterSync.publish('perm.invalidate', { userId: userId || null }).catch(() => {});
+  }
 }
+
+clusterSync.subscribe('perm.invalidate', (payload) => {
+  invalidate(payload?.userId || null, { localOnly: true });
+});
 
 // 判断用户是否拥有指定权限
 async function hasPermission(userId, module, action) {

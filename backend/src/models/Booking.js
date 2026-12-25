@@ -12,6 +12,8 @@ const Booking = sequelize.define(
     vesselName: { type: DataTypes.STRING(80) },
     voyageNo: { type: DataTypes.STRING(40) },
     flightNo: { type: DataTypes.STRING(40) },
+    terminal: { type: DataTypes.STRING(100) }, // 装货/靠泊码头（如 QQCT / QQCTN）
+    depot: { type: DataTypes.STRING(100) }, // 提箱/装箱场站
     containerType: { type: DataTypes.STRING(20) },
     containerQty: { type: DataTypes.INTEGER, defaultValue: 0 },
     teu: { type: DataTypes.DECIMAL(6, 2), defaultValue: 0 },

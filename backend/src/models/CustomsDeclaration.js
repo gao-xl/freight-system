@@ -18,6 +18,7 @@ const CustomsDeclaration = sequelize.define(
       defaultValue: 'prepared',
     },
     customsNo: { type: DataTypes.STRING(50) },
+    customsDistrict: { type: DataTypes.STRING(60) }, // 申报关区（如 4218 前湾港）
     hsCode: { type: DataTypes.STRING(20) },
     customsValue: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
     taxAmount: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },

@@ -14,6 +14,24 @@
           @click="openTplMgr"
           ><el-icon><Collection /></el-icon>费用模板库</el-button
         >
+        <el-button
+          v-if="aiStore.isEnabled('finance_receipt_extract')"
+          size="small"
+          plain
+          type="primary"
+          @click="openFinanceAi('finance_receipt_extract', 'AI 银行水单识别与推荐核销')"
+        >
+          AI 识水单
+        </el-button>
+        <el-button
+          v-if="aiStore.isEnabled('finance_ap_reconcile')"
+          size="small"
+          plain
+          type="warning"
+          @click="openFinanceAi('finance_ap_reconcile', 'AI 供应商月结大表跨单对账')"
+        >
+          AI 供应商对账
+        </el-button>
       </div>
       <span class="page-desc">实时全币种应收应付流水 · 账期锁帐 · 多币种对账 · 账龄态势</span>
     </div>
@@ -360,6 +378,19 @@
           ><el-icon><Refresh /></el-icon>补齐账期</el-button
         >
         <el-button
+          type="success"
+          plain
+          @click="openNextMonthPeriod"
+          :loading="periodActing"
+          >开启下月账期</el-button
+        >
+        <el-button
+          type="primary"
+          plain
+          @click="openFiscalYearDialog"
+          >年度结账 / 开启新年</el-button
+        >
+        <el-button
           @click="loadPeriods"
           :loading="periodLoading"
           ><el-icon><Refresh /></el-icon>刷新</el-button
@@ -431,23 +462,30 @@
         </el-table-column>
         <el-table-column
           label="操作"
-          width="200"
+          width="260"
           fixed="right"
         >
           <template #default="{ row }">
             <el-button
-              v-if="row.status !== 'locked'"
+              v-if="row.status === 'open'"
               link
               type="primary"
               @click="openClose(row)"
               >结账</el-button
             >
             <el-button
-              v-if="row.status === 'open'"
+              v-if="row.status === 'open' || row.status === 'closed'"
               link
               type="warning"
               @click="openLock(row)"
               >锁帐</el-button
+            >
+            <el-button
+              v-if="row.status === 'closed'"
+              link
+              type="danger"
+              @click="openReopen(row)"
+              >反结账</el-button
             >
             <el-button
               v-if="row.status === 'locked'"
@@ -467,12 +505,287 @@
       </el-table>
     </div>
 
-    <!-- 结账原因 -->
+    <!-- 费用更改单审批管理 -->
+    <div
+      class="page-card"
+      style="margin-bottom: 16px"
+    >
+      <div
+        class="card-title"
+        style="display: flex; justify-content: space-between; align-items: center"
+      >
+        <span>财务费用更改单（锁账 / 锁费 / 放单后合规调账）</span>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <el-select
+            v-model="coStatusFilter"
+            size="small"
+            clearable
+            placeholder="全部状态"
+            style="width: 130px"
+            @change="loadChangeOrders"
+          >
+            <el-option
+              label="待财务审批"
+              value="pending"
+            />
+            <el-option
+              label="待经理终审"
+              value="manager_pending"
+            />
+            <el-option
+              label="已通过"
+              value="approved"
+            />
+            <el-option
+              label="已驳回"
+              value="rejected"
+            />
+            <el-option
+              label="已撤回"
+              value="cancelled"
+            />
+          </el-select>
+          <el-button
+            size="small"
+            @click="loadChangeOrders"
+            >刷新</el-button
+          >
+        </div>
+      </div>
+      <el-table
+        :data="changeOrders"
+        size="small"
+        v-loading="coLoading"
+        empty-text="暂无费用更改单"
+      >
+        <el-table-column
+          prop="changeNo"
+          label="更改单号"
+          width="150"
+        />
+        <el-table-column
+          label="订单号"
+          width="140"
+        >
+          <template #default="{ row }">{{ row.order?.orderNo || `#${row.orderId}` }}</template>
+        </el-table-column>
+        <el-table-column
+          prop="targetPeriodCode"
+          label="落账账期"
+          width="90"
+        />
+        <el-table-column
+          label="状态"
+          width="115"
+        >
+          <template #default="{ row }">
+            <el-tag
+              :type="CO_STATUS[row.status]?.type || 'info'"
+              size="small"
+            >
+              {{ CO_STATUS[row.status]?.text || row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="reason"
+          label="原因"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          label="明细数"
+          width="70"
+          align="center"
+        >
+          <template #default="{ row }">{{ (row.items || []).length }}</template>
+        </el-table-column>
+        <el-table-column
+          label="风险升级"
+          min-width="150"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span
+              v-if="row.requiresManagerApproval"
+              style="color: var(--danger)"
+              >{{ row.escalationReason || '需经理终审' }}</span
+            >
+            <span
+              v-else
+              class="period-meta"
+              >常规</span
+            >
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="操作"
+          width="170"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              v-if="['pending', 'manager_pending'].includes(row.status)"
+              link
+              type="success"
+              @click="approveChangeOrder(row)"
+              >通过</el-button
+            >
+            <el-button
+              v-if="['pending', 'manager_pending'].includes(row.status)"
+              link
+              type="danger"
+              @click="rejectChangeOrder(row)"
+              >驳回</el-button
+            >
+            <el-button
+              v-if="['pending', 'manager_pending'].includes(row.status)"
+              link
+              type="info"
+              @click="cancelChangeOrder(row)"
+              >撤回</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- 年度结账 / 开启新年弹窗 -->
+    <el-dialog
+      v-model="fyDialog"
+      title="会计年度管理（提前开新年 / 正式年结封账）"
+      width="720px"
+    >
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 12px">
+        <el-input-number
+          v-model="newFiscalYear"
+          :min="2020"
+          :max="2100"
+          controls-position="right"
+          style="width: 130px"
+        />
+        <el-button
+          type="primary"
+          :loading="fyActing"
+          @click="doOpenFiscalYear"
+          >提前开启新年度</el-button
+        >
+        <span class="period-meta">自动初始化次年1月账期、沿用12月固定汇率与按年号段</span>
+      </div>
+      <el-table
+        :data="fiscalYears"
+        size="small"
+        border
+        empty-text="暂无年度记录"
+      >
+        <el-table-column
+          prop="year"
+          label="年度"
+          width="80"
+        />
+        <el-table-column
+          label="状态"
+          width="90"
+        >
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.status === 'locked' ? 'danger' : 'success'"
+            >
+              {{ row.status === 'locked' ? '已封账' : '开放中' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="月度锁账进度"
+          width="130"
+        >
+          <template #default="{ row }"> {{ row.periodStats?.locked || 0 }} / 12 已锁账 </template>
+        </el-table-column>
+        <el-table-column
+          label="年末未收(本币)"
+          align="right"
+          width="120"
+        >
+          <template #default="{ row }">
+            {{
+              row.closingArApSnapshot
+                ? money(row.closingArApSnapshot.totalReceivableOpenLocal)
+                : '-'
+            }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="年末未付(本币)"
+          align="right"
+          width="120"
+        >
+          <template #default="{ row }">
+            {{
+              row.closingArApSnapshot ? money(row.closingArApSnapshot.totalPayableOpenLocal) : '-'
+            }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="操作"
+          width="150"
+        >
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status !== 'locked'"
+              link
+              type="warning"
+              @click="doCloseFiscalYear(row.year)"
+              >年度封账</el-button
+            >
+            <el-button
+              v-if="row.status === 'locked'"
+              link
+              type="danger"
+              @click="doReopenFiscalYear(row.year)"
+              >反年结</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
+
+    <!-- 结账原因 + 结账前分级体检 -->
     <el-dialog
       v-model="closeDialog"
       title="结账 / 扎帐"
-      width="440px"
+      width="540px"
     >
+      <div
+        v-if="closeHealth"
+        style="margin-bottom: 12px"
+      >
+        <el-alert
+          v-for="(b, idx) in closeHealth.blockers"
+          :key="'b' + idx"
+          type="error"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 6px"
+          :title="`[硬拦截] ${b.message}`"
+        />
+        <el-alert
+          v-for="(w, idx) in closeHealth.warnings"
+          :key="'w' + idx"
+          type="warning"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 6px"
+          :title="`[预警] ${w.message}`"
+        />
+        <el-alert
+          v-if="!closeHealth.blockers.length && !closeHealth.warnings.length"
+          type="success"
+          show-icon
+          :closable="false"
+          title="结账前体检全部通过"
+        />
+      </div>
       <el-form label-width="80px">
         <el-form-item label="账期"
           ><b>{{ closeTarget?.periodCode }}</b></el-form-item
@@ -490,6 +803,7 @@
         <el-button
           type="primary"
           :loading="periodActing"
+          :disabled="closeHealth && !closeHealth.canClose"
           @click="doClose"
           >确认结账</el-button
         >
@@ -1008,7 +1322,8 @@
               v-for="(t, k) in FIN_CATEGORY"
               :key="k"
               :label="t"
-              :value="k" /></el-select
+              :value="k"
+              :disabled="k === 'commission'" /></el-select
         ></el-form-item>
         <el-form-item
           v-if="isTransportCategory(form.category)"
@@ -1196,7 +1511,7 @@
                 v-model="payForm.currency"
                 filterable
                 allow-create
-                placeholder="CNY"
+                placeholder="请选择到账币种"
                 style="width: 100%"
               >
                 <el-option
@@ -1409,7 +1724,8 @@
                 v-for="(label, val) in FIN_CATEGORY"
                 :key="val"
                 :label="label"
-                :value="val" /></el-select
+                :value="val"
+                :disabled="val === 'commission'" /></el-select
           ></template>
         </el-table-column>
         <el-table-column
@@ -1595,6 +1911,12 @@
       v-model="receiptDrawerOpen"
       @allocated="load()"
     />
+    <AiExtractDrawer
+      v-model="aiFinanceVisible"
+      :module-code="aiFinanceModule"
+      :title="aiFinanceTitle"
+      @confirmed="load()"
+    />
   </div>
 </template>
 
@@ -1602,6 +1924,17 @@
 import { reactive, ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import AiExtractDrawer from '@/components/ai/AiExtractDrawer.vue';
+import { useAiConfigStore } from '@/stores/aiConfig';
+const aiStore = useAiConfigStore();
+const aiFinanceVisible = ref(false);
+const aiFinanceModule = ref('finance_receipt_extract');
+const aiFinanceTitle = ref('');
+function openFinanceAi(code, title) {
+  aiFinanceModule.value = code;
+  aiFinanceTitle.value = title;
+  aiFinanceVisible.value = true;
+}
 // ECharts 按需引入（B1 性能优化）：仅注册用到的图表与组件，替代全量 import
 import * as echarts from 'echarts/core';
 import { BarChart } from 'echarts/charts';
@@ -1617,10 +1950,18 @@ import {
   financeBatchWriteoffAPI,
   financePeriodsAPI,
   financeEnsurePeriodsAPI,
+  financeOpenPeriodAPI,
+  financeCheckPeriodAPI,
   financeClosePeriodAPI,
   financeLockPeriodAPI,
+  financeReopenPeriodAPI,
   financeUnlockPeriodAPI,
   financePeriodStatementAPI,
+  financeFiscalYearsAPI,
+  financeOpenFiscalYearAPI,
+  financeCloseFiscalYearAPI,
+  financeReopenFiscalYearAPI,
+  feeChangeOrderAPI,
   feeTemplateAPI,
   financeAgingAPI,
   financePaymentAPI,
@@ -1716,12 +2057,40 @@ async function openPayment() {
   } catch {
     payCustomers.value = [];
   }
-  payForm.value = { customerId: null, amount: null, currency: 'CNY', paidAt: null, remark: '' };
+  // 默认币种：勾选费用同币种时沿用；多币种混合时留空，由用户选择，避免按 CNY 误核
+  const selectedCurrencies = [
+    ...new Set(
+      multiple.value
+        .map((r) =>
+          String(r.currency || '')
+            .trim()
+            .toUpperCase()
+        )
+        .filter(Boolean)
+    ),
+  ];
+  const defaultCurrency =
+    selectedCurrencies.length === 1
+      ? selectedCurrencies[0]
+      : selectedCurrencies.length > 1
+        ? ''
+        : 'CNY';
+  payForm.value = {
+    customerId: null,
+    amount: null,
+    currency: defaultCurrency,
+    paidAt: null,
+    remark: '',
+  };
   payDialog.value = true;
 }
 async function doPayment() {
   if (!payForm.value.customerId) {
     ElMessage.warning('请选择收款客户');
+    return;
+  }
+  if (!payForm.value.currency) {
+    ElMessage.warning('请选择到账币种');
     return;
   }
   if (!payForm.value.amount || payForm.value.amount <= 0) {
@@ -1734,7 +2103,7 @@ async function doPayment() {
       customerId: payForm.value.customerId,
       direction: 'received',
       amount: payForm.value.amount,
-      currency: payForm.value.currency || 'CNY',
+      currency: payForm.value.currency,
       paidAt: payForm.value.paidAt || undefined,
       financeIds: selectedIds(),
       remark: payForm.value.remark || '',
@@ -1867,15 +2236,17 @@ async function removeTpl(row) {
 }
 const tplItemCount = (row) => (Array.isArray(row.items) ? row.items.length : 0);
 
-// ===== 账期管理（结账/扎帐/锁帐）=====
+// ===== 账期管理（结账/扎帐/锁帐）& 年度管理 & 费用更改单 =====
+const curYearNum = new Date().getFullYear();
 const periods = ref([]);
 const periodLoading = ref(false);
 const ensuring = ref(false);
-const periodYear = ref(new Date().getFullYear());
-const periodYears = ref([new Date().getFullYear()]);
+const periodYear = ref(curYearNum);
+const periodYears = ref([curYearNum + 1, curYearNum, curYearNum - 1]);
 const closeDialog = ref(false);
 const closeTarget = ref(null);
 const closeMsg = ref('');
+const closeHealth = ref(null);
 const lockDialog = ref(false);
 const lockTarget = ref(null);
 const lockMsg = ref('');
@@ -1886,6 +2257,25 @@ const periodActing = ref(false);
 const stmtDialog = ref(false);
 const stmt = ref(null);
 const lockedPeriods = ref(new Set());
+
+// 年度管理
+const fyDialog = ref(false);
+const fyActing = ref(false);
+const fiscalYears = ref([]);
+const newFiscalYear = ref(curYearNum + 1);
+
+// 费用更改单
+const CO_STATUS = {
+  draft: { text: '草稿', type: 'info' },
+  pending: { text: '待财务审', type: 'warning' },
+  manager_pending: { text: '待经理终审', type: 'danger' },
+  approved: { text: '已通过', type: 'success' },
+  rejected: { text: '已驳回', type: 'info' },
+  cancelled: { text: '已撤回', type: 'info' },
+};
+const changeOrders = ref([]);
+const coLoading = ref(false);
+const coStatusFilter = ref('');
 
 function fmtTime(t) {
   return t
@@ -1901,17 +2291,136 @@ function fmtTime(t) {
 async function loadPeriods() {
   periodLoading.value = true;
   try {
-    const rows = await financePeriodsAPI(periodYear.value);
+    const [rows, allRows] = await Promise.all([
+      financePeriodsAPI(periodYear.value),
+      financePeriodsAPI({ all: '1' }),
+    ]);
     periods.value = rows;
     const yrs = new Set(periodYears.value);
-    for (const r of rows) yrs.add(r.year);
+    for (const r of allRows) yrs.add(r.year);
     periodYears.value = [...yrs].sort((a, b) => b - a);
     lockedPeriods.value = new Set(
-      rows.filter((r) => r.status === 'locked').map((r) => r.periodCode)
+      allRows.filter((r) => r.status === 'locked' || r.status === 'closed').map((r) => r.periodCode)
     );
   } finally {
     periodLoading.value = false;
   }
+}
+
+async function openNextMonthPeriod() {
+  const now = new Date();
+  const nextY = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+  const nextM = now.getMonth() === 11 ? 1 : now.getMonth() + 2;
+  const code = `${nextY}-${String(nextM).padStart(2, '0')}`;
+  periodActing.value = true;
+  try {
+    const res = await financeOpenPeriodAPI(code);
+    ElMessage.success(res.msg || `已开启账期 ${code}`);
+    periodYear.value = nextY;
+    loadPeriods();
+  } finally {
+    periodActing.value = false;
+  }
+}
+
+async function openFiscalYearDialog() {
+  fyDialog.value = true;
+  await loadFiscalYears();
+}
+
+async function loadFiscalYears() {
+  fiscalYears.value = await financeFiscalYearsAPI();
+}
+
+async function doOpenFiscalYear() {
+  fyActing.value = true;
+  try {
+    await financeOpenFiscalYearAPI(newFiscalYear.value);
+    ElMessage.success(`已开启 ${newFiscalYear.value} 新年度`);
+    await Promise.all([loadFiscalYears(), loadPeriods()]);
+  } finally {
+    fyActing.value = false;
+  }
+}
+
+async function doCloseFiscalYear(year) {
+  const { value } = await ElMessageBox.prompt(
+    `请输入 ${year} 年度结账备注（须当年 1~12 月全部锁帐）`,
+    '年度封账',
+    {
+      confirmButtonText: '确认封账',
+      cancelButtonText: '取消',
+    }
+  );
+  fyActing.value = true;
+  try {
+    await financeCloseFiscalYearAPI(year, { note: value || undefined });
+    ElMessage.success(`${year} 年度结账封账完成`);
+    await Promise.all([loadFiscalYears(), loadPeriods()]);
+  } finally {
+    fyActing.value = false;
+  }
+}
+
+async function doReopenFiscalYear(year) {
+  const { value } = await ElMessageBox.prompt(`请输入 ${year} 年度反年结原因（必填）`, '反年结', {
+    confirmButtonText: '确认反年结',
+    cancelButtonText: '取消',
+    inputValidator: (v) => (String(v || '').trim() ? true : '必须填写原因'),
+  });
+  fyActing.value = true;
+  try {
+    await financeReopenFiscalYearAPI(year, { reason: value.trim() });
+    ElMessage.success(`已反年结 ${year} 年度`);
+    await Promise.all([loadFiscalYears(), loadPeriods()]);
+  } finally {
+    fyActing.value = false;
+  }
+}
+
+async function loadChangeOrders() {
+  coLoading.value = true;
+  try {
+    const data = await feeChangeOrderAPI.list({
+      page: 1,
+      pageSize: 50,
+      status: coStatusFilter.value || undefined,
+    });
+    changeOrders.value = data.list || [];
+  } finally {
+    coLoading.value = false;
+  }
+}
+
+async function approveChangeOrder(row) {
+  const { value } = await ElMessageBox.prompt(
+    `审批通过更改单 ${row.changeNo}（将在 ${row.targetPeriodCode} 写入差额调整记录）`,
+    '审批通过',
+    {
+      confirmButtonText: '确认通过',
+      cancelButtonText: '取消',
+    }
+  );
+  await feeChangeOrderAPI.approve(row.id, { remark: value || undefined });
+  ElMessage.success('已审批通过并入账');
+  await Promise.all([loadChangeOrders(), load(), loadSummary()]);
+}
+
+async function rejectChangeOrder(row) {
+  const { value } = await ElMessageBox.prompt(`请输入驳回更改单 ${row.changeNo} 的原因`, '驳回', {
+    confirmButtonText: '确认驳回',
+    cancelButtonText: '取消',
+  });
+  await feeChangeOrderAPI.reject(row.id, { remark: value || undefined });
+  ElMessage.success('已驳回');
+  await loadChangeOrders();
+}
+
+async function cancelChangeOrder(row) {
+  await ElMessageBox.confirm(`确认撤回更改单 ${row.changeNo}？`, '撤回确认');
+  await feeChangeOrderAPI.cancel(row.id);
+  ElMessage.success('已撤回');
+  await loadChangeOrders();
 }
 
 async function ensurePeriods() {
@@ -1925,10 +2434,36 @@ async function ensurePeriods() {
   }
 }
 
-function openClose(row) {
+async function openClose(row) {
   closeTarget.value = row;
   closeMsg.value = '';
+  closeHealth.value = null;
   closeDialog.value = true;
+  try {
+    closeHealth.value = await financeCheckPeriodAPI(row.periodCode);
+  } catch {
+    closeHealth.value = null;
+  }
+}
+
+async function openReopen(row) {
+  const { value } = await ElMessageBox.prompt(
+    `请输入账期 ${row.periodCode} 反结账原因（必填）`,
+    '反结账',
+    {
+      confirmButtonText: '确认反结账',
+      cancelButtonText: '取消',
+      inputValidator: (v) => (String(v || '').trim() ? true : '必须填写原因'),
+    }
+  );
+  periodActing.value = true;
+  try {
+    await financeReopenPeriodAPI(row.periodCode, { reason: value.trim() });
+    ElMessage.success('已反结账，账期回到开放状态');
+    loadPeriods();
+  } finally {
+    periodActing.value = false;
+  }
 }
 async function doClose() {
   periodActing.value = true;
@@ -2266,6 +2801,7 @@ onMounted(() => {
   loadCurrency();
   loadReconcile();
   loadPeriods();
+  loadChangeOrders();
   loadAging();
   loadDefaultCurrency();
   window.addEventListener('resize', resize);

@@ -19,11 +19,29 @@ const Customer = sequelize.define(
     email: { type: DataTypes.STRING(100) },
     address: { type: DataTypes.STRING(255) },
     creditLimit: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
+    creditLimitAdjust: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 }, // 过渡期授信占用手工修正
     creditCurrency: { type: DataTypes.STRING(10), defaultValue: 'CNY' },
     paymentTermDays: { type: DataTypes.INTEGER, defaultValue: 30 }, // 账期天数（v1 规范字段）
     paymentTerms: { type: DataTypes.INTEGER, defaultValue: 30 }, // 兼容旧账期天数字段
+    settlementType: {
+      type: DataTypes.ENUM('cod_before_release', 'copy_bl', 'monthly'),
+      allowNull: false,
+      defaultValue: 'monthly',
+    }, // 结算方式：票结款到放单 / 见提单复印件付款 / 月结
+    creditControlMode: {
+      type: DataTypes.ENUM('warn_only', 'block_over_limit', 'blacklist'),
+      allowNull: false,
+      defaultValue: 'warn_only',
+    }, // 三级信控模式：仅预警 / 超限硬拦截转特批 / 失信黑名单
+    linkedSupplierId: { type: DataTypes.INTEGER, allowNull: true }, // 客商一体（同行/海外代理）关联供应商 ID
     businessScope: { type: DataTypes.STRING(255) },
     taxNo: { type: DataTypes.STRING(50) },
+    bankName: { type: DataTypes.STRING(120) }, // 开票开户行
+    bankAccount: { type: DataTypes.STRING(60) }, // 开票银行账号
+    invoiceAddress: { type: DataTypes.STRING(255) }, // 开票注册地址
+    invoicePhone: { type: DataTypes.STRING(50) }, // 开票联系电话
+    invoiceEmail: { type: DataTypes.STRING(120) }, // 收票邮箱（数电票交付）
+    defaultVatType: { type: DataTypes.STRING(20), defaultValue: 'vat_special' }, // 默认数电票种：vat_special / vat_normal
     remark: { type: DataTypes.TEXT },
     status: { type: DataTypes.ENUM('active', 'inactive'), defaultValue: 'active' },
     lastFollowAt: { type: DataTypes.DATE }, // 最近跟进时间

@@ -15,7 +15,8 @@
         <div>
           <h3 class="card-title">放单控制与交付跟踪</h3>
           <span class="card-sub">
-            当前状态：<b>{{ releaseText(order.releaseStatus) }}</b> · 未收核销完可自动批复，有欠款需经理审批
+            当前状态：<b>{{ releaseText(order.releaseStatus) }}</b> ·
+            未收核销完可自动批复，有欠款需经理审批
           </span>
         </div>
         <div class="head-btns">
@@ -27,14 +28,14 @@
             申请放单
           </el-button>
           <el-button
-            v-if="latestPending"
+            v-if="latestPending && canApproveRelease"
             type="success"
             @click="decideRelease(latestPending.id, true)"
           >
             批准放单
           </el-button>
           <el-button
-            v-if="latestPending"
+            v-if="latestPending && canApproveRelease"
             type="danger"
             plain
             @click="decideRelease(latestPending.id, false)"
@@ -49,7 +50,7 @@
             登记实际交付
           </el-button>
           <el-button
-            v-if="order.releaseStatus === 'approved'"
+            v-if="order.releaseStatus === 'approved' && canApproveRelease"
             type="warning"
             plain
             @click="revokeRelease"
@@ -66,8 +67,11 @@
           class="cur-box"
         >
           <span class="c-cur">{{ item.currency }}</span>
-          <span class="c-bal tabular-nums">未收 {{ money(item.balance) }}</span>
-          <span class="c-sub tabular-nums">应收 {{ money(item.total) }} / 已收 {{ money(item.paid) }}</span>
+          <span class="c-bal tabular-nums">未收 <ProfitValue :value="money(item.balance)" /></span>
+          <span class="c-sub tabular-nums"
+            >应收 <ProfitValue :value="money(item.total)" /> / 已收
+            <ProfitValue :value="money(item.paid)"
+          /></span>
         </div>
         <div
           v-if="!currencyBalances.length"
@@ -122,7 +126,8 @@
         >
           <template #default="{ row }">
             <div v-if="row.deliveredAt">
-              已交付 ({{ row.deliveryMethod }} {{ row.deliveryRef || '' }}) · {{ fmtTime(row.deliveredAt) }}
+              已交付 ({{ row.deliveryMethod }} {{ row.deliveryRef || '' }}) ·
+              {{ fmtTime(row.deliveredAt) }}
             </div>
             <div v-else-if="row.revokedAt">
               已撤销 ({{ row.revokeReason }}) · {{ fmtTime(row.revokedAt) }}
@@ -248,6 +253,15 @@ import { ref, computed, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { releaseAPI } from '@/api';
 import { money } from '@/utils/dicts';
+import { useAuthStore } from '@/stores/auth';
+import { useUiConfigStore } from '@/stores/uiConfig';
+import ProfitValue from '@/components/common/ProfitValue.vue';
+
+const auth = useAuthStore();
+const uiConfig = useUiConfigStore();
+const canApproveRelease = computed(
+  () => auth.hasPermission('release:approve') && uiConfig.activeRole !== 'operator'
+);
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -263,7 +277,9 @@ const applyForm = ref({ releaseType: 'telex', remark: '' });
 const deliverDialog = ref(false);
 const deliverForm = ref({ deliveryMethod: 'telex', deliveryRef: '', deliveryRemark: '' });
 
-const latestPending = computed(() => records.value.find((r) => r.approvalStatus === 'pending') || null);
+const latestPending = computed(
+  () => records.value.find((r) => r.approvalStatus === 'pending') || null
+);
 
 const currencyBalances = computed(() => {
   const byCur = assessment.value?.balancesByCurrency || {};
@@ -276,13 +292,19 @@ const currencyBalances = computed(() => {
 });
 
 function releaseText(s) {
-  return { none: '未申请', pending: '待审批', approved: '已批待交', delivered: '已交付' }[s] || s || '未申请';
+  return (
+    { none: '未申请', pending: '待审批', approved: '已批待交', delivered: '已交付' }[s] ||
+    s ||
+    '未申请'
+  );
 }
 function approvalText(s) {
   return { pending: '待审批', approved: '已批准', rejected: '已驳回', revoked: '已撤销' }[s] || s;
 }
 function approvalTagType(s) {
-  return { pending: 'warning', approved: 'success', rejected: 'danger', revoked: 'info' }[s] || 'info';
+  return (
+    { pending: 'warning', approved: 'success', rejected: 'danger', revoked: 'info' }[s] || 'info'
+  );
 }
 function fmtTime(val) {
   return val ? String(val).replace('T', ' ').slice(0, 16) : '-';
@@ -296,7 +318,11 @@ async function loadData() {
   assessment.value = res || {};
 }
 
-watch(() => props.order?.id, () => loadData(), { immediate: true });
+watch(
+  () => props.order?.id,
+  () => loadData(),
+  { immediate: true }
+);
 
 async function submitApply() {
   const res = await releaseAPI.apply(props.order.id, {
@@ -322,10 +348,14 @@ async function decideRelease(id, approve) {
 }
 
 async function revokeRelease() {
-  const { value } = await ElMessageBox.prompt('请输入撤销原因（撤销后费用将解除放单锁定）', '撤销放单批准', {
-    confirmButtonText: '确认撤销',
-    cancelButtonText: '取消',
-  });
+  const { value } = await ElMessageBox.prompt(
+    '请输入撤销原因（撤销后费用将解除放单锁定）',
+    '撤销放单批准',
+    {
+      confirmButtonText: '确认撤销',
+      cancelButtonText: '取消',
+    }
+  );
   await releaseAPI.revoke(props.order.id, { reason: value || '操作撤销' });
   ElMessage.success('已撤销放单批准');
   await loadData();

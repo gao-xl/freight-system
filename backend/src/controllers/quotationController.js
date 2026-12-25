@@ -2,7 +2,28 @@ const { Quotation, QuotationItem, Customer, Supplier } = require('../services/da
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { scopedWhere, scopedFindOne, attachOwnership } = require('../middleware/dataScope');
+const { shouldMaskProfit } = require('../services/profitMaskService');
 const svc = require('../services/quotationService');
+
+function maskQuotation(row) {
+  const obj = row && typeof row.toJSON === 'function' ? row.toJSON() : { ...row };
+  obj.totalAmount = null;
+  obj.profitAmount = null;
+  obj.profitRate = null;
+  obj._profitMasked = true;
+  if (Array.isArray(obj.items)) {
+    obj.items = obj.items.map((it) => {
+      const item = it && typeof it.toJSON === 'function' ? it.toJSON() : { ...it };
+      if (item.direction === 'revenue') {
+        item.unitPrice = null;
+        item.amount = null;
+        item._profitMasked = true;
+      }
+      return item;
+    });
+  }
+  return obj;
+}
 
 const base = crudController({
   name: 'quotation',
@@ -12,6 +33,7 @@ const base = crudController({
   codeField: 'quoteNo',
   includes: [{ model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] }],
   order: [['id', 'DESC']],
+  scoped: true,
 });
 
 // 列表（含明细，供转订单/详情预览）
@@ -45,7 +67,13 @@ const list = asyncHandler(async (req, res) => {
     limit,
     distinct: true,
   });
-  ok(res, { list: rows, total: count, page, pageSize });
+  const masked = await shouldMaskProfit(req);
+  ok(res, {
+    list: masked ? rows.map(maskQuotation) : rows,
+    total: count,
+    page,
+    pageSize,
+  });
 });
 
 // 详情（含明细）
@@ -59,7 +87,7 @@ const get = asyncHandler(async (req, res) => {
     },
   ]);
   if (!item) return fail(res, '报价单不存在', 1, 404);
-  ok(res, item);
+  ok(res, (await shouldMaskProfit(req)) ? maskQuotation(item) : item);
 });
 
 const create = asyncHandler(async (req, res) => {
@@ -104,12 +132,20 @@ const confirm = asyncHandler(async (req, res) => {
 const convertOrder = asyncHandler(async (req, res) => {
   const existing = await scopedFindOne(req, Quotation, { id: req.params.id });
   if (!existing) return fail(res, '报价单不存在', 1, 404);
-  const result = await svc.convertOrder(req.params.id, req.body);
+  const result = await svc.convertOrder(req.params.id, {
+    ...(req.body || {}),
+    ownerId: req.user?.id || null,
+  });
   ok(res, result, '已转化为订单');
 });
 
 const stats = asyncHandler(async (req, res) => {
-  ok(res, await svc.stats());
+  const where = await scopedWhere(req, {});
+  const data = await svc.stats(where);
+  if (await shouldMaskProfit(req)) {
+    return ok(res, { ...data, totalAmount: null, profitAmount: null, _profitMasked: true });
+  }
+  ok(res, data);
 });
 
 module.exports = {

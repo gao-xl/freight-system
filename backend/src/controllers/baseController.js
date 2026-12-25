@@ -177,6 +177,7 @@ function crudController(opts) {
     const item = await model.findOne({ where, paranoid: false });
     if (!item) return fail(res, '记录不存在', 1, 404);
     if (!item.deletedAt) return fail(res, '记录未删除，无需恢复', 1, 400);
+    if (opts.beforeRestore) await opts.beforeRestore(req, item);
     await model.restore({ where: { id: item.id } });
     if (name) events.emit(`${name}.restored`, { id: item.id, data: item.toJSON(), user: req.user });
     ok(res, null, '已恢复');

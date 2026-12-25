@@ -15,6 +15,11 @@ const Contact = sequelize.define(
     email: { type: DataTypes.STRING(100) },
     wechat: { type: DataTypes.STRING(50) },
     isPrimary: { type: DataTypes.BOOLEAN, defaultValue: false }, // 是否主联系人
+    contactRoles: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    }, // 联系人职能标签：['booking', 'document', 'finance']
     language: { type: DataTypes.STRING(20), defaultValue: 'cn' }, // 沟通语言
     remark: { type: DataTypes.STRING(255) },
     groupId: { type: DataTypes.INTEGER }, // 数据隔离：归属小组

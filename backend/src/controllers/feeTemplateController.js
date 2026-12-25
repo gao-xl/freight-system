@@ -69,4 +69,20 @@ const get = asyncHandler(async (req, res) => {
   ok(res, j);
 });
 
-module.exports = { ...base, create, update, get };
+// 列表：支持按 supplierId / portCode / containerType 过滤（兼容原分页结构）
+const list = asyncHandler(async (req, res) => {
+  const { supplierId, portCode, containerType, keyword } = req.query;
+  const extra = {};
+  if (supplierId) extra.supplierId = Number(supplierId);
+  if (portCode) extra.portCode = String(portCode).trim().toUpperCase();
+  if (containerType) extra.containerType = String(containerType).trim().toUpperCase();
+  if (keyword) {
+    const { Op } = require('sequelize');
+    extra.name = { [Op.iLike]: `%${String(keyword).trim()}%` };
+  }
+  const where = await scopedWhere(req, extra);
+  const rows = await FeeTemplate.findAll({ where, order: [['id', 'DESC']] });
+  ok(res, { list: rows, total: rows.length });
+});
+
+module.exports = { ...base, list, create, update, get };

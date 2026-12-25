@@ -28,9 +28,31 @@
           </el-col>
           <el-col :span="8">
             <el-form-item label="码头 Terminal">
-              <el-input
+              <FacilitySelect
                 v-model="scheduleForm.terminal"
-                placeholder="如 洋山四期 / 盐田"
+                facility-type="terminal"
+                value-mode="code"
+                placeholder="如 QQCT / QQCTN / QQCTU"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="提还箱/装箱场站">
+              <FacilitySelect
+                v-model="scheduleForm.depot"
+                facility-type="depot"
+                value-mode="shortName"
+                placeholder="如 捷丰场站 / 港联捷场站"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="申报关区">
+              <FacilitySelect
+                v-model="scheduleForm.customsDistrict"
+                facility-type="customs_district"
+                value-mode="codeName"
+                placeholder="如 4218 前湾港"
               />
             </el-form-item>
           </el-col>
@@ -141,6 +163,13 @@
           <span class="card-sub">标准箱型 20GP / 40GP / 40HQ / 45HQ / 20RF / 40RF</span>
         </div>
         <div class="head-btns">
+          <el-button
+            type="success"
+            plain
+            @click="depotDrawerOpen = true"
+          >
+            从场站引入动态
+          </el-button>
           <el-button @click="addContainerRow">+ 添加集装箱</el-button>
           <el-button
             type="primary"
@@ -266,6 +295,49 @@
           </template>
         </el-table-column>
         <el-table-column
+          label="场站 / 进港 / 关态"
+          min-width="155"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <div class="depot-meta">
+              <span v-if="row.depotName">{{ row.depotName }}</span>
+              <el-tag
+                v-if="row.customsStatus"
+                size="small"
+                :type="
+                  row.customsStatus === 'released'
+                    ? 'success'
+                    : row.customsStatus === 'inspecting'
+                      ? 'warning'
+                      : 'info'
+                "
+              >
+                {{
+                  row.customsStatus === 'released'
+                    ? '已放行'
+                    : row.customsStatus === 'arrived'
+                      ? '已运抵'
+                      : row.customsStatus === 'inspecting'
+                        ? '查验中'
+                        : row.customsStatus
+                }}
+              </el-tag>
+              <span
+                v-if="row.gateInAt"
+                class="depot-time"
+              >
+                {{ String(row.gateInAt).replace('T', ' ').slice(5, 16) }}
+              </span>
+              <span
+                v-if="!row.depotName && !row.customsStatus && !row.gateInAt"
+                class="depot-time"
+                >-</span
+              >
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column
           label="操作"
           width="65"
           align="center"
@@ -282,6 +354,12 @@
         </el-table-column>
       </el-table>
     </div>
+
+    <DepotPullDrawer
+      v-model="depotDrawerOpen"
+      :order="order"
+      @applied="onDepotApplied"
+    />
   </div>
 </template>
 
@@ -289,6 +367,8 @@
 import { ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { orderAPI, orderContainersAPI, saveOrderContainersAPI } from '@/api';
+import FacilitySelect from '@/components/FacilitySelect.vue';
+import DepotPullDrawer from '@/components/depot/DepotPullDrawer.vue';
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -297,10 +377,18 @@ const props = defineProps({
 const emit = defineEmits(['refresh']);
 const savingSchedule = ref(false);
 const savingContainers = ref(false);
+const depotDrawerOpen = ref(false);
 const scheduleForm = ref({});
 const rows = ref([]);
 
-const TARE_DEFAULTS = { '20GP': 2.2, '40GP': 3.7, '40HQ': 3.9, '45HQ': 4.7, '20RF': 3.1, '40RF': 4.4 };
+const TARE_DEFAULTS = {
+  '20GP': 2.2,
+  '40GP': 3.7,
+  '40HQ': 3.9,
+  '45HQ': 4.7,
+  '20RF': 3.1,
+  '40RF': 4.4,
+};
 
 function toLocalIso(val) {
   if (!val) return '';
@@ -314,7 +402,7 @@ async function loadContainers() {
   rows.value = list.map((c) => ({
     ...c,
     weight: c.weight != null ? Number(c.weight) : undefined,
-    tareWeight: c.tareWeight != null ? Number(c.tareWeight) : TARE_DEFAULTS[c.sizeType] ?? 3.9,
+    tareWeight: c.tareWeight != null ? Number(c.tareWeight) : (TARE_DEFAULTS[c.sizeType] ?? 3.9),
     vgmWeight: c.vgmWeight != null ? Number(c.vgmWeight) : undefined,
     volume: c.volume != null ? Number(c.volume) : undefined,
     packageCount: c.packageCount != null ? Number(c.packageCount) : undefined,
@@ -328,6 +416,8 @@ watch(
     scheduleForm.value = {
       bookingNo: o.bookingNo || '',
       terminal: o.terminal || '',
+      depot: o.depot || '',
+      customsDistrict: o.customsDistrict || '',
       siCutoff: toLocalIso(o.siCutoff),
       vgmCutoff: toLocalIso(o.vgmCutoff),
       customsCutoff: toLocalIso(o.customsCutoff),
@@ -396,6 +486,11 @@ async function saveContainers() {
     savingContainers.value = false;
   }
 }
+
+async function onDepotApplied() {
+  await loadContainers();
+  emit('refresh');
+}
 </script>
 
 <style scoped>
@@ -430,5 +525,15 @@ async function saveContainers() {
 .head-btns {
   display: flex;
   gap: 8px;
+}
+.depot-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.depot-time {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 </style>

@@ -3,10 +3,18 @@ node_modules/
 
 # 构建产物
 dist/
+dist-offline/
 build/
 dist-e2e/
 dist-qa/
 dist-e3x/
+
+# 商业授权文件与离线部署运行时目录（含授权码/密钥，严禁提交）
+*.lic
+data/license/
+data/uploads/
+data/backups/
+data/logs/
 # 开发文档构建产物（由 docs-site npm run build 生成，随后端一起输出）
 backend/public/docs/
 

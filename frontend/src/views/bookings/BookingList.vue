@@ -385,6 +385,29 @@
 
         <el-row :gutter="16">
           <el-col :span="12">
+            <el-form-item label="装货码头">
+              <FacilitySelect
+                v-model="form.terminal"
+                facility-type="terminal"
+                value-mode="code"
+                placeholder="如 QQCT / QQCTN / QQCTU"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="提箱/装箱场站">
+              <FacilitySelect
+                v-model="form.depot"
+                facility-type="depot"
+                value-mode="shortName"
+                placeholder="如 捷丰场站 / 中创场站"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :span="12">
             <el-form-item label="配载箱型">
               <ContainerTypeSelect v-model="form.containerType" />
             </el-form-item>
@@ -478,6 +501,7 @@ import { Search, Plus, Tickets, Clock, CircleCheck, Box } from '@element-plus/ic
 import { bookingAPI, orderAPI, supplierAPI } from '@/api';
 import { BOOKING_STATUS, statusOf, money } from '@/utils/dicts';
 import ContainerTypeSelect from '@/components/ContainerTypeSelect.vue';
+import FacilitySelect from '@/components/FacilitySelect.vue';
 import EmptyGuide from '@/components/EmptyGuide.vue';
 import { useOnboardingHint } from '@/composables/useOnboardingHint';
 

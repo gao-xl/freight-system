@@ -1,11 +1,17 @@
 'use strict';
 
+// 四大国际标准框线商务 PDF 模板（订舱确认书 / 海运提单 HBL 确认件 / Debit Note / 月结对账单）
+// 兼容原有调用签名，并支持传入 ourTitle（中英文抬头/Logo/双章）与 bankAccounts（含 SWIFT 电汇路径）。
 const { renderPdfBuffer } = require('../../services/pdfRenderer');
-
-function str(val, fallback = '-') {
-  if (val === null || val === undefined || val === '') return fallback;
-  return String(val);
-}
+const { getLicenseState } = require('../../core/license/licenseService');
+const {
+  str,
+  drawBrandedHeader,
+  drawBoxedGrid,
+  drawStyledTable,
+  drawBankBlock,
+  drawLicenseFooter,
+} = require('./pdfBoxLayout');
 
 function fmtDate(val) {
   if (!val) return '-';
@@ -17,156 +23,342 @@ function fmtNum(val, digits = 2) {
   return Number.isFinite(n) ? n.toFixed(digits) : '0.00';
 }
 
-function drawHeader(doc, titleCn, titleEn, rightMeta = []) {
-  doc.fontSize(16).text(`${titleCn}`, { continued: false });
-  doc.fontSize(10).fillColor('#555555').text(titleEn);
-  doc.fillColor('#111111');
-  if (rightMeta.length) {
-    doc.moveDown(0.3);
-    doc.fontSize(9);
-    for (const line of rightMeta) {
-      doc.text(line);
-    }
+async function resolveLicense(override) {
+  if (override && typeof override === 'object') return override;
+  try {
+    return await getLicenseState();
+  } catch {
+    return { whiteLabel: false, brandName: 'Logix Lite', edition: 'community' };
   }
-  doc.moveDown(0.5);
-  doc
-    .moveTo(doc.page.margins.left, doc.y)
-    .lineTo(doc.page.width - doc.page.margins.right, doc.y)
-    .strokeColor('#cccccc')
-    .stroke();
-  doc.moveDown(0.6);
 }
 
-function drawKvGrid(doc, pairs = []) {
-  doc.fontSize(9.5);
-  for (const [k, v] of pairs) {
-    doc.fillColor('#555555').text(`${k}: `, { continued: true });
-    doc.fillColor('#111111').text(str(v));
-  }
-  doc.moveDown(0.5);
-}
-
-async function renderBookingPdf({ order = {}, customer = {}, containers = [] }) {
+async function renderBookingPdf({
+  order = {},
+  customer = {},
+  containers = [],
+  ourTitle = null,
+  bankAccounts = [],
+  license = null,
+}) {
+  const lic = await resolveLicense(license);
   return renderPdfBuffer((doc) => {
-    drawHeader(doc, '订舱确认书', 'BOOKING CONFIRMATION', [
-      `Order No: ${str(order.orderNo)}   |   S/O No: ${str(order.bookingNo)}`,
-      `Printed At: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
-    ]);
+    drawBrandedHeader(doc, {
+      titleCn: '订舱确认书',
+      titleEn: 'BOOKING CONFIRMATION',
+      ourTitle,
+      rightMeta: [
+        `Order No: ${str(order.orderNo)} | S/O: ${str(order.bookingNo)}`,
+        `Printed: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+      ],
+    });
 
-    drawKvGrid(doc, [
-      ['委托客户 Customer', customer.name || order.customer?.name],
-      ['起运港 POL -> 目的港 POD', `${str(order.originPort)} -> ${str(order.destPort)}`],
-      ['船公司 / 船名航次', `${str(order.carrier)} / ${str(order.vessel)} ${str(order.voyage, '')}`.trim()],
-      ['开船 ETD / 到港 ETA', `${fmtDate(order.etd)} / ${fmtDate(order.eta)}`],
-      ['码头 Terminal', order.terminal],
-      ['SI 截单 SI Cutoff', fmtDate(order.siCutoff)],
-      ['VGM 截止 VGM Cutoff', fmtDate(order.vgmCutoff)],
-      ['截关 Customs Cutoff', fmtDate(order.customsCutoff)],
-      ['截港 Port Cutoff', fmtDate(order.portCutoff)],
-      ['装柜工厂 / 拖车', `${str(order.loadingFactory)} / ${str(order.truckCompany)} ${str(order.truckPlate, '')}`.trim()],
-      ['品名描述 Cargo', order.cargoDesc],
+    drawBoxedGrid(doc, [
+      [
+        { label: 'Booking Party / 委托客户', value: customer.name || order.customer?.name },
+        { label: 'Carrier / 船公司', value: order.carrier },
+      ],
+      [
+        {
+          label: 'Vessel / Voyage (船名航次)',
+          value: `${str(order.vessel)} / ${str(order.voyage)}`,
+        },
+        { label: 'Terminal / 码头', value: order.terminal },
+      ],
+      [
+        { label: 'POL / 起运港', value: order.originPort },
+        { label: 'POD / 目的港', value: order.destPort },
+      ],
+      [
+        { label: 'ETD / 预计开船', value: fmtDate(order.etd) },
+        { label: 'ETA / 预计到港', value: fmtDate(order.eta) },
+      ],
+      [
+        { label: 'SI Cutoff (截补料)', value: fmtDate(order.siCutoff) },
+        { label: 'VGM Cutoff (截 VGM)', value: fmtDate(order.vgmCutoff) },
+      ],
+      [
+        { label: 'Customs Cutoff (截关)', value: fmtDate(order.customsCutoff) },
+        { label: 'Port Cutoff (截港)', value: fmtDate(order.portCutoff) },
+      ],
+      [{ label: 'Cargo Description / 品名描述', value: order.cargoDesc, minHeight: 34 }],
     ]);
 
     if (containers.length) {
-      doc.fontSize(10.5).text('集装箱明细 / Containers:', { underline: true });
-      doc.moveDown(0.3);
-      doc.fontSize(9);
-      containers.forEach((c, idx) => {
-        doc.text(
-          `${idx + 1}. ${str(c.containerNo)} | ${str(c.sizeType, '40HQ')} | Seal: ${str(c.sealNo)} | VGM: ${fmtNum(c.vgmWeight || c.weight)}t`
-        );
-      });
+      doc.moveDown(0.5);
+      drawStyledTable(
+        doc,
+        [
+          { label: '#', key: 'idx', widthRatio: 0.08 },
+          { label: 'Container No', key: 'containerNo', widthRatio: 0.3 },
+          { label: 'Size/Type', key: 'sizeType', widthRatio: 0.18 },
+          { label: 'Seal No', key: 'sealNo', widthRatio: 0.24 },
+          { label: 'VGM (t)', key: 'vgm', widthRatio: 0.2, align: 'right' },
+        ],
+        containers.map((c, i) => ({
+          idx: i + 1,
+          containerNo: c.containerNo,
+          sizeType: c.sizeType || '40HQ',
+          sealNo: c.sealNo,
+          vgm: fmtNum(c.vgmWeight || c.weight),
+        }))
+      );
     }
+    drawBankBlock(doc, bankAccounts, ourTitle);
+    drawLicenseFooter(doc, lic);
   });
 }
 
-async function renderBlConfirmPdf({ order = {}, customer = {}, bl = {}, containers = [] }) {
+async function renderBlConfirmPdf({
+  order = {},
+  customer = {},
+  bl = {},
+  containers = [],
+  ourTitle = null,
+  license = null,
+}) {
+  const lic = await resolveLicense(license);
   return renderPdfBuffer((doc) => {
-    drawHeader(doc, '海运提单确认件', 'BILL OF LADING CONFIRMATION', [
-      `B/L No: ${str(bl.blNo || order.mblNo)}   |   Type: ${str(bl.blType, 'master').toUpperCase()}`,
-      `Order No: ${str(order.orderNo)}   |   Release: ${bl.telexRelease ? 'TELEX RELEASE' : 'ORIGINAL'}`,
-    ]);
-
-    drawKvGrid(doc, [
-      ['Shipper (发货人)', `${str(bl.shipperName || customer.name)} ${str(bl.shipperAddress, '')}`.trim()],
-      ['Consignee (收货人)', `${str(bl.consigneeName)} ${str(bl.consigneeAddress, '')}`.trim()],
-      ['Notify Party (通知人)', bl.notifyParty || 'SAME AS CONSIGNEE'],
-      ['Vessel / Voyage', `${str(bl.vessel || order.vessel)} / ${str(bl.voyage || order.voyage)}`],
-      ['POL / POD', `${str(bl.portOfLoading || order.originPort)} -> ${str(bl.portOfDischarge || order.destPort)}`],
-      ['Freight Clause', bl.freightClause || 'FREIGHT PREPAID'],
-      ['Marks & Numbers', bl.marksNumbers || 'N/M'],
-      ['Description of Goods', bl.cargoDesc || order.cargoDesc],
-      [
-        'Packages / Weight / Volume',
-        `${str(bl.packageCount || order.packageCount, '0')} PKGS / ${fmtNum(bl.grossWeight || order.cargoWeight)} t / ${fmtNum(bl.volume || order.cargoVolume)} CBM`,
+    drawBrandedHeader(doc, {
+      titleCn: '海运提单确认件',
+      titleEn: 'BILL OF LADING CONFIRMATION',
+      ourTitle,
+      rightMeta: [
+        `B/L No: ${str(bl.blNo || order.mblNo)}`,
+        `Type: ${str(bl.blType, 'house').toUpperCase()} | ${bl.telexRelease ? 'TELEX RELEASE' : 'ORIGINAL'}`,
       ],
-      ['Container(s)', bl.containerNo || order.containerNo || containers.map((c) => c.containerNo).join(', ')],
+    });
+
+    drawBoxedGrid(doc, [
+      [
+        {
+          label: 'Shipper / 发货人',
+          value: `${str(bl.shipperName || customer.name)}\n${str(bl.shipperAddress, '')}`.trim(),
+          minHeight: 54,
+        },
+        {
+          label: 'Order / Booking No',
+          value: `${str(order.orderNo)}\n${str(order.bookingNo)}`,
+          minHeight: 54,
+        },
+      ],
+      [
+        {
+          label: 'Consignee / 收货人',
+          value: `${str(bl.consigneeName)}\n${str(bl.consigneeAddress, '')}`.trim(),
+          minHeight: 54,
+        },
+        {
+          label: 'Notify Party / 通知人',
+          value: bl.notifyParty || 'SAME AS CONSIGNEE',
+          minHeight: 54,
+        },
+      ],
+      [
+        {
+          label: 'Vessel & Voyage',
+          value: `${str(bl.vessel || order.vessel)} / ${str(bl.voyage || order.voyage)}`,
+        },
+        { label: 'Freight Clause', value: bl.freightClause || 'FREIGHT PREPAID' },
+      ],
+      [
+        { label: 'Port of Loading', value: bl.portOfLoading || order.originPort },
+        { label: 'Port of Discharge', value: bl.portOfDischarge || order.destPort },
+      ],
+      [
+        { label: 'Marks & Numbers', value: bl.marksNumbers || 'N/M', minHeight: 46 },
+        { label: 'Description of Goods', value: bl.cargoDesc || order.cargoDesc, minHeight: 46 },
+      ],
+      [
+        { label: 'Packages', value: `${str(bl.packageCount || order.packageCount, '0')} PKGS` },
+        { label: 'Gross Weight', value: `${fmtNum(bl.grossWeight || order.cargoWeight)} KGS` },
+        { label: 'Measurement', value: `${fmtNum(bl.volume || order.cargoVolume)} CBM` },
+      ],
+      [
+        {
+          label: 'Container / Seal No',
+          value:
+            bl.containerNo || order.containerNo || containers.map((c) => c.containerNo).join(', '),
+          minHeight: 36,
+        },
+      ],
     ]);
+    drawLicenseFooter(doc, lic);
   });
 }
 
-async function renderDebitNotePdf({ order = {}, customer = {}, items = [], totalsByCurrency = {} }) {
+async function renderDebitNotePdf({
+  order = {},
+  customer = {},
+  items = [],
+  totalsByCurrency = {},
+  ourTitle = null,
+  bankAccounts = [],
+  license = null,
+}) {
+  const lic = await resolveLicense(license);
   return renderPdfBuffer((doc) => {
-    drawHeader(doc, '费用通知单 / 账单', 'DEBIT NOTE', [
-      `Order No: ${str(order.orderNo)}   |   MBL: ${str(order.mblNo)}`,
-      `Customer: ${str(customer.name || order.customer?.name)}`,
-      `Route: ${str(order.originPort)} -> ${str(order.destPort)}   |   ETD: ${fmtDate(order.etd)}`,
+    drawBrandedHeader(doc, {
+      titleCn: '费用通知单',
+      titleEn: 'DEBIT NOTE / INVOICE',
+      ourTitle,
+      rightMeta: [`Order No: ${str(order.orderNo)}`, `MBL: ${str(order.mblNo)}`],
+    });
+
+    drawBoxedGrid(doc, [
+      [
+        { label: 'To / 委托客户', value: customer.name || order.customer?.name },
+        { label: 'Route / 航线', value: `${str(order.originPort)} -> ${str(order.destPort)}` },
+      ],
+      [
+        { label: 'Vessel / Voyage', value: `${str(order.vessel)} / ${str(order.voyage)}` },
+        { label: 'ETD', value: fmtDate(order.etd) },
+      ],
     ]);
 
-    doc.fontSize(10).text('应收费用明细 / Charge Details:');
-    doc.moveDown(0.3);
-    doc.fontSize(9);
+    doc.moveDown(0.5);
+    const tableRows = items.length
+      ? items.map((r, idx) => ({
+          idx: idx + 1,
+          desc: `${str(r.description || r.category)}${r.unitPrice ? ` (${fmtNum(r.unitPrice)}x${r.quantity || 1})` : ''}`,
+          cur: str(r.currency, 'USD'),
+          amt: fmtNum(r.amount),
+          paid: fmtNum(r.paidAmount),
+          open: fmtNum(Math.max(0, Number(r.amount || 0) - Number(r.paidAmount || 0))),
+        }))
+      : [
+          {
+            idx: '-',
+            desc: '暂无应收费用 (No items)',
+            cur: '-',
+            amt: '0.00',
+            paid: '0.00',
+            open: '0.00',
+          },
+        ];
 
-    if (!items.length) {
-      doc.text('暂无应收费用记录 (No receivable items).');
-    } else {
-      items.forEach((r, idx) => {
-        const unitPart = r.unitPrice ? ` (${fmtNum(r.unitPrice)} x ${r.quantity || 1} ${r.unitType || ''})` : '';
-        const open = Math.max(0, Number(r.amount || 0) - Number(r.paidAmount || 0));
-        doc.text(
-          `${idx + 1}. ${str(r.description || r.category)}${unitPart} | ${str(r.currency, 'USD')} ${fmtNum(r.amount)} | Paid: ${fmtNum(r.paidAmount)} | Open: ${fmtNum(open)}`
-        );
-      });
+    drawStyledTable(
+      doc,
+      [
+        { label: '#', key: 'idx', widthRatio: 0.06 },
+        { label: 'Description / 费用项目', key: 'desc', widthRatio: 0.44 },
+        { label: 'Cur', key: 'cur', widthRatio: 0.09 },
+        { label: 'Amount', key: 'amt', widthRatio: 0.14, align: 'right' },
+        { label: 'Paid', key: 'paid', widthRatio: 0.13, align: 'right' },
+        { label: 'Open', key: 'open', widthRatio: 0.14, align: 'right' },
+      ],
+      tableRows
+    );
+
+    const summaryRows = Object.entries(totalsByCurrency).map(([cur, t]) => ({
+      cur,
+      total: fmtNum(t.total),
+      paid: fmtNum(t.paid),
+      balance: fmtNum(t.balance),
+    }));
+    if (summaryRows.length) {
+      drawStyledTable(
+        doc,
+        [
+          { label: 'Currency / 币种', key: 'cur', widthRatio: 0.25 },
+          { label: 'Total / 应收合计', key: 'total', widthRatio: 0.25, align: 'right' },
+          { label: 'Paid / 已收合计', key: 'paid', widthRatio: 0.25, align: 'right' },
+          { label: 'Balance / 未收余额', key: 'balance', widthRatio: 0.25, align: 'right' },
+        ],
+        summaryRows
+      );
     }
 
-    doc.moveDown(0.6);
-    doc.fontSize(10.5).text('分币种合计 / Totals By Currency:');
-    doc.fontSize(9.5);
-    for (const [cur, t] of Object.entries(totalsByCurrency)) {
-      doc.text(`${cur}: Total ${fmtNum(t.total)} | Paid ${fmtNum(t.paid)} | Balance ${fmtNum(t.balance)}`);
-    }
+    drawBankBlock(doc, bankAccounts, ourTitle);
+    drawLicenseFooter(doc, lic);
   });
 }
 
-async function renderStatementPdf({ customer = {}, month = '', items = [], totalsByCurrency = {} }) {
+async function renderStatementPdf({
+  customer = {},
+  month = '',
+  items = [],
+  totalsByCurrency = {},
+  ourTitle = null,
+  bankAccounts = [],
+  license = null,
+}) {
+  const lic = await resolveLicense(license);
   return renderPdfBuffer((doc) => {
-    drawHeader(doc, '客户对账单', 'CUSTOMER STATEMENT OF ACCOUNT', [
-      `Customer: ${str(customer.name)} (${str(customer.code)})`,
-      `Period: ${month || 'All Open Items'}   |   Generated: ${new Date().toISOString().slice(0, 10)}`,
+    drawBrandedHeader(doc, {
+      titleCn: '客户对账单',
+      titleEn: 'STATEMENT OF ACCOUNT',
+      ourTitle,
+      rightMeta: [
+        `Period: ${month || 'All Open Items'}`,
+        `Date: ${new Date().toISOString().slice(0, 10)}`,
+      ],
+    });
+
+    drawBoxedGrid(doc, [
+      [
+        { label: 'Customer / 客户名称', value: `${str(customer.name)} (${str(customer.code)})` },
+        { label: 'Items / 笔数', value: String(items.length) },
+      ],
     ]);
 
-    doc.fontSize(10).text(`对账明细 (${items.length} items):`);
-    doc.moveDown(0.3);
-    doc.fontSize(9);
+    doc.moveDown(0.5);
+    const tableRows = items.length
+      ? items.slice(0, 80).map((r, idx) => ({
+          idx: idx + 1,
+          orderNo: r.order?.orderNo || `#${r.orderId}`,
+          desc: str(r.description || r.category),
+          due: str(r.dueDate),
+          cur: str(r.currency, 'USD'),
+          amt: fmtNum(r.amount),
+          open: fmtNum(Math.max(0, Number(r.amount || 0) - Number(r.paidAmount || 0))),
+        }))
+      : [
+          {
+            idx: '-',
+            orderNo: '-',
+            desc: '当期无应收明细',
+            due: '-',
+            cur: '-',
+            amt: '0.00',
+            open: '0.00',
+          },
+        ];
 
-    if (!items.length) {
-      doc.text('当期无应收明细 (No open receivable items).');
-    } else {
-      items.slice(0, 80).forEach((r, idx) => {
-        const orderNo = r.order?.orderNo || `#${r.orderId}`;
-        const open = Math.max(0, Number(r.amount || 0) - Number(r.paidAmount || 0));
-        doc.text(
-          `${idx + 1}. [${orderNo}] ${str(r.description || r.category)} | Due: ${str(r.dueDate)} | ${str(r.currency, 'USD')} ${fmtNum(r.amount)} | Open: ${fmtNum(open)}`
-        );
-      });
+    drawStyledTable(
+      doc,
+      [
+        { label: '#', key: 'idx', widthRatio: 0.05 },
+        { label: 'Order No', key: 'orderNo', widthRatio: 0.18 },
+        { label: 'Description', key: 'desc', widthRatio: 0.3 },
+        { label: 'Due', key: 'due', widthRatio: 0.13 },
+        { label: 'Cur', key: 'cur', widthRatio: 0.08 },
+        { label: 'Amount', key: 'amt', widthRatio: 0.13, align: 'right' },
+        { label: 'Open', key: 'open', widthRatio: 0.13, align: 'right' },
+      ],
+      tableRows
+    );
+
+    const summaryRows = Object.entries(totalsByCurrency).map(([cur, t]) => ({
+      cur,
+      total: fmtNum(t.total),
+      paid: fmtNum(t.paid),
+      balance: fmtNum(t.balance),
+    }));
+    if (summaryRows.length) {
+      drawStyledTable(
+        doc,
+        [
+          { label: 'Currency / 币种', key: 'cur', widthRatio: 0.25 },
+          { label: 'Billed', key: 'total', widthRatio: 0.25, align: 'right' },
+          { label: 'Received', key: 'paid', widthRatio: 0.25, align: 'right' },
+          { label: 'Open Balance', key: 'balance', widthRatio: 0.25, align: 'right' },
+        ],
+        summaryRows
+      );
     }
 
-    doc.moveDown(0.6);
-    doc.fontSize(10.5).text('币种汇总 / Summary:');
-    doc.fontSize(9.5);
-    for (const [cur, t] of Object.entries(totalsByCurrency)) {
-      doc.text(`${cur}: Billed ${fmtNum(t.total)} | Received ${fmtNum(t.paid)} | Open ${fmtNum(t.balance)}`);
-    }
+    drawBankBlock(doc, bankAccounts, ourTitle);
+    drawLicenseFooter(doc, lic);
   });
 }
 

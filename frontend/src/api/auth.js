@@ -8,7 +8,8 @@ export const changePasswordAPI = (data) => request.post('/auth/change-password',
 export const refreshAPI = (data) => request.post('/auth/refresh', data, { silent: true });
 export const logoutAPI = () => request.post('/auth/logout');
 export const logoutAllAPI = () => request.post('/auth/logout-all');
-export const sessionsAPI = () => request.get('/auth/sessions');
+export const sessionsAPI = (params) => request.get('/auth/sessions', { params });
+export const revokeSessionAPI = (sid) => request.delete(`/auth/sessions/${sid}`);
 
 // S4 二次认证（2FA）：登录暂态验证 / TOTP 绑定解绑 / 敏感操作复核
 export const send2faAPI = (pendingToken) => request.post('/auth/2fa/send', { pendingToken });

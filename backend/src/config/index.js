@@ -33,13 +33,39 @@ module.exports = {
   autoMigrate: process.env.AUTO_MIGRATE !== 'false',
   // 无人值守部署备选：设置后 Bootstrap 直接创建 admin（mustChangePassword=true 强制首登改密）
   adminInitPassword: process.env.ADMIN_INIT_PASSWORD || '',
+  // 开箱演示数据开关：默认允许首次试用，可通过 ALLOW_DEMO_DATA=false 显式禁用
+  allowDemoData: process.env.ALLOW_DEMO_DATA !== 'false',
   jwtSecret,
   // M2 修复：监控抓取令牌（Prometheus/Grafana 用）。生产环境 /api/metrics 必须携带该令牌
   // 或持有 admin 权限的登录会话方可访问；未配置时生产环境仅允许 admin 会话访问。
   metricsToken: process.env.METRICS_TOKEN || '',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || (isProd ? '15m' : '12h'),
+  intranetJwtExpiresIn: process.env.INTRANET_JWT_EXPIRES_IN || '8h',
   // M3 refresh token 有效期（默认 30 天），登录/刷新时签发 opaque token 存 Sessions 表
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+  // 单团队简化协同模式（single 隐藏冗余多组复杂度，multi 保留完整多小组隔离）
+  teamMode: (process.env.TEAM_MODE || 'single').toLowerCase() === 'multi' ? 'multi' : 'single',
+  // 进程内鉴权与数据范围短效缓存（默认 30s，设为 0 可随时关闭退回逐请求查库）
+  authCacheTtlMs:
+    process.env.AUTH_CACHE_TTL_MS !== undefined
+      ? parseInt(process.env.AUTH_CACHE_TTL_MS, 10)
+      : 30000,
+  // 多副本跨进程缓存失效同步（基于 PostgreSQL LISTEN/NOTIFY，设 off 可关闭）
+  clusterSync: process.env.CLUSTER_SYNC !== 'off',
+  // 内外网双区策略：显式可信办公内网 CIDR（严禁混入 Docker 网桥 172.16.0.0/12 以防反代流量被误判为内网）
+  intranetCidrs: String(
+    process.env.INTRANET_CIDRS || '192.168.0.0/16,10.0.0.0/8,100.64.0.0/10,127.0.0.0/8,::1'
+  )
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && !/^172\.(1[6-9]|2\d|3[0-1])\./.test(s)),
+  intranetSkipLogin2fa: process.env.INTRANET_SKIP_LOGIN_2FA !== 'false',
+  // 公网强制启用 2FA 的高权限角色列表
+  force2faRoles: String(process.env.FORCE_2FA_ROLES || 'admin,finance,manager')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
   db: {
     dialect: process.env.DB_DIALECT || 'postgres',
     host: process.env.DB_HOST,
@@ -49,9 +75,20 @@ module.exports = {
     password: process.env.DB_PASSWORD || '',
     ssl: process.env.DB_SSL === 'true',
     // 单条 SQL 超时（ms）：防止慢查询/失控查询占死连接池，默认 10s
-    statementTimeout: parseInt(process.env.DB_STATEMENT_TIMEOUT) || 10000,
-    // 连接池：默认 30 以应对并发请求（生产并发较开发更高，避免池满载排队）
-    pool: { max: parseInt(process.env.DB_POOL_MAX) || 30, min: 0, idle: 10000 },
+    statementTimeout: parseInt(process.env.DB_STATEMENT_TIMEOUT, 10) || 10000,
+    // 事务空闲超时（ms）：防止挂死事务长期占住行锁或耗尽连接池，默认 30s
+    idleInTxTimeout: parseInt(process.env.DB_IDLE_IN_TX_TIMEOUT, 10) || 30000,
+    // 启动探活重试次数与退避基数
+    bootMaxRetries: parseInt(process.env.DB_BOOT_MAX_RETRIES, 10) || 10,
+    bootRetryDelayMs: parseInt(process.env.DB_BOOT_RETRY_DELAY_MS, 10) || 1000,
+    // 连接池：默认 20（严格小于 PG max_connections 留足运维/备份余量），acquire 15s 快速失败防 60s 假死
+    pool: {
+      max: parseInt(process.env.DB_POOL_MAX, 10) || 20,
+      min: 0,
+      idle: 10000,
+      evict: parseInt(process.env.DB_POOL_EVICT_MS, 10) || 5000,
+      acquire: parseInt(process.env.DB_POOL_ACQUIRE_MS, 10) || 15000,
+    },
     logging: false,
   },
   // AuditLog 保留天数：0 表示关闭自动清理（默认关闭，避免意外删审计）；>0 启用每日清理
@@ -115,12 +152,12 @@ module.exports = {
     dashboardTtl: parseInt(process.env.CACHE_DASHBOARD_TTL) || 30,
     rateTtl: parseInt(process.env.CACHE_RATE_TTL) || 300,
   },
-  // PDF 渲染：低配服务器可选项，用于规避无头浏览器(Chromium)的打印峰值内存
-  //   PDF_RENDERER=chromium（默认） 无头浏览器渲染，版式最完整，峰值内存最高
-  //   PDF_RENDERER=pdfkit          轻量纯文本渲染，不拉起 Chromium，几乎不占内存，版式降级
-  //   PDF_RENDERER=off             关闭 PDF 生成（单证仍保留 HTML 预览/打印能力）
+  // PDF 渲染：默认使用轻量纯 pdfkit，不依赖无头浏览器(Chromium)
+  //   PDF_RENDERER=pdfkit（默认）   轻量渲染，几乎不占内存
+  //   PDF_RENDERER=chromium（可选） 无头浏览器渲染，峰值内存高
+  //   PDF_RENDERER=off              关闭 PDF 生成（单证仍保留 HTML 预览/打印能力）
   pdf: {
-    renderer: process.env.PDF_RENDERER || 'chromium',
+    renderer: process.env.PDF_RENDERER || 'pdfkit',
     // 并发渲染上限：低配服务器务必设 1，防止多用户同时打印时 Chromium 内存叠加导致 OOM。
     // 超过该值的打印请求排队等待（信号量），不阻塞其它普通接口。
     maxConcurrency: parseInt(process.env.PDF_MAX_CONCURRENCY) || 1,
@@ -128,9 +165,9 @@ module.exports = {
     // 0 或缺失表示关闭缓存（数据极其敏感、每次都要最新时设为 0）。
     cacheTtl: parseInt(process.env.PDF_CACHE_TTL) || 60,
   },
-  // F7 OCR 单据识别：上传单证后自动走 文本提取/OCR → aiService.extract 字段抽取
+  // F7 OCR 单据识别：默认关闭（与 OPERATIONS.md 对齐），显式设 OCR_ENABLED=true 时启用
   ocr: {
-    enabled: process.env.OCR_ENABLED !== 'false', // OCR_ENABLED=false 关闭（tesseract 不加载）
+    enabled: process.env.OCR_ENABLED === 'true',
     lang: process.env.OCR_LANG || 'chi_sim+eng',
     timeoutMs: parseInt(process.env.OCR_TIMEOUT_MS) || 60000,
     // 可选：本地 traineddata 目录，设置后不再运行时从 CDN 拉取语言包

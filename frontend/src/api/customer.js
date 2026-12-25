@@ -46,3 +46,15 @@ export const customerAttachmentDownloadAPI = (attachId) =>
   request.get(`/customers/attachments/${attachId}/download`, { responseType: 'blob' });
 export const deleteCustomerAttachmentAPI = (attachId) =>
   request.delete(`/customers/attachments/${attachId}`);
+// v1.1 CRM 升级：查重 / 沉睡客户 / 常用提单收发通抬头 / 客商互抵
+export const customerCheckDuplicateAPI = (params) =>
+  request.get('/customers/check-duplicate', { params });
+export const customerDormantAPI = (params) => request.get('/customers/dormant', { params });
+export const customerBlPartiesAPI = (id) => request.get(`/customers/${id}/bl-parties`);
+export const createCustomerBlPartyAPI = (id, data) =>
+  request.post(`/customers/${id}/bl-parties`, data);
+export const updateCustomerBlPartyAPI = (partyId, data) =>
+  request.put(`/customers/bl-parties/${partyId}`, data);
+export const deleteCustomerBlPartyAPI = (partyId) =>
+  request.delete(`/customers/bl-parties/${partyId}`);
+export const customerNettingAPI = (id) => request.get(`/customers/${id}/netting`);

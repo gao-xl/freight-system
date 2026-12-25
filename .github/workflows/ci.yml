@@ -65,7 +65,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: 安装依赖
-        run: npm install
+        run: npm ci
 
       - name: 依赖安全审计（高危/严重漏洞阻断构建）
         run: npm audit --audit-level=high
@@ -117,6 +117,25 @@ jobs:
           TEST_DB_USER: freight
           TEST_DB_PASSWORD: freight
 
+      - name: 跨角色业务闭环 / PDF / 备份 / 高可用回归
+        run: |
+          npm run seed
+          npm run test:business-loop
+          npm run test:pdf
+          npm run test:backup
+          npm run test:ha
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: freight_test
+          DB_USER: freight
+          DB_PASSWORD: freight
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: 5432
+          TEST_DB_NAME: freight_test
+          TEST_DB_USER: freight
+          TEST_DB_PASSWORD: freight
+
   security-regression:
     # 安全整改回归防线：每次 push/PR 独立触发，快速、明确地校验越权/提权修复不回归。
     # 独立于上面的大而全 backend 作业，让安全失败信号清晰可见、便于快速定位。
@@ -149,11 +168,19 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: 安装依赖
-        run: npm install
+        run: npm ci
 
-      - name: 安全回归测试（H-01 越权 / L-02/L-03 低权限写 / M-04 管理员保护 / L-06 会话失效）
-        run: node --test --test-concurrency=1 tests/securityRegression.test.js
+      - name: 安全回归测试（全量 security* 与红队极端测试）
+        run: |
+          npm run seed
+          npm run test:security
+          npm run test:extreme
         env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: freight_test
+          DB_USER: freight
+          DB_PASSWORD: freight
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 5432
           TEST_DB_NAME: freight_test
@@ -176,7 +203,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: 安装依赖
-        run: npm install
+        run: npm ci
 
       - name: 前端依赖审计
         run: npm audit --audit-level=high
@@ -211,7 +238,7 @@ jobs:
           cache-dependency-path: docs-site/package-lock.json
 
       - name: 安装依赖
-        run: npm install
+        run: npm ci
 
       - name: 构建（产物落到 backend/public/docs）
         run: npm run build
@@ -263,7 +290,7 @@ jobs:
           path: frontend/dist
 
       - name: 安装后端依赖
-        run: npm install
+        run: npm ci
 
       - name: 生成 CI 专用 .env（生产模式，供 bootstrap 读取）
         run: |

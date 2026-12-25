@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus';
 import router from '@/router';
 import { unwrapResponse } from './unwrap';
 import { requestReauth } from '@/utils/reauth';
+import { shouldRetryRequest, computeRetryDelayMs } from './retryPolicy';
 
 const request = axios.create({
   baseURL: '/api',
@@ -16,7 +17,10 @@ const request = axios.create({
 //       不再写入 localStorage，仅保留 access token 与 user 元数据做本地校验。
 const getToken = () => localStorage.getItem('token') || '';
 const setTokens = ({ token, user }) => {
-  if (token) localStorage.setItem('token', token);
+  if (token) {
+    localStorage.setItem('token', token);
+    forceLoggedOut = false;
+  }
   if (user) localStorage.setItem('user', JSON.stringify(user));
 };
 const clearTokens = () => {
@@ -28,6 +32,8 @@ const clearTokens = () => {
 request.interceptors.request.use((config) => {
   const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  const activeRole = localStorage.getItem('activeRole');
+  if (activeRole) config.headers['X-Active-Role'] = activeRole;
   return config;
 });
 
@@ -67,6 +73,19 @@ function forceLogout(message) {
 
 request.interceptors.response.use(
   (response) => {
+    if (getToken()) forceLoggedOut = false;
+    const serverUiVer = response.headers?.['x-ui-config-version'];
+    if (serverUiVer && !String(response.config?.url || '').includes('/system/ui-config')) {
+      import('@/stores/uiConfig')
+        .then(({ useUiConfigStore }) => {
+          try {
+            useUiConfigStore().checkServerVersion(serverUiVer);
+          } catch {
+            /* pinia 未就绪时忽略 */
+          }
+        })
+        .catch(() => {});
+    }
     // blob 响应（下载/预览）直接放行
     if (response.config.responseType === 'blob') return response;
     const { ok, data, message } = unwrapResponse(response.data);
@@ -83,7 +102,14 @@ request.interceptors.response.use(
     const status = error.response?.status;
     const config = error.config || {};
     const isAuthEndpoint =
-      config.url?.includes('/auth/login') || config.url?.includes('/auth/refresh');
+      config.url?.includes('/auth/login') ||
+      config.url?.includes('/auth/refresh') ||
+      config.url?.includes('/auth/logout');
+
+    // 用户已主动登出（本地 token 已清空）后返回的历史并发 401，静默忽略，避免误弹「登录已过期」
+    if (status === 401 && !isAuthEndpoint && !getToken()) {
+      return Promise.reject(error);
+    }
 
     if (status === 401 && !isAuthEndpoint && !config._retried) {
       config._retried = true;
@@ -122,6 +148,13 @@ request.interceptors.response.use(
       } catch (e) {
         return Promise.reject(e);
       }
+    }
+
+    if (shouldRetryRequest(error)) {
+      const attempt = Number(config._retryCount || 0);
+      config._retryCount = attempt + 1;
+      await new Promise((resolve) => setTimeout(resolve, computeRetryDelayMs(attempt)));
+      return request(config);
     }
 
     if (!error.config?.silent) {

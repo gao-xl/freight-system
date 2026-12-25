@@ -72,7 +72,7 @@
   --font-num: 'JetBrains Mono', 'SF Pro Display', 'Segoe UI', Inter, sans-serif;
 
   /* ---- 布局 ---- */
-  --header-h: 56px;
+  --header-h: 52px;
   --tab-bar-h: 38px;
 
   /* ==========================================================
@@ -389,16 +389,16 @@ a {
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .el-button--primary {
-  background: linear-gradient(180deg, #135dd8 0%, #0f52ba 100%);
-  border-color: #0f52ba;
+  background: var(--brand);
+  border-color: var(--brand);
   box-shadow:
     0 1px 3px rgba(15, 82, 186, 0.25),
     inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 .el-button--primary:hover,
 .el-button--primary:focus {
-  background: linear-gradient(180deg, #1a68e8 0%, #135dd8 100%);
-  border-color: #1a62d6;
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
   box-shadow:
     0 4px 12px rgba(15, 82, 186, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -406,6 +406,8 @@ a {
 }
 .el-button--primary:active {
   transform: translateY(0);
+  background: var(--brand-dark);
+  border-color: var(--brand-dark);
   box-shadow: 0 1px 2px rgba(15, 82, 186, 0.2);
 }
 

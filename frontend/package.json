@@ -11,7 +11,8 @@
     "build": "vite build --config vite.config.mjs",
     "preview": "vite preview --config vite.config.mjs",
     "test": "vitest run --config vite.config.mjs",
-    "lint": "eslint src/ tests/ vite.config.mjs vite.config.js .eslintrc.cjs --ext .js,.vue,.mjs,.cjs"
+    "test:extreme": "vitest run --config vite.config.mjs tests/roleWorkbenches.test.js tests/extremeEdgeCases.test.js",
+    "lint": "eslint src/ tests/ vite.config.mjs .eslintrc.cjs --ext .js,.vue,.mjs,.cjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

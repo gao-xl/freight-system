@@ -28,6 +28,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { createBackup, humanSize, parseArgs } = require('./backup');
 const { notify } = require('./lib/notify');
+const { encryptBackupFile, uploadToS3SigV4 } = require('./lib/backupCrypto');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 
@@ -76,30 +77,67 @@ async function main() {
     if (!r.dbBackup || !r.dbBackup.size) {
       throw new Error('每日备份缺少有效的数据库转储，不能报告为成功');
     }
+    let finalFile = r.file;
+    let encrypted = false;
+    const encryptKey = process.env.BACKUP_ENCRYPT_KEY || '';
+    if (encryptKey) {
+      const encPath = `${r.file}.enc`;
+      await encryptBackupFile(r.file, encPath, encryptKey);
+      fs.unlinkSync(r.file);
+      finalFile = encPath;
+      encrypted = true;
+      console.log(`[加密完成] AES-256-GCM → ${path.basename(encPath)}`);
+    }
+    const finalSize = fs.statSync(finalFile).size;
     const meta = {
-      filename: path.basename(r.file),
-      size: r.size,
-      sizeText: humanSize(r.size),
+      filename: path.basename(finalFile),
+      size: finalSize,
+      sizeText: humanSize(finalSize),
       fileCount: r.entries,
+      encrypted,
       dbBackup: r.dbBackup ? `${r.dbBackup.dbName}@${r.dbBackup.host}` : '无',
       warnings: r.warnings || [],
       time: new Date().toISOString(),
     };
     console.log(
-      `[备份完成] ${meta.filename}（${meta.sizeText}，${meta.fileCount} 文件，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s）`
+      `[备份完成] ${meta.filename}（${meta.sizeText}，${meta.fileCount} 文件，加密=${encrypted}，耗时 ${((Date.now() - started) / 1000).toFixed(1)}s）`
     );
 
     // ---- 2. 异地同步 ----
     let syncResult = null;
     let syncFailed = false;
+    const s3Cfg = {
+      endpoint: process.env.OPS_SYNC_S3_ENDPOINT || '',
+      region: process.env.OPS_SYNC_S3_REGION || 'auto',
+      bucket: process.env.OPS_SYNC_S3_BUCKET || '',
+      accessKey: process.env.OPS_SYNC_S3_ACCESS_KEY || '',
+      secretKey: process.env.OPS_SYNC_S3_SECRET_KEY || '',
+      prefix: process.env.OPS_SYNC_S3_PREFIX || 'freight-backups/',
+    };
+    const hasS3 = !!(s3Cfg.endpoint && s3Cfg.bucket && s3Cfg.accessKey && s3Cfg.secretKey);
     if (noSync) {
       console.log('[同步] 已跳过（--no-sync）');
     } else if (syncDir && syncRsync) {
       console.log('[同步] OPS_SYNC_DIR 与 OPS_SYNC_RSYNC 同时设置，仅使用 OPS_SYNC_DIR');
     }
-    if (!noSync && syncDir) {
+    if (!noSync && hasS3) {
       try {
-        const dest = syncViaDir(r.file, syncDir);
+        const s3Res = await uploadToS3SigV4(finalFile, s3Cfg);
+        syncResult = { target: s3Res.objectKey, method: 's3' };
+        console.log(`[同步完成] S3 → ${s3Res.objectKey}`);
+      } catch (e) {
+        syncFailed = true;
+        console.error(`[同步失败] S3 ${e.message}`);
+        await notify({
+          eventType: 'ops.sync.failed',
+          title: '备份异地 S3 同步失败',
+          message: `本地备份 ${meta.filename} 已生成，但上传到 S3 失败：${e.message}`,
+          payload: { filename: meta.filename, target: s3Cfg.bucket, error: e.message, ...meta },
+        });
+      }
+    } else if (!noSync && syncDir) {
+      try {
+        const dest = syncViaDir(finalFile, syncDir);
         syncResult = { target: dest, method: 'dir' };
         console.log(`[同步完成] → ${dest}`);
       } catch (e) {
@@ -114,7 +152,7 @@ async function main() {
       }
     } else if (!noSync && syncRsync) {
       try {
-        const dest = syncViaRsync(r.file, syncRsync);
+        const dest = syncViaRsync(finalFile, syncRsync);
         syncResult = { target: dest, method: 'rsync' };
         console.log(`[同步完成] rsync → ${syncRsync}`);
       } catch (e) {
@@ -128,7 +166,9 @@ async function main() {
         });
       }
     } else if (!noSync) {
-      console.log('[同步] 未配置异地目标（OPS_SYNC_DIR / OPS_SYNC_RSYNC），仅保留本地备份');
+      console.log(
+        '[同步] 未配置异地目标（OPS_SYNC_S3_* / OPS_SYNC_DIR / OPS_SYNC_RSYNC），仅保留本地备份'
+      );
     }
 
     if (syncFailed) {

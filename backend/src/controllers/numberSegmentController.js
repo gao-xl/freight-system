@@ -50,16 +50,29 @@ const list = asyncHandler(async (req, res) => {
 
 // 创建号段：POST /number-segments
 const create = asyncHandler(async (req, res) => {
-  const { bizType, prefix, startSeq = 1, endSeq = 0, digit = 8, enabled = true, remark } = req.body;
+  const {
+    bizType,
+    prefix,
+    startSeq = 1,
+    endSeq = 0,
+    digit = 8,
+    enabled = true,
+    resetPolicy = 'none',
+    fiscalYear = null,
+    remark,
+  } = req.body;
   if (!BIZ_TYPES.includes(bizType))
     return fail(res, 'bizType 仅支持 invoice_ar/invoice_ap', 1, 400);
   if (!prefix) return fail(res, '请填写号段前缀', 1, 400);
+  if (!['none', 'yearly'].includes(resetPolicy)) {
+    return fail(res, 'resetPolicy 仅支持 none/yearly', 1, 400);
+  }
   if (!Number.isInteger(Number(digit)) || Number(digit) < 4 || Number(digit) > 12) {
     return fail(res, 'digit（序号位数）需在 4~12 之间', 1, 400);
   }
-  const exists = await NumberSegment.findOne({ where: { bizType, prefix } });
-  if (exists) return fail(res, '该 bizType+prefix 号段已存在', 1, 400);
-  // P1 修复：groupId 归属经服务端可看作集合校验，越界小组则落空，不信任客户端直写
+  const fy = fiscalYear != null && fiscalYear !== '' ? Number(fiscalYear) : null;
+  const exists = await NumberSegment.findOne({ where: { bizType, prefix, fiscalYear: fy } });
+  if (exists) return fail(res, '该 bizType+prefix+年度 号段已存在', 1, 400);
   const groupId = await resolveGroupId(req, req.body.groupId);
   const seg = await NumberSegment.create({
     bizType,
@@ -68,6 +81,8 @@ const create = asyncHandler(async (req, res) => {
     endSeq: Number(endSeq),
     digit: Number(digit),
     enabled: !!enabled,
+    resetPolicy,
+    fiscalYear: fy,
     remark,
     currentSeq: Math.max(0, Number(startSeq) - 1),
     groupId,
@@ -79,13 +94,33 @@ const create = asyncHandler(async (req, res) => {
 const update = asyncHandler(async (req, res) => {
   const seg = await visibleSegment(req, req.params.id);
   if (!seg) return fail(res, '号段不存在或无权访问', 1, 404);
-  const { prefix, endSeq, digit, enabled, remark, groupId, currentSeq } = req.body;
-  if (prefix !== undefined && prefix !== seg.prefix) {
+  const { prefix, endSeq, digit, enabled, resetPolicy, fiscalYear, remark, groupId, currentSeq } =
+    req.body;
+  const nextFy =
+    fiscalYear !== undefined
+      ? fiscalYear != null && fiscalYear !== ''
+        ? Number(fiscalYear)
+        : null
+      : seg.fiscalYear;
+  const nextPrefix = prefix !== undefined ? prefix : seg.prefix;
+  if (nextPrefix !== seg.prefix || nextFy !== seg.fiscalYear) {
     const clash = await NumberSegment.findOne({
-      where: { bizType: seg.bizType, prefix, id: { [Op.ne]: seg.id } },
+      where: {
+        bizType: seg.bizType,
+        prefix: nextPrefix,
+        fiscalYear: nextFy,
+        id: { [Op.ne]: seg.id },
+      },
     });
-    if (clash) return fail(res, '该 bizType+prefix 号段已存在', 1, 400);
-    seg.prefix = prefix;
+    if (clash) return fail(res, '该 bizType+prefix+年度 号段已存在', 1, 400);
+    seg.prefix = nextPrefix;
+    seg.fiscalYear = nextFy;
+  }
+  if (resetPolicy !== undefined) {
+    if (!['none', 'yearly'].includes(resetPolicy)) {
+      return fail(res, 'resetPolicy 仅支持 none/yearly', 1, 400);
+    }
+    seg.resetPolicy = resetPolicy;
   }
   if (digit !== undefined && (Number(digit) < 4 || Number(digit) > 12))
     return fail(res, '序号位数需在 4~12 之间', 1, 400);

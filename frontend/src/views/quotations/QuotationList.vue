@@ -111,10 +111,11 @@
 
       <div class="button-group">
         <el-button
+          v-if="aiStore.isEnabled('quotation_assist')"
           type="success"
           plain
           class="ai-btn"
-          @click="aiVisible = true"
+          @click="aiQuoteDrawerVisible = true"
         >
           <el-icon><MagicStick /></el-icon>AI 智能报价生成
         </el-button>
@@ -443,6 +444,13 @@
         </span>
       </template>
     </el-dialog>
+
+    <AiExtractDrawer
+      v-model="aiQuoteDrawerVisible"
+      module-code="quotation_assist"
+      title="AI 微信/邮件询价解析与报价生成"
+      @confirmed="load()"
+    />
   </div>
 </template>
 
@@ -462,6 +470,10 @@ import {
   Check,
 } from '@element-plus/icons-vue';
 import { useQuotationStore } from '@/stores/quotation';
+import { useAiConfigStore } from '@/stores/aiConfig';
+import AiExtractDrawer from '@/components/ai/AiExtractDrawer.vue';
+const aiStore = useAiConfigStore();
+const aiQuoteDrawerVisible = ref(false);
 import { QUOTATION_STATUS, MODE, SERVICE_TYPE, statusOf, money } from '@/utils/dicts';
 import EmptyGuide from '@/components/EmptyGuide.vue';
 import request from '@/api/request';

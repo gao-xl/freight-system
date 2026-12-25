@@ -1,3 +1,4 @@
+const { CUSTOMER_RECEIVABLE } = require('../../domains/finance/receivableScope'); // 客户口径应收：排除供应商返佣
 const { assessReceivables } = require('./releasePolicy');
 
 function reject(message, status = 409) {
@@ -29,6 +30,7 @@ function createReleaseService({
     if (String(input.releaseNo || '').length > 50) reject('放单号不能超过 50 字', 400);
     return withTransaction(async (transaction) => {
       const order = await lockOrder(req, req.params.id, transaction);
+      if (order.status === 'cancelled') reject('订单已取消，不能发起放单申请', 409);
       if (['approved', 'delivered'].includes(order.releaseStatus)) reject('该订单已批准或已交付');
       const pending = await ReleaseRecord.findOne({
         where: { orderId: order.id, approvalStatus: 'pending' },
@@ -37,7 +39,8 @@ function createReleaseService({
       });
       if (pending) reject('已有待审批申请，请勿重复提交');
       const rows = await FinanceRecord.findAll({
-        where: { orderId: order.id, direction: 'receivable' },
+        where: { orderId: order.id, ...CUSTOMER_RECEIVABLE },
+        order: [['id', 'ASC']],
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
@@ -89,6 +92,8 @@ function createReleaseService({
       if (String(record.operatorId) === String(req.user.id))
         reject('申请人不能审批自己的放单申请', 403);
       if (['approved', 'delivered'].includes(order.releaseStatus)) reject('该订单已批准或已交付');
+      if (approve && order.status === 'cancelled')
+        reject('订单已取消，不能批准放单；请驳回该申请', 409);
       const now = new Date();
       await record.update(
         {
@@ -158,6 +163,7 @@ function createReleaseService({
 
     return withTransaction(async (transaction) => {
       const order = await lockOrder(req, orderId, transaction);
+      if (order.status === 'cancelled') reject('订单已取消，不能登记放单交付', 409);
       if (order.releaseStatus !== 'approved') reject('仅已批准放单的订单可登记实际交付');
 
       const record = await ReleaseRecord.findOne({

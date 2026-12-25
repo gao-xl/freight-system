@@ -28,6 +28,7 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
+  TEAM_MODE: 'multi',
   PORT_SVC_URL: '',
   CUSTOMS_SVC_URL: '',
   FINANCE_SVC_URL: '',

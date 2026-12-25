@@ -44,7 +44,9 @@ function computeReached(order, bookings, customs, tracks) {
   if (bookings.length) reached.add('booked');
   if (customs.length) reached.add('customs');
   const stages = tracks.map((t) => t.stage);
+  if (stages.includes('booked')) reached.add('booked');
   if (stages.includes('picked_up') || stages.includes('received')) reached.add('gate_in');
+  if (stages.includes('customs')) reached.add('customs');
   if (stages.includes('loaded')) reached.add('loaded');
   if (stages.includes('in_transit')) reached.add('loaded');
   if (stages.includes('arrived')) reached.add('arrived');
@@ -94,9 +96,19 @@ function dict(stage) {
   );
 }
 
+// 动态按模块开关裁剪节点列表（停用 bl_customs 时跳过报关/清关必填节点，防止订单卡死无法完结）
+function getActiveOrderNodes(type, opts = {}) {
+  const base = ORDER_NODES[type] || ORDER_NODES.export;
+  if (opts && opts.blCustomsEnabled === false) {
+    return base.filter((n) => n.key !== 'customs' && n.key !== 'cleared');
+  }
+  return base;
+}
+
 module.exports = {
   ORDER_NODES,
   NODE_TRACK_STAGE,
+  getActiveOrderNodes,
   computeReached,
   deriveOrderStatus,
   statusMapText,

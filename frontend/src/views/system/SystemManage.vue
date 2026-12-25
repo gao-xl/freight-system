@@ -1,5 +1,28 @@
 <template>
   <div class="page-card">
+    <div
+      style="
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+      "
+    >
+      <span style="font-size: 13px"
+        ><strong>v1.2 模块与岗位装配中心：</strong>支持全局 8 大模块启停及 5
+        大岗位菜单/卡片/Tab/毛利脱敏可视化定制。</span
+      >
+      <el-button
+        type="primary"
+        size="small"
+        @click="$router.push('/system/modules')"
+        >打开装配中心 →</el-button
+      >
+    </div>
     <el-tabs v-model="tab">
       <el-tab-pane
         label="用户管理"
@@ -204,25 +227,7 @@
         </el-table>
       </el-tab-pane>
       <el-tab-pane
-        label="打印设计"
-        name="print"
-      >
-        <div class="toolbar">
-          <el-button
-            v-permission="'print:write'"
-            type="primary"
-            @click="goPrintDesigner"
-            ><el-icon><Printer /></el-icon>进入打印模板设计器</el-button
-          >
-        </div>
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          title="可配置提单、入货通知单、订舱确认单、发票、装箱单、报价单、报关单、对账单、费用通知单等单据的打印模板（字段、布局、Logo、页眉页脚），设计后各模块打印按钮将按默认模板渲染。"
-        />
-      </el-tab-pane>
-      <el-tab-pane
+        v-if="!isSingleTeam"
         label="小组管理"
         name="group"
       >
@@ -353,64 +358,251 @@
               >
             </div>
           </div>
+
+          <!-- 双区安全策略与在线会话 -->
+          <div
+            class="sec-card"
+            style="grid-column: 1 / -1"
+          >
+            <div class="sec-card-title">
+              <el-icon><Monitor /></el-icon>双区网络策略与活跃会话管控
+              <el-tag
+                size="small"
+                :type="caps.networkZone === 'intranet' ? 'success' : 'warning'"
+                style="margin-left: auto"
+              >
+                当前区：{{ caps.networkZone === 'intranet' ? '可信内网' : '公网严防' }}
+              </el-tag>
+            </div>
+            <p class="sec-desc">
+              单团队模式：{{ isSingleTeam ? '已启用（组范围自动升级全队）' : '多团队' }} ·
+              内网免登录 2FA：{{ caps.intranetSkipLogin2fa ? '开启' : '关闭' }} · 公网强制 2FA
+              角色：{{ (caps.force2faRoles || []).join(' / ') || '无' }}
+            </p>
+            <div class="toolbar">
+              <el-button
+                size="small"
+                @click="loadSessions"
+                >刷新全团队在线设备</el-button
+              >
+            </div>
+            <el-table
+              :data="activeSessions"
+              v-loading="loadingSessions"
+              size="small"
+              stripe
+            >
+              <el-table-column
+                label="员工"
+                width="130"
+              >
+                <template #default="{ row }">
+                  {{ row.user?.name || row.user?.username || `#${row.userId}` }}
+                </template>
+              </el-table-column>
+              <el-table-column
+                prop="ip"
+                label="来源 IP"
+                width="140"
+              />
+              <el-table-column
+                label="网络区"
+                width="95"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    size="small"
+                    :type="row.zone === 'intranet' ? 'success' : 'warning'"
+                  >
+                    {{ row.zone === 'intranet' ? '内网' : '公网' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                prop="deviceLabel"
+                label="设备指纹"
+                min-width="180"
+                show-overflow-tooltip
+              />
+              <el-table-column
+                label="最近活跃"
+                width="170"
+              >
+                <template #default="{ row }">
+                  {{
+                    String(row.lastUsedAt || '')
+                      .replace('T', ' ')
+                      .slice(0, 19)
+                  }}
+                </template>
+              </el-table-column>
+              <el-table-column
+                label="操作"
+                width="100"
+                fixed="right"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    v-if="row.current"
+                    size="small"
+                    type="info"
+                    >当前设备</el-tag
+                  >
+                  <el-button
+                    v-else
+                    link
+                    type="danger"
+                    size="small"
+                    @click="kickSession(row)"
+                    >强制下线</el-button
+                  >
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
         </div>
       </el-tab-pane>
       <el-tab-pane
-        label="通知配置"
-        name="notification"
+        label="协同平台与预警"
+        name="alert"
       >
-        <div class="toolbar">
-          <el-button
-            v-permission="'integration:update'"
-            type="primary"
-            @click="goNotification"
-            ><el-icon><Bell /></el-icon>进入通知渠道配置</el-button
-          >
+        <div class="security-grid">
+          <div class="sec-card">
+            <div class="sec-card-title">
+              <el-icon><Bell /></el-icon>FCL 截关预警与安全告警阈值
+            </div>
+            <el-form
+              :model="alertForm"
+              label-width="150px"
+              label-position="left"
+            >
+              <el-form-item label="预警窗口（小时）">
+                <el-input-number
+                  v-model="alertForm.cutoffWindowHours"
+                  :min="1"
+                  :max="336"
+                />
+              </el-form-item>
+              <el-form-item label="紧急催办阈值（小时）">
+                <el-input-number
+                  v-model="alertForm.urgentHours"
+                  :min="1"
+                  :max="72"
+                />
+              </el-form-item>
+              <el-form-item label="每日截关汇总时点">
+                <el-input-number
+                  v-model="alertForm.dailyDigestHour"
+                  :min="0"
+                  :max="23"
+                />
+              </el-form-item>
+              <el-form-item label="经营快报推送时点">
+                <el-input-number
+                  v-model="alertForm.reportDigestHour"
+                  :min="0"
+                  :max="23"
+                />
+              </el-form-item>
+              <el-form-item label="大额放单 TOTP 阈值">
+                <el-input-number
+                  v-model="alertForm.largeApprovalThreshold"
+                  :min="0"
+                  :step="1000"
+                />
+              </el-form-item>
+              <el-form-item label="群机器人 Webhook">
+                <el-input
+                  v-model="alertForm.webhookUrl"
+                  :placeholder="
+                    alertForm.webhookConfigured ? '已加密保存（留空不变）' : 'https://...'
+                  "
+                />
+              </el-form-item>
+              <el-form-item label="推送安全告警事件">
+                <el-switch v-model="alertForm.notifySecurityEvents" />
+              </el-form-item>
+            </el-form>
+            <div class="sec-actions">
+              <el-button @click="testAlert">发送测试预警</el-button>
+              <el-button
+                type="primary"
+                :loading="savingAlert"
+                @click="saveAlert"
+                >保存预警配置</el-button
+              >
+            </div>
+          </div>
+
+          <div class="sec-card">
+            <div class="sec-card-title">
+              <el-icon><Connection /></el-icon>四大协同平台绑定（企微/钉钉/飞书/微信服务号）
+            </div>
+            <p class="sec-desc">
+              内部员工通过 5 分钟一次性绑定码安全绑定外部账号，严禁陌生人自动创号。
+            </p>
+            <el-table
+              :data="imChannels"
+              size="small"
+              stripe
+            >
+              <el-table-column
+                label="平台"
+                width="110"
+              >
+                <template #default="{ row }">{{ imLabel(row.platform) }}</template>
+              </el-table-column>
+              <el-table-column
+                label="状态"
+                width="80"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    size="small"
+                    :type="row.enabled ? 'success' : 'info'"
+                  >
+                    {{ row.enabled ? '启用' : '未启用' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column
+                label="操作"
+                min-width="190"
+              >
+                <template #default="{ row }">
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    @click="openImDialog(row)"
+                    >配置</el-button
+                  >
+                  <el-button
+                    link
+                    type="success"
+                    size="small"
+                    @click="testIm(row)"
+                    >测试</el-button
+                  >
+                  <el-button
+                    link
+                    type="warning"
+                    size="small"
+                    @click="genBindToken(row)"
+                    >绑定码</el-button
+                  >
+                </template>
+              </el-table-column>
+            </el-table>
+            <div
+              v-if="lastBindToken"
+              class="sec-desc"
+              style="margin-top: 10px"
+            >
+              一次性绑定令牌（5 分钟有效）：<b>{{ lastBindToken }}</b>
+            </div>
+          </div>
         </div>
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          title="配置出站通知渠道（企微 Webhook / 通用 Webhook / 邮件）并测试连通性。预警、订单动态等事件将按此推送。"
-        />
-      </el-tab-pane>
-      <el-tab-pane
-        label="AI 设置"
-        name="ai"
-      >
-        <div class="toolbar">
-          <el-button
-            v-permission="'integration:update'"
-            type="primary"
-            @click="goAiSettings"
-            ><el-icon><MagicStick /></el-icon>进入 AI 设置</el-button
-          >
-        </div>
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          title="选择 AI 服务商（OpenRouter / OpenAI / 小米MiMo / DeepSeek / 通义 / 智谱 / Kimi / MiniMax / 本地 Ollama / 自定义），填写 API Key 与模型即可启用 AI 助手。可测试连通性。"
-        />
-      </el-tab-pane>
-      <el-tab-pane
-        label="自定义字段"
-        name="custom"
-      >
-        <div class="toolbar">
-          <el-button
-            v-permission="'system:custom'"
-            type="primary"
-            @click="goCustomFields"
-            ><el-icon><EditPen /></el-icon>进入自定义字段管理</el-button
-          >
-        </div>
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          title="自定义字段：公司可给订单/客户等业务加字段（如指定货代、付款条款），无需改代码。新增后在对应业务表单中动态渲染。"
-        />
       </el-tab-pane>
       <el-tab-pane
         label="审计日志"
@@ -712,6 +904,24 @@
           </div>
         </div>
       </el-tab-pane>
+      <el-tab-pane
+        label="AI 智能服务"
+        name="ai"
+      >
+        <AiSettingsPanel v-if="tab === 'ai'" />
+      </el-tab-pane>
+      <el-tab-pane
+        label="自动化中心"
+        name="automation"
+      >
+        <AutomationCenterPanel v-if="tab === 'automation'" />
+      </el-tab-pane>
+      <el-tab-pane
+        label="商业授权"
+        name="license"
+      >
+        <LicensePanel v-if="tab === 'license'" />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 用户表单 -->
@@ -804,6 +1014,7 @@
               value="all"
             />
             <el-option
+              v-if="!isSingleTeam"
               label="本组数据"
               value="group"
             />
@@ -960,23 +1171,137 @@
         >
       </template>
     </el-dialog>
+
+    <!-- 协同平台配置弹窗 -->
+    <el-dialog
+      v-model="imDlg"
+      :title="`配置协同平台 - ${imLabel(imForm.platform)}`"
+      width="500px"
+    >
+      <el-form
+        :model="imForm"
+        label-width="110px"
+      >
+        <el-form-item label="启用通道">
+          <el-switch v-model="imForm.enabled" />
+        </el-form-item>
+        <el-form-item label="CorpID">
+          <el-input v-model="imForm.corpId" />
+        </el-form-item>
+        <el-form-item label="AppID / AppKey">
+          <el-input v-model="imForm.appId" />
+        </el-form-item>
+        <el-form-item label="AgentID">
+          <el-input v-model="imForm.agentId" />
+        </el-form-item>
+        <el-form-item label="AppSecret">
+          <el-input
+            v-model="imForm.secrets.appSecret"
+            type="password"
+            show-password
+            placeholder="留空保持不变"
+          />
+        </el-form-item>
+        <el-form-item label="Callback Token">
+          <el-input
+            v-model="imForm.secrets.callbackToken"
+            type="password"
+            show-password
+            placeholder="留空保持不变"
+          />
+        </el-form-item>
+        <el-form-item label="群 Webhook">
+          <el-input
+            v-model="imForm.webhookUrl"
+            placeholder="可选，留空保持不变"
+          />
+        </el-form-item>
+        <el-form-item label="大额审批阈值">
+          <el-input-number
+            v-model="imForm.largeApprovalThresholdUsd"
+            :min="0"
+            :step="500"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="imDlg = false">取消</el-button>
+        <el-button
+          type="primary"
+          @click="saveImChannel"
+          >保存配置</el-button
+        >
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { userAPI, roleAPI, permissionAPI, auditLogAPI, numberSegmentAPI, securityAPI } from '@/api';
+import {
+  userAPI,
+  roleAPI,
+  permissionAPI,
+  auditLogAPI,
+  numberSegmentAPI,
+  securityAPI,
+  capabilitiesAPI,
+  alertConfigAPI,
+  sessionsAPI,
+  revokeSessionAPI,
+  imAPI,
+} from '@/api';
 import DemoDataManager from '@/components/DemoDataManager.vue';
 import BackupRestore from '@/components/BackupRestore.vue';
+import AiSettingsPanel from '@/components/ai/AiSettingsPanel.vue';
+import AutomationCenterPanel from '@/components/automation/AutomationCenterPanel.vue';
+import LicensePanel from '@/components/system/LicensePanel.vue';
 
 const router = useRouter();
-const tab = ref('users');
+const route = useRoute();
+const tab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'users');
+const caps = ref({
+  teamMode: 'single',
+  networkZone: 'public',
+  intranetSkipLogin2fa: true,
+  force2faRoles: [],
+});
+const isSingleTeam = computed(() => (caps.value?.teamMode || 'single') === 'single');
+const activeSessions = ref([]);
+const loadingSessions = ref(false);
+const alertForm = ref({
+  cutoffWindowHours: 48,
+  urgentHours: 12,
+  dailyDigestHour: 9,
+  reportDigestHour: 18,
+  largeApprovalThreshold: 50000,
+  webhookUrl: '',
+  webhookConfigured: false,
+  notifySecurityEvents: true,
+});
+const savingAlert = ref(false);
+const imChannels = ref([]);
+const imDlg = ref(false);
+const imForm = ref({
+  platform: 'wecom',
+  enabled: false,
+  corpId: '',
+  appId: '',
+  agentId: '',
+  webhookUrl: '',
+  largeApprovalThresholdUsd: 5000,
+  secrets: { appSecret: '', callbackToken: '' },
+});
+const lastBindToken = ref('');
+const imLabel = (p) =>
+  ({ wecom: '企业微信', dingtalk: '钉钉', feishu: '飞书', wechat_mp: '微信服务号' })[p] || p;
 const goGroups = () => router.push('/system/groups');
 const goCompany = () => router.push('/system/company');
 const goHealth = () => router.push('/system/health');
 const goSecurity = () => router.push('/system/security-check');
+const goOnboarding = () => router.push({ path: '/onboarding', query: { mode: 'reconfigure' } });
 const users = ref([]);
 const roles = ref([]);
 const permissions = ref([]);
@@ -1251,7 +1576,92 @@ onMounted(async () => {
   loadAudit();
   loadNumberSegs();
   loadSecurity();
+  loadCaps();
+  loadSessions();
+  loadAlertConfig();
+  loadImChannels();
 });
+
+async function loadCaps() {
+  try {
+    caps.value = await capabilitiesAPI();
+  } catch {
+    /* ignore */
+  }
+}
+async function loadSessions() {
+  loadingSessions.value = true;
+  try {
+    activeSessions.value = (await sessionsAPI({ all: 1 })) || [];
+  } catch {
+    activeSessions.value = [];
+  } finally {
+    loadingSessions.value = false;
+  }
+}
+async function kickSession(row) {
+  await ElMessageBox.confirm(`确认强制下线设备 ${row.ip || '-'}？`, '提示', { type: 'warning' });
+  await revokeSessionAPI(row.id);
+  ElMessage.success('设备已强制下线');
+  await loadSessions();
+}
+async function loadAlertConfig() {
+  try {
+    const data = await alertConfigAPI.get();
+    alertForm.value = { ...alertForm.value, ...data, webhookUrl: '' };
+  } catch {
+    /* ignore */
+  }
+}
+async function saveAlert() {
+  savingAlert.value = true;
+  try {
+    await alertConfigAPI.save(alertForm.value);
+    ElMessage.success('预警配置已保存');
+    await loadAlertConfig();
+  } finally {
+    savingAlert.value = false;
+  }
+}
+async function testAlert() {
+  await alertConfigAPI.test({ webhookUrl: alertForm.value.webhookUrl || undefined });
+  ElMessage.success('已触发测试预警');
+}
+async function loadImChannels() {
+  try {
+    imChannels.value = (await imAPI.listChannels()) || [];
+  } catch {
+    imChannels.value = [];
+  }
+}
+function openImDialog(row) {
+  imForm.value = {
+    platform: row.platform,
+    enabled: !!row.enabled,
+    corpId: row.corpId || '',
+    appId: row.appId || '',
+    agentId: row.agentId || '',
+    webhookUrl: '',
+    largeApprovalThresholdUsd: Number(row.largeApprovalThresholdUsd || 5000),
+    secrets: { appSecret: '', callbackToken: '' },
+  };
+  imDlg.value = true;
+}
+async function saveImChannel() {
+  await imAPI.saveChannel(imForm.value.platform, imForm.value);
+  ElMessage.success('协同平台配置已保存');
+  imDlg.value = false;
+  await loadImChannels();
+}
+async function testIm(row) {
+  const res = await imAPI.testChannel(row.platform);
+  ElMessage.success(res?.reason || '测试消息已发送');
+}
+async function genBindToken(row) {
+  const res = await imAPI.createBindToken(row.platform);
+  lastBindToken.value = res?.bindToken || '';
+  ElMessage.success('已生成 5 分钟一次性绑定码');
+}
 
 const opsCards = [
   {
@@ -1266,9 +1676,15 @@ const opsCards = [
     desc: '越权访问、敏感配置与备份基线扫描',
     to: 'goSecurity',
   },
+  {
+    icon: 'MagicStick',
+    title: '开箱初始化向导',
+    desc: '重新配置公司主体、默认收款账号、当月汇率与 FCL 基础字典',
+    to: 'goOnboarding',
+  },
 ];
 function gotoOps(card) {
-  ({ goHealth, goSecurity })[card.to]();
+  ({ goHealth, goSecurity, goOnboarding })[card.to]();
 }
 
 // S4 安全设置（2FA 开关 + SMTP 配置）

@@ -4,9 +4,11 @@ const router = require('express').Router();
 const { authRequired, guard } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { uploadMemory } = require('../../middleware/upload');
+const { enforceUploadedFileMagic } = require('../../utils/fileMagic');
 const S = require('../../validation/schemas');
 const documentController = require('../../controllers/documentController');
 const importCtrl = require('../../controllers/importController');
+const shareCtrl = require('../../controllers/externalShareController');
 
 // 业务单证
 const g = (...args) => guard('document', ...args);
@@ -23,6 +25,7 @@ router.post(
   '/documents/:id/upload',
   g('update'),
   documentController.upload.single('file'),
+  enforceUploadedFileMagic,
   documentController.uploadFile
 );
 router.get('/documents/:id', g('read'), documentController.get);
@@ -42,7 +45,15 @@ router.post(
   authRequired,
   importCtrl.importGuard('create'),
   uploadMemory.single('file'),
+  enforceUploadedFileMagic,
   importCtrl.importFile
 );
+
+// 免登录微信外部协同确认短链（公开路由带 Token 隔离；管理路由需登录）
+router.get('/public/share/:token', shareCtrl.publicView);
+router.post('/public/share/:token/confirm', shareCtrl.publicConfirm);
+router.get('/external-shares', guard('order', 'read'), shareCtrl.listShares);
+router.post('/external-shares', guard('order', 'update'), shareCtrl.createShare);
+router.post('/external-shares/:id/revoke', guard('order', 'update'), shareCtrl.revokeShare);
 
 module.exports = router;

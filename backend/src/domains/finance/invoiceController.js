@@ -14,27 +14,28 @@ const {
 const { crudController } = require('../../controllers/baseController');
 const { ok, fail, asyncHandler, genCode } = require('../../utils/response');
 const { Op } = require('sequelize');
+const { round2 } = require('../../utils/money');
 const { scopedWhere, scopedFindOne } = require('../../middleware/dataScope');
 const { exportBuffer } = require('../../services/exportService');
 const { sequelize } = require('../../services/dataAccess');
 const { financeSummaryByCurrency, checkCustomerCredit } = require('../../services/currencyService');
 const currencySvc = require('../../services/currencyService');
 const finance = require('./financeService');
-const {
-  periodCodeFromDate,
-  getOrCreatePeriod,
-  buildPeriodDefaults,
-  recordsOfPeriod,
-  summarize,
-  computePeriodSummary,
-  assertRecordEditable,
-  assertRecordsEditable,
-  assertBodyEditable,
-  assertOrderEditable,
-} = require('../../services/periodGuard');
+const { assertPaymentDateEditable } = require('../../services/periodGuard');
+const { resolveTaxRate } = require('../../services/taxRateService');
 const reconciliation = require('./reconciliationService');
 const { nextNumber } = require('../../services/numberingService');
+const { withOrderLock } = require('../../core/orderLock');
 const events = require('../../services/eventBus');
+const { shouldMaskProfit } = require('../../services/profitMaskService');
+const { validateManualInvoiceInput, assertInvoiceCounterparty } = require('./settlementGuards');
+
+// 脱敏岗位仅允许维护应付发票，禁止操作应收发票
+async function assertInvoiceRoleAllowed(req, invoiceType) {
+  if (invoiceType === 'receivable' && (await shouldMaskProfit(req))) {
+    throw Object.assign(new Error('当前岗位已启用应收脱敏，禁止操作应收发票'), { status: 403 });
+  }
+}
 // 发票号：优先按配置号段顺序发号，未配置则回退随机号（AR/AP 前缀）
 async function issueInvoiceNo(invoiceType, groupId, transaction) {
   const bizType = invoiceType === 'receivable' ? 'invoice_ar' : 'invoice_ap';
@@ -57,13 +58,35 @@ function parseJsonArray(str) {
 // 开票记录列表
 // V4 加固：分页参数钳制到安全区间，防止客户端以极大 pageSize 拉取全表/耗尽内存
 const invoiceList = asyncHandler(async (req, res) => {
-  const { page = 1, pageSize = 10, orderId, status, invoiceType } = req.query;
+  const {
+    page = 1,
+    pageSize = 10,
+    orderId,
+    status,
+    invoiceType,
+    vatStatus,
+    vatInvoiceType,
+    invoiceKind,
+    keyword,
+  } = req.query;
   const pageNum = Math.max(parseInt(page) || 1, 1);
   const pageLimit = Math.min(parseInt(pageSize) || 10, 500);
   let where = {};
   if (orderId) where.orderId = orderId;
   if (status) where.status = status;
   if (invoiceType) where.invoiceType = invoiceType;
+  if (vatStatus) where.vatStatus = vatStatus;
+  if (vatInvoiceType) where.vatInvoiceType = vatInvoiceType;
+  if (invoiceKind) where.invoiceKind = invoiceKind;
+  if (keyword && String(keyword).trim()) {
+    const kw = `%${String(keyword).trim()}%`;
+    where[Op.or] = [
+      { invoiceNo: { [Op.iLike]: kw } },
+      { taxInvoiceNo: { [Op.iLike]: kw } },
+      { taxSerialNo: { [Op.iLike]: kw } },
+      { buyerName: { [Op.iLike]: kw } },
+    ];
+  }
   where = await scopedWhere(req, where);
   const { rows, count } = await Invoice.findAndCountAll({
     where,
@@ -76,26 +99,46 @@ const invoiceList = asyncHandler(async (req, res) => {
     limit: pageLimit,
     offset: (pageNum - 1) * pageLimit,
   });
-  ok(res, { list: rows, total: count, page: pageNum, pageSize: pageLimit });
+  const masked = await shouldMaskProfit(req);
+  const safeRows = masked
+    ? rows.map((row) => {
+        const obj = row.toJSON();
+        if (obj.invoiceType === 'receivable') {
+          obj.amount = null;
+          obj.taxAmount = null;
+          obj.totalAmount = null;
+          obj._profitMasked = true;
+        }
+        return obj;
+      })
+    : rows;
+  ok(res, { list: safeRows, total: count, page: pageNum, pageSize: pageLimit });
 });
 
 // 创建开票记录（含税率计算）
 // B2 数据隔离：订单须在用户可见范围内；D13 发票号并发冲突自动重试
 const createInvoice = asyncHandler(async (req, res) => {
-  const { invoiceType, orderId, customerId, supplierId, amount, currency, taxRate, remark } =
-    req.body;
-  if (!invoiceType) return fail(res, '请选择开票类型', 1, 400);
-  const amt = Number(amount || 0);
-  const tax = taxRate ? (amt * Number(taxRate)) / 100 : 0;
-  // 有订单时自动填充收付对象（不可见订单视为不存在）
+  const { invoiceType, orderId, customerId, supplierId, remark } = req.body;
+  let input;
+  // 开票对象：有订单时自动填充客户（不可见订单视为不存在）
   let cid = customerId,
     sid = supplierId;
-  if (orderId && !cid && !sid) {
-    const order = await scopedFindOne(req, Order, { id: orderId });
-    if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
-    cid = order.customerId;
+  try {
+    await assertInvoiceRoleAllowed(req, invoiceType);
+    // 入参校验：开票类型、金额必须大于 0、税率 0–100、币种合法
+    input = validateManualInvoiceInput(req.body);
+    if (orderId) {
+      const order = await scopedFindOne(req, Order, { id: orderId });
+      if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+      if (order.status === 'cancelled') return fail(res, '订单已取消，禁止开票', 1, 409);
+      if (!cid && !sid) cid = order.customerId;
+    }
+    // 权责与收付分离：开票校验实际开票日所处账期是否开放，不阻断次月补开上月未开票费用
+    await assertPaymentDateEditable(req.body.issuedAt || new Date());
+    assertInvoiceCounterparty({ invoiceType, customerId: cid, supplierId: sid });
+  } catch (e) {
+    return fail(res, e.message, 1, e.status || 400);
   }
-  await assertOrderEditable(orderId);
   const me = await User.findByPk(req.user.id);
   const t = await sequelize.transaction();
   try {
@@ -107,11 +150,11 @@ const createInvoice = asyncHandler(async (req, res) => {
         orderId,
         customerId: cid,
         supplierId: sid,
-        amount: amt,
-        currency: currency || 'USD',
-        taxRate: taxRate || 0,
-        taxAmount: tax,
-        totalAmount: amt + tax,
+        amount: input.amount,
+        currency: input.currency,
+        taxRate: input.taxRate,
+        taxAmount: input.taxAmount,
+        totalAmount: input.totalAmount,
         status: 'draft',
         remark,
         createdBy: req.user?.id,
@@ -132,9 +175,13 @@ const createInvoice = asyncHandler(async (req, res) => {
 const issueInvoice = asyncHandler(async (req, res) => {
   const inv = await scopedFindOne(req, Invoice, { id: req.params.id });
   if (!inv) return fail(res, '发票不存在', 1, 404);
-  await assertOrderEditable(inv.orderId);
+  await assertInvoiceRoleAllowed(req, inv.invoiceType);
+  await assertPaymentDateEditable(req.body?.issuedAt || new Date());
   if (inv.status !== 'draft') return fail(res, '仅草稿状态可开票', 1, 400);
-  await inv.update({ status: 'issued', issuedAt: new Date() });
+  await inv.update({
+    status: 'issued',
+    issuedAt: req.body?.issuedAt ? new Date(req.body.issuedAt) : new Date(),
+  });
   ok(res, inv, '已开票');
 });
 
@@ -153,7 +200,8 @@ const batchIssueInvoice = asyncHandler(async (req, res) => {
       continue;
     }
     try {
-      await assertOrderEditable(inv.orderId);
+      await assertInvoiceRoleAllowed(req, inv.invoiceType);
+      await assertPaymentDateEditable(new Date());
       if (inv.status !== 'draft') {
         failed.push({ id, reason: `非草稿状态(${inv.status})` });
         continue;
@@ -177,16 +225,29 @@ const batchIssueInvoice = asyncHandler(async (req, res) => {
 const createInvoiceFromFees = asyncHandler(async (req, res) => {
   const { orderId, feeIds = [], invoiceType = 'receivable', taxRate = 0 } = req.body || {};
   if (!orderId) return fail(res, '缺少订单号', 1, 400);
-  await assertOrderEditable(orderId);
+  await assertInvoiceRoleAllowed(req, invoiceType);
+  const parsedTaxRate =
+    taxRate === undefined || taxRate === null || taxRate === '' ? 0 : Number(taxRate);
+  if (!Number.isFinite(parsedTaxRate) || parsedTaxRate < 0 || parsedTaxRate > 100) {
+    return fail(res, '税率必须在 0–100 之间', 1, 400);
+  }
+  await assertPaymentDateEditable(new Date());
   const order = await scopedFindOne(req, Order, { id: orderId });
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  if (order.status === 'cancelled') return fail(res, '订单已取消，禁止开票', 1, 409);
 
   const whereFees = { orderId };
   if (Array.isArray(feeIds) && feeIds.length) whereFees.id = { [Op.in]: feeIds };
   const fees = await FinanceRecord.findAll({ where: whereFees });
   const wantDir = invoiceType === 'payable' ? 'payable' : 'receivable';
   const candidates = fees.filter(
-    (f) => f.direction === wantDir && !f.invoiceNo && Number(f.amount) > 0
+    (f) =>
+      f.direction === wantDir &&
+      !(wantDir === 'receivable' && f.category === 'commission') &&
+      f.reverseRef == null &&
+      f.reversedAt == null &&
+      !f.invoiceNo &&
+      Math.abs(Number(f.amount)) > 0
   );
   if (!candidates.length)
     return fail(
@@ -196,22 +257,45 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
       400
     );
 
-  // 按币种分组（同币种一张票）
-  const byCurrency = {};
-  for (const f of candidates) {
-    const cur = f.currency || 'USD';
-    (byCurrency[cur] = byCurrency[cur] || []).push(f);
-  }
   const me = await User.findByPk(req.user.id);
-  const created = [];
-  const t = await sequelize.transaction();
-  // 税率带出：显式传入 taxRate(>0) 视为全局覆盖；否则按「费用类别 + 国内外标志」逐行自动解析
   const applyTax = (f) =>
-    Number(taxRate) > 0
-      ? { rate: Number(taxRate), exempt: false }
+    parsedTaxRate > 0
+      ? { rate: parsedTaxRate, exempt: false }
       : resolveTaxRate(f.category, f.transportScope);
-  try {
-    for (const [currency, list] of Object.entries(byCurrency)) {
+
+  const candidateIds = candidates.map((f) => f.id).sort((a, b) => a - b);
+  const created = await withOrderLock(order.id, async (t) => {
+    const lockedFees = await FinanceRecord.findAll({
+      where: { id: { [Op.in]: candidateIds } },
+      order: [['id', 'ASC']],
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    const freshCandidates = lockedFees.filter(
+      (f) =>
+        f.direction === wantDir &&
+        !(wantDir === 'receivable' && f.category === 'commission') &&
+        f.reverseRef == null &&
+        f.reversedAt == null &&
+        !f.invoiceNo &&
+        Math.abs(Number(f.amount)) > 0
+    );
+    if (!freshCandidates.length) {
+      throw Object.assign(
+        new Error(`该订单没有未开票的${invoiceType === 'payable' ? '应付' : '应收'}费用`),
+        { status: 400 }
+      );
+    }
+    await assertPaymentDateEditable(new Date(), { transaction: t });
+
+    const grouped = {};
+    for (const f of freshCandidates) {
+      const cur = f.currency || 'USD';
+      (grouped[cur] = grouped[cur] || []).push(f);
+    }
+
+    const out = [];
+    for (const [currency, list] of Object.entries(grouped)) {
       const lines = list.map((f) => {
         const tx = applyTax(f);
         return {
@@ -225,13 +309,10 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
           exempt: tx.exempt,
         };
       });
-      const amt = Number(list.reduce((s, f) => s + Number(f.amount), 0).toFixed(2));
+      const amt = round2((s, f) => s + Number(f.amount), 0);
       const tax = Number(
-        lines
-          .reduce((s, l) => s + Number(((Number(l.amount) * Number(l.sl)) / 100).toFixed(2)), 0)
-          .toFixed(2)
+        lines.reduce((s, l) => s + round2((Number(l.amount) * Number(l.sl)) / 100), 0).toFixed(2)
       );
-      // 发票层税率：明细行税率一致时取该值，混合时置 0（税额以明细行逐行累加为准）
       const distinctRates = new Set(lines.map((l) => (l.exempt ? 0 : Number(l.sl))));
       const invTaxRate = distinctRates.size === 1 ? [...distinctRates][0] : 0;
       const invoiceNo = await issueInvoiceNo(invoiceType, me?.groupId, t);
@@ -246,7 +327,7 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
           currency,
           taxRate: invTaxRate,
           taxAmount: tax,
-          totalAmount: Number((amt + tax).toFixed(2)),
+          totalAmount: round2(amt + tax),
           items: JSON.stringify(lines),
           status: 'draft',
           createdBy: req.user?.id,
@@ -255,14 +336,12 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
         },
         { transaction: t }
       );
+      // list 已来自按 id ASC 排序的 lockedFees，严格保持升序更新
       for (const f of list) await f.update({ invoiceNo: inv.invoiceNo }, { transaction: t });
-      created.push(inv);
+      out.push(inv);
     }
-    await t.commit();
-  } catch (e) {
-    await t.rollback();
-    throw e;
-  }
+    return out;
+  });
   ok(
     res,
     { count: created.length, invoices: created.map((i) => i.toJSON()) },
@@ -270,14 +349,35 @@ const createInvoiceFromFees = asyncHandler(async (req, res) => {
   );
 });
 
-// 作废发票
+// 作废发票：同时解除关联费用记录的发票号回写，否则原费用会永远被判定为“已开票”而无法重新开票
 const cancelInvoice = asyncHandler(async (req, res) => {
   const inv = await scopedFindOne(req, Invoice, { id: req.params.id });
   if (!inv) return fail(res, '发票不存在', 1, 404);
-  await assertOrderEditable(inv.orderId);
+  await assertInvoiceRoleAllowed(req, inv.invoiceType);
+  if (inv.status === 'cancelled') return fail(res, '发票已作废，请勿重复操作', 1, 400);
+  if (['issuing', 'issued', 'partial_red', 'red_reversed'].includes(inv.vatStatus)) {
+    return fail(res, '已提交或已开具数电票禁止直接作废，请走红冲流程', 1, 409);
+  }
+  await assertPaymentDateEditable(inv.issuedAt || inv.createdAt || new Date());
   if (inv.status === 'paid') return fail(res, '已核销发票不可作废', 1, 400);
-  await inv.update({ status: 'cancelled' });
-  ok(res, inv, '已作废');
+  const released = await sequelize.transaction(async (t) => {
+    const locked = await Invoice.findByPk(inv.id, { transaction: t, lock: t.LOCK.UPDATE });
+    if (!locked || locked.status === 'cancelled') return [];
+    if (locked.status === 'paid') {
+      throw Object.assign(new Error('已核销发票不可作废'), { status: 400 });
+    }
+    await locked.update({ status: 'cancelled' }, { transaction: t });
+    const fees = await FinanceRecord.findAll({
+      where: { invoiceNo: locked.invoiceNo },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    for (const fee of fees) {
+      await fee.update({ invoiceNo: null }, { transaction: t });
+    }
+    return fees.map((f) => f.id);
+  });
+  ok(res, { ...inv.toJSON(), status: 'cancelled', releasedFinanceIds: released }, '已作废');
 });
 
 module.exports = {

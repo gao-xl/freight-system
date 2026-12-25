@@ -178,7 +178,10 @@ test('结构化字段：applyRemark / reviewRemark / snapshotByCurrency 正确�
   const res = await f.service.apply(req(1), { releaseType: 'telex', remark: '部分收款申请特批' });
   assert.equal(res.record.applyRemark, '部分收款申请特批');
   assert.deepEqual(JSON.parse(res.record.snapshotByCurrency), { USD: 150 });
-  const dec = await f.service.decide(req(2), res.record.id, { approve: true, remark: '总助特批放行' });
+  const dec = await f.service.decide(req(2), res.record.id, {
+    approve: true,
+    remark: '总助特批放行',
+  });
   assert.equal(dec.reviewRemark, '总助特批放行');
   assert.equal(dec.reviewedBy, 2);
   assert.ok(dec.reviewedAt instanceof Date);
@@ -212,8 +215,7 @@ test('撤销放单批准与实际交付登记：approved 可撤销/可交付，d
   assert.equal(deliv.record.deliveredBy, 3);
   assert.ok(deliv.record.deliveredAt instanceof Date);
 
-  await assert.rejects(
-    f2.service.revoke(req(2), 10, { reason: '尝试撤销已交付' }),
-    { status: 409 }
-  );
+  await assert.rejects(f2.service.revoke(req(2), 10, { reason: '尝试撤销已交付' }), {
+    status: 409,
+  });
 });

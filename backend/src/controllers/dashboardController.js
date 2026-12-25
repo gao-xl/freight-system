@@ -1,3 +1,4 @@
+const { CUSTOMER_RECEIVABLE } = require('../domains/finance/receivableScope'); // 客户口径应收：排除供应商返佣
 const {
   Order,
   Customer,
@@ -9,10 +10,30 @@ const {
   Quotation,
 } = require('../services/dataAccess');
 const { ok, asyncHandler } = require('../utils/response');
-const { Op, fn, col } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
 const { scopedWhere } = require('../middleware/dataScope');
+const {
+  shouldMaskProfit,
+  maskFinancialSummary,
+  maskOrderList,
+} = require('../services/profitMaskService');
 
-// 看板统计数据（B2 数据隔离：所有业务统计均限制在当前用户可见范围，admin=all 不受限；v1.0 直查数据库）
+// 纯函数：构造 metrics / aging 所需的 SQL 聚合表达式，便于单元测试与跨模块复用
+function computeMetricsSqlParts() {
+  const localAmtExpr = 'COALESCE("localAmount", "amount")';
+  const localPaidExpr =
+    'CASE WHEN "localAmount" IS NOT NULL AND "amount" <> 0 THEN ROUND(("paidAmount" * ABS("localAmount" / "amount"))::numeric, 2) ELSE "paidAmount" END';
+  return {
+    localAmtExpr,
+    localPaidExpr,
+    receivableAmt: `COALESCE(SUM(CASE WHEN "direction" = 'receivable' THEN ${localAmtExpr} ELSE 0 END), 0)`,
+    receivablePaid: `COALESCE(SUM(CASE WHEN "direction" = 'receivable' THEN ${localPaidExpr} ELSE 0 END), 0)`,
+    payableAmt: `COALESCE(SUM(CASE WHEN "direction" = 'payable' THEN ${localAmtExpr} ELSE 0 END), 0)`,
+    payablePaid: `COALESCE(SUM(CASE WHEN "direction" = 'payable' THEN ${localPaidExpr} ELSE 0 END), 0)`,
+  };
+}
+
+// 看板统计数据（B2 数据隔离：所有业务统计均限制在当前用户可见范围，admin=all 不受限；全 SQL 聚合）
 const dashboard = asyncHandler(async (req, res) => {
   const [
     orderTotal,
@@ -22,8 +43,7 @@ const dashboard = asyncHandler(async (req, res) => {
     supplierTotal,
     bookingWait,
     customsPending,
-    receivableBalance,
-    payableBalance,
+    finAggRows,
     userTotal,
     quotationTotal,
     bookingTotal,
@@ -45,12 +65,13 @@ const dashboard = asyncHandler(async (req, res) => {
       }),
     }),
     FinanceRecord.findAll({
-      where: await scopedWhere(req, { direction: 'receivable' }),
-      attributes: ['amount', 'paidAmount'],
-    }),
-    FinanceRecord.findAll({
-      where: await scopedWhere(req, { direction: 'payable' }),
-      attributes: ['amount', 'paidAmount'],
+      where: await scopedWhere(req, {}),
+      attributes: [
+        'direction',
+        [fn('COALESCE', literal('SUM("amount" - "paidAmount")'), 0), 'balance'],
+      ],
+      group: ['direction'],
+      raw: true,
     }),
     User.count({ where: { status: 'active' } }),
     // Onboarding Checklist 进度派生：报价/订舱/报关总数（向后兼容，原有字段不变）
@@ -58,11 +79,11 @@ const dashboard = asyncHandler(async (req, res) => {
     Booking.count({ where: await scopedWhere(req, {}) }),
     CustomsDeclaration.count({ where: await scopedWhere(req, {}) }),
   ]);
-  const recv = receivableBalance.reduce(
-    (s, r) => s + (Number(r.amount) - Number(r.paidAmount)),
-    0
-  );
-  const pay = payableBalance.reduce((s, r) => s + (Number(r.amount) - Number(r.paidAmount)), 0);
+  const recvRow = finAggRows.find((r) => r.direction === 'receivable');
+  const payRow = finAggRows.find((r) => r.direction === 'payable');
+  const recv = Number((recvRow && recvRow.balance) || 0);
+  const pay = Number((payRow && payRow.balance) || 0);
+  const masked = await shouldMaskProfit(req);
   ok(res, {
     orderTotal,
     orderInProgress,
@@ -72,8 +93,9 @@ const dashboard = asyncHandler(async (req, res) => {
     userTotal,
     bookingWait,
     customsPending,
-    receivableBalance: recv,
-    payableBalance: pay,
+    receivableBalance: masked ? null : Number(recv.toFixed(2)),
+    payableBalance: Number(pay.toFixed(2)),
+    _profitMasked: masked || undefined,
     // Onboarding Checklist 数据源
     quotationTotal,
     bookingTotal,
@@ -123,43 +145,29 @@ const recentOrders = asyncHandler(async (req, res) => {
     order: [['updatedAt', 'DESC']],
     limit,
   });
-  ok(res, rows);
+  ok(res, (await shouldMaskProfit(req)) ? maskOrderList(rows) : rows);
 });
 
-// B1 经营指标：回款率、毛利率、应收/应付、利润（多币种准确：localAmount 优先）
-// v1.0 直查数据库（单实例低复杂度，移除 Redis 读穿缓存）
+// B1 经营指标：回款率、毛利率、应收/应付、利润（多币种准确：localAmount 优先；下推 SQL 聚合）
 const metrics = asyncHandler(async (req, res) => {
   const where = await scopedWhere(req, {});
-  const rows = await FinanceRecord.findAll({
+  const parts = computeMetricsSqlParts();
+  const [row] = await FinanceRecord.findAll({
     where,
-    attributes: ['direction', 'amount', 'localAmount', 'paidAmount', 'exchangeRate'],
+    attributes: [
+      [literal(parts.receivableAmt), 'receivable'],
+      [literal(parts.receivablePaid), 'received'],
+      [literal(parts.payableAmt), 'payable'],
+      [literal(parts.payablePaid), 'paid'],
+    ],
+    raw: true,
   });
-  let receivable = 0,
-    payable = 0;
-  let received = 0,
-    paid = 0;
-  for (const r of rows) {
-    const amt = r.localAmount != null ? Number(r.localAmount) : Number(r.amount);
-    const paidAmt = Number(r.paidAmount);
-    const localPaid =
-      r.localAmount != null
-        ? Number(
-            (
-              paidAmt *
-              Math.abs(Number(r.amount) ? Number(r.localAmount) / Number(r.amount) : 1)
-            ).toFixed(2)
-          )
-        : paidAmt;
-    if (r.direction === 'receivable') {
-      receivable += amt;
-      received += localPaid;
-    } else {
-      payable += amt;
-      paid += localPaid;
-    }
-  }
-  const profit = receivable - payable;
-  ok(res, {
+  const receivable = Number((row && row.receivable) || 0);
+  const received = Number((row && row.received) || 0);
+  const payable = Number((row && row.payable) || 0);
+  const paid = Number((row && row.paid) || 0);
+  const profit = Number((receivable - payable).toFixed(2));
+  const summaryPayload = {
     receivable,
     received,
     receivableBalance: Number((receivable - received).toFixed(2)),
@@ -169,60 +177,123 @@ const metrics = asyncHandler(async (req, res) => {
     profit,
     collectionRate: receivable ? Number(((received / receivable) * 100).toFixed(2)) : 0,
     marginRate: receivable ? Number(((profit / receivable) * 100).toFixed(2)) : 0,
-  });
+  };
+  ok(res, (await shouldMaskProfit(req)) ? maskFinancialSummary(summaryPayload) : summaryPayload);
 });
 
-// B1 应收账龄分级（按到期日 vs 今日）
+// B1 应收账龄分级（按到期日 vs 今日，下推 SQL CASE 聚合）
 const aging = asyncHandler(async (req, res) => {
-  const now = new Date();
-  const day = (n) => new Date(now.getTime() + n * 24 * 3600 * 1000);
-  const unbilled = { amount: 0, count: 0 }; // 未到期
-  const agingBands = [
-    { key: 'd0_30', label: '0-30天', min: 0, max: 30, amount: 0, count: 0 },
-    { key: 'd31_60', label: '31-60天', min: 31, max: 60, amount: 0, count: 0 },
-    { key: 'd61', label: '61天以上', min: 61, max: Infinity, amount: 0, count: 0 },
-  ];
-  const settled = { amount: 0, count: 0 }; // 已结清
-  const where = await scopedWhere(req, { direction: 'receivable' });
-  const rows = await FinanceRecord.findAll({
-    where,
-    attributes: ['amount', 'paidAmount', 'dueDate', 'status'],
-  });
-  for (const r of rows) {
-    const amt = Number(r.amount),
-      paidAmt = Number(r.paidAmount);
-    const bal = amt - paidAmt;
-    if (r.status === 'paid' || bal <= 0) {
-      settled.amount += amt;
-      settled.count += 1;
-      continue;
-    }
-    if (!r.dueDate) {
-      unbilled.amount += bal;
-      unbilled.count += 1;
-      continue;
-    }
-    const days = Math.floor((now - new Date(r.dueDate)) / (24 * 3600 * 1000));
-    if (days <= 0) {
-      unbilled.amount += bal;
-      unbilled.count += 1;
-    } else {
-      const band = agingBands.find((b) => days >= b.min && days <= b.max) || agingBands[2];
-      band.amount += bal;
-      band.count += 1;
-    }
+  if (await shouldMaskProfit(req)) {
+    return ok(res, {
+      unbilled: { amount: null, count: 0 },
+      bands: [],
+      settled: { amount: null, count: 0 },
+      totalUnpaid: null,
+      _profitMasked: true,
+    });
   }
-  // 累计账龄金额（用于可视化）
+  const where = await scopedWhere(req, { ...CUSTOMER_RECEIVABLE });
+  const bal = '("amount" - "paidAmount")';
+  const isSettled = `("status" = 'paid' OR ${bal} <= 0)`;
+  const daysOver = '(CURRENT_DATE - "dueDate"::date)';
+  const [row] = await FinanceRecord.findAll({
+    where,
+    attributes: [
+      [
+        literal(`COALESCE(SUM(CASE WHEN ${isSettled} THEN "amount" ELSE 0 END), 0)`),
+        'settledAmount',
+      ],
+      [literal(`COALESCE(SUM(CASE WHEN ${isSettled} THEN 1 ELSE 0 END), 0)`), 'settledCount'],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND ("dueDate" IS NULL OR ${daysOver} <= 0) THEN ${bal} ELSE 0 END), 0)`
+        ),
+        'unbilledAmount',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND ("dueDate" IS NULL OR ${daysOver} <= 0) THEN 1 ELSE 0 END), 0)`
+        ),
+        'unbilledCount',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} BETWEEN 1 AND 30 THEN ${bal} ELSE 0 END), 0)`
+        ),
+        'd0_30Amount',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} BETWEEN 1 AND 30 THEN 1 ELSE 0 END), 0)`
+        ),
+        'd0_30Count',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} BETWEEN 31 AND 60 THEN ${bal} ELSE 0 END), 0)`
+        ),
+        'd31_60Amount',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} BETWEEN 31 AND 60 THEN 1 ELSE 0 END), 0)`
+        ),
+        'd31_60Count',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} >= 61 THEN ${bal} ELSE 0 END), 0)`
+        ),
+        'd61Amount',
+      ],
+      [
+        literal(
+          `COALESCE(SUM(CASE WHEN NOT ${isSettled} AND "dueDate" IS NOT NULL AND ${daysOver} >= 61 THEN 1 ELSE 0 END), 0)`
+        ),
+        'd61Count',
+      ],
+    ],
+    raw: true,
+  });
+  const r = row || {};
+  const unbilled = {
+    amount: Number(r.unbilledAmount || 0),
+    count: Number(r.unbilledCount || 0),
+  };
+  const settled = {
+    amount: Number(r.settledAmount || 0),
+    count: Number(r.settledCount || 0),
+  };
+  const agingBands = [
+    {
+      key: 'd0_30',
+      label: '0-30天',
+      amount: Number(r.d0_30Amount || 0),
+      count: Number(r.d0_30Count || 0),
+    },
+    {
+      key: 'd31_60',
+      label: '31-60天',
+      amount: Number(r.d31_60Amount || 0),
+      count: Number(r.d31_60Count || 0),
+    },
+    {
+      key: 'd61',
+      label: '61天以上',
+      amount: Number(r.d61Amount || 0),
+      count: Number(r.d61Count || 0),
+    },
+  ];
   let cum = 0;
   const bands = agingBands.map((b) => {
     cum += b.amount;
-    return { key: b.key, label: b.label, amount: b.amount, count: b.count, cumulative: cum };
+    return { ...b, cumulative: Number(cum.toFixed(2)) };
   });
   ok(res, {
     unbilled,
     bands,
     settled,
-    totalUnpaid: unbilled.amount + bands.reduce((s, b) => s + b.amount, 0),
+    totalUnpaid: Number((unbilled.amount + bands.reduce((s, b) => s + b.amount, 0)).toFixed(2)),
   });
 });
 
@@ -267,6 +338,12 @@ const salesPerformance = asyncHandler(async (req, res) => {
       margin: Number(v.margin.toFixed(2)),
     }))
     .sort((a, b) => b.margin - a.margin);
+  if (await shouldMaskProfit(req)) {
+    return ok(res, {
+      list: list.map((item) => ({ ...item, margin: null, _profitMasked: true })),
+      _profitMasked: true,
+    });
+  }
   ok(res, { list });
 });
 
@@ -357,4 +434,5 @@ module.exports = {
   aging,
   salesPerformance,
   teamWorkload,
+  computeMetricsSqlParts,
 };

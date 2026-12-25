@@ -71,11 +71,18 @@
         <div class="fin-pills">
           <div class="pill">
             <span class="k">应收</span>
-            <span class="v tabular-nums text-brand">{{ money(profit?.receivable ?? profit?.receivableTotal ?? 0) }}</span>
+            <span class="v tabular-nums text-brand">
+              <ProfitValue
+                :masked="Boolean(profit?._profitMasked)"
+                :value="money(profit?.receivable ?? profit?.receivableTotal ?? 0)"
+              />
+            </span>
           </div>
           <div class="pill">
             <span class="k">应付</span>
-            <span class="v tabular-nums">{{ money(profit?.payable ?? profit?.payableTotal ?? 0) }}</span>
+            <span class="v tabular-nums">{{
+              money(profit?.payable ?? profit?.payableTotal ?? 0)
+            }}</span>
           </div>
           <div class="pill">
             <span class="k">毛利</span>
@@ -83,7 +90,10 @@
               class="v tabular-nums"
               :class="(profit?.profit ?? 0) >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ money(profit?.profit ?? 0) }}
+              <ProfitValue
+                :masked="Boolean(profit?._profitMasked)"
+                :value="money(profit?.profit ?? 0)"
+              />
             </span>
           </div>
         </div>
@@ -94,9 +104,16 @@
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="booking">订舱确认书 (Booking Confirmation)</el-dropdown-item>
+              <el-dropdown-item command="booking"
+                >订舱确认书 (Booking Confirmation)</el-dropdown-item
+              >
               <el-dropdown-item command="bl">提单确认件 (B/L Confirmation)</el-dropdown-item>
-              <el-dropdown-item command="debit">账单 (Debit Note)</el-dropdown-item>
+              <el-dropdown-item
+                v-if="!uiConfig.isProfitMasked"
+                command="debit"
+              >
+                账单 (Debit Note)
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -131,6 +148,10 @@ import { ElMessage } from 'element-plus';
 import { bookingPdfAPI, blPdfAPI, debitNotePdfAPI, orderDuplicateAPI } from '@/api';
 import { ORDER_STATUS, ORDER_TYPE, money } from '@/utils/dicts';
 import { openPrintDocument } from '@/utils/openPrintDocument';
+import { useUiConfigStore } from '@/stores/uiConfig';
+import ProfitValue from '@/components/common/ProfitValue.vue';
+
+const uiConfig = useUiConfigStore();
 
 const props = defineProps({
   order: { type: Object, required: true },

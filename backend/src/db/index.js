@@ -18,7 +18,10 @@ module.exports = (() => {
   //  - 开启 SSL 时叠加 ssl 配置
   const dialectOptions = {
     statement_timeout: config.db.statementTimeout || 10000,
-    connection_timeout: parseInt(process.env.DB_CONNECT_TIMEOUT) || 5000,
+    connection_timeout: parseInt(process.env.DB_CONNECT_TIMEOUT, 10) || 5000,
+    idle_in_transaction_session_timeout: config.db.idleInTxTimeout || 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   };
   if (config.db.ssl) {
     dialectOptions.ssl = { require: true, rejectUnauthorized: false };
@@ -39,6 +42,17 @@ module.exports = (() => {
     benchmark: true,
     pool: config.db.pool,
     dialectOptions,
+    retry: {
+      max: 3,
+      match: [
+        /ConnectionError/i,
+        /ConnectionRefusedError/i,
+        /ConnectionTimedOutError/i,
+        /ECONNRESET/,
+        /ETIMEDOUT/,
+        /EPIPE/,
+      ],
+    },
     define: { underscored: false, freezeTableName: false },
   });
   return sequelize;

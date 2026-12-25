@@ -10,6 +10,44 @@ const Sequelize = require('sequelize');
 const sequelize = require('../db');
 const { logger } = require('../utils/logger');
 
+const IDEMPOTENT_QI_METHODS = new Set(['createTable', 'addColumn', 'addIndex', 'addConstraint']);
+
+function isAlreadyExistsError(e) {
+  const msg = String((e && e.message) || '');
+  const sqlstate = e && e.original && e.original.code;
+  return (
+    sqlstate === '42P07' ||
+    sqlstate === '42701' ||
+    /already exists/i.test(msg) ||
+    /已经存在/.test(msg)
+  );
+}
+
+// 逐语句幂等容错包装：仅吞掉单条建表/加列/加索引/加约束的"已存在"冲突，
+// 杜绝因迁移文件第 1 条已存在而跳过后续未执行的 DDL 并仍写入 SequelizeMeta。
+function createIdempotentQueryInterface(q, file, log = logger) {
+  return new Proxy(q, {
+    get(target, prop) {
+      const value = target[prop];
+      if (typeof value !== 'function') return value;
+      if (!IDEMPOTENT_QI_METHODS.has(String(prop))) return value.bind(target);
+      return async (...args) => {
+        try {
+          return await value.apply(target, args);
+        } catch (e) {
+          if (isAlreadyExistsError(e)) {
+            log.warn(
+              `[MIGRATE] ${file} 跳过已存在对象 (${String(prop)})：${String(e.message || '')}`
+            );
+            return undefined;
+          }
+          throw e;
+        }
+      };
+    },
+  });
+}
+
 // 在持有迁移锁时执行实际工作。迁移文件历史上没有统一接收 transaction，
 // 因此这里的锁用于进程间串行，而不改变现有迁移的执行契约。
 async function runMigrationsUnlocked() {
@@ -36,33 +74,17 @@ async function runMigrationsUnlocked() {
     const migration = require(path.join(dir, file));
     if (typeof migration.up !== 'function') continue;
     try {
-      await migration.up(q, Sequelize);
+      const safeQi = createIdempotentQueryInterface(q, file, logger);
+      await migration.up(safeQi, Sequelize);
     } catch (e) {
-      // 幂等容错：部分存量迁移（如 accounting-period）直接 addIndex，会撞 sync 从模型建的索引；
-      // addColumn 类迁移（如 forex/document-ai-fields）会撞 sync 从模型建的列。索引/列已存在且
-      // 符合模型定义，跳过是安全的；其余错误照常抛出中止。
-      // 用 SQLSTATE 判断而非仅靠错误文本——文本对中文/非英文 locale（如「关系 ... 已经存在」）
-      // 会失效，导致本应幂等跳过的迁移中止整个启动：
-      //   42P07 = duplicate_object（表/索引/类型已存在），42701 = duplicate_column（列已存在）。
-      // 文本匹配仅作 belt-and-braces 兜底（个别驱动场景 sqlstate 缺失）。
       const msg = String((e && e.message) || '');
-      const sqlstate = e && e.original && e.original.code;
-      const isAlreadyExists =
-        sqlstate === '42P07' ||
-        sqlstate === '42701' ||
-        /already exists/i.test(msg) ||
-        /已经存在/.test(msg);
-      if (isAlreadyExists) {
-        logger.warn(`[MIGRATE] ${file} 跳过（目标已存在，幂等容错）：${msg}`);
-      } else {
-        logger.error(
-          `[MIGRATE] 迁移失败 ${file}，启动中止（可用 AUTO_MIGRATE=false 关闭自动迁移后人工排查）`,
-          {
-            message: msg,
-          }
-        );
-        throw e;
-      }
+      logger.error(
+        `[MIGRATE] 迁移失败 ${file}，启动中止（可用 AUTO_MIGRATE=false 关闭自动迁移后人工排查）`,
+        {
+          message: msg,
+        }
+      );
+      throw e;
     }
     await sequelize.query('INSERT INTO "SequelizeMeta" (name) VALUES (?)', {
       replacements: [file],
@@ -87,4 +109,4 @@ async function runMigrations() {
   });
 }
 
-module.exports = { runMigrations };
+module.exports = { runMigrations, createIdempotentQueryInterface, isAlreadyExistsError };

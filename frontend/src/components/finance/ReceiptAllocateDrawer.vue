@@ -135,7 +135,8 @@
             class="remain-badge tabular-nums"
             :class="{ over: overAllocated }"
           >
-            水单可分余额: {{ remainingReceiptAmt.toFixed(2) }} · 本次拟分: {{ currentAllocateTotal.toFixed(2) }}
+            水单可分余额: {{ remainingReceiptAmt.toFixed(2) }} · 本次拟分:
+            {{ currentAllocateTotal.toFixed(2) }}
           </span>
         </div>
 
@@ -243,7 +244,8 @@ const remainingReceiptAmt = computed(() => {
   if (!currentReceipt.value) return 0;
   return Math.max(
     0,
-    Number(currentReceipt.value.totalAmount || 0) - Number(currentReceipt.value.allocatedAmount || 0)
+    Number(currentReceipt.value.totalAmount || 0) -
+      Number(currentReceipt.value.allocatedAmount || 0)
   );
 });
 
@@ -251,15 +253,24 @@ const currentAllocateTotal = computed(() =>
   openReceivables.value.reduce((s, r) => s + Number(r.allocAmount || 0), 0)
 );
 
-const overAllocated = computed(() => currentAllocateTotal.value > remainingReceiptAmt.value + 0.001);
+const overAllocated = computed(
+  () => currentAllocateTotal.value > remainingReceiptAmt.value + 0.001
+);
 
 async function searchCustomer(keyword) {
-  const res = await customerAPI.list({ page: 1, pageSize: 20, status: 'active', keyword: keyword || undefined });
+  const res = await customerAPI.list({
+    page: 1,
+    pageSize: 20,
+    status: 'active',
+    keyword: keyword || undefined,
+  });
   customers.value = res?.list || [];
 }
 
 async function loadReceipts() {
-  const res = await receiptAPI.list({ unallocatedOnly: '1', pageSize: 50 }).catch(() => ({ list: [] }));
+  const res = await receiptAPI
+    .list({ unallocatedOnly: '1', pageSize: 50 })
+    .catch(() => ({ list: [] }));
   receipts.value = res?.list || [];
 }
 
@@ -275,7 +286,11 @@ async function loadOpenReceivables(receipt) {
   });
   const rows = (res?.list || []).filter((r) => {
     if (r.status === 'paid' || r.status === 'waived') return false;
-    if (receipt.customerId && r.order?.customerId && Number(r.order.customerId) !== Number(receipt.customerId)) {
+    if (
+      receipt.customerId &&
+      r.order?.customerId &&
+      Number(r.order.customerId) !== Number(receipt.customerId)
+    ) {
       return false;
     }
     return Number(r.amount || 0) - Number(r.paidAmount || 0) > 0.001;

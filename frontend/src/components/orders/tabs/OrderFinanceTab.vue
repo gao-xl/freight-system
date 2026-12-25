@@ -25,6 +25,13 @@
             整票锁费
           </el-button>
           <el-button
+            type="warning"
+            plain
+            @click="coDialog = true"
+          >
+            发起更改单
+          </el-button>
+          <el-button
             type="primary"
             :disabled="isReleaseLocked"
             @click="openAddDialog"
@@ -34,116 +41,118 @@
         </div>
       </div>
 
-      <!-- 应收表 -->
-      <div class="sub-label">应收费用 (AR) · {{ receivables.length }} 笔</div>
-      <el-table
-        :data="receivables"
-        border
-        size="small"
-        style="margin-bottom: 16px"
-      >
-        <el-table-column
-          label="类别"
-          width="110"
+      <!-- 应收表（操作岗脱敏时隐藏对客卖价，保留下方应付成本录入） -->
+      <MaskedBlock>
+        <div class="sub-label">应收费用 (AR) · {{ receivables.length }} 笔</div>
+        <el-table
+          :data="receivables"
+          border
+          size="small"
+          style="margin-bottom: 16px"
         >
-          <template #default="{ row }">{{ FIN_CATEGORY[row.category] || row.category }}</template>
-        </el-table-column>
-        <el-table-column
-          prop="description"
-          label="费用名称"
-          min-width="150"
-        />
-        <el-table-column
-          label="计价明细"
-          width="145"
-        >
-          <template #default="{ row }">
-            <span
-              v-if="row.unitPrice"
-              class="tabular-nums"
-            >
-              {{ row.unitPrice }} × {{ row.quantity || 1 }} {{ row.unitType || '票' }}
-            </span>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="金额"
-          width="130"
-          align="right"
-        >
-          <template #default="{ row }">
-            <span class="tabular-nums">{{ money(row.amount, row.currency) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="已收 / 状态"
-          width="155"
-        >
-          <template #default="{ row }">
-            <span class="tabular-nums">{{ money(row.paidAmount || 0) }} · </span>
-            <el-tag
-              size="small"
-              :type="FIN_STATUS[row.status]?.type || 'info'"
-            >
-              {{ FIN_STATUS[row.status]?.text || row.status }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="锁费"
-          width="82"
-        >
-          <template #default="{ row }">
-            <el-tag
-              size="small"
-              :type="row.feeStatus === 'locked' ? 'warning' : 'info'"
-              effect="plain"
-            >
-              {{ row.feeStatus === 'locked' ? '已锁' : '草稿' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="操作"
-          width="210"
-          align="right"
-        >
-          <template #default="{ row }">
-            <el-button
-              v-if="row.feeStatus !== 'locked'"
-              link
-              type="warning"
-              @click="toggleLock(row, true)"
-            >
-              锁定
-            </el-button>
-            <el-button
-              v-else
-              link
-              @click="toggleLock(row, false)"
-            >
-              解锁
-            </el-button>
-            <el-button
-              v-if="row.status !== 'paid' && row.status !== 'waived'"
-              link
-              type="primary"
-              @click="openWriteoff(row)"
-            >
-              核销
-            </el-button>
-            <el-button
-              v-if="row.status !== 'paid' && row.status !== 'waived' && !row.reverseRef"
-              link
-              type="danger"
-              @click="reverseFee(row)"
-            >
-              红冲
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table-column
+            label="类别"
+            width="110"
+          >
+            <template #default="{ row }">{{ FIN_CATEGORY[row.category] || row.category }}</template>
+          </el-table-column>
+          <el-table-column
+            prop="description"
+            label="费用名称"
+            min-width="150"
+          />
+          <el-table-column
+            label="计价明细"
+            width="145"
+          >
+            <template #default="{ row }">
+              <span
+                v-if="row.unitPrice"
+                class="tabular-nums"
+              >
+                {{ row.unitPrice }} × {{ row.quantity || 1 }} {{ row.unitType || '票' }}
+              </span>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="金额"
+            width="130"
+            align="right"
+          >
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ money(row.amount, row.currency) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="已收 / 状态"
+            width="155"
+          >
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ money(row.paidAmount || 0) }} · </span>
+              <el-tag
+                size="small"
+                :type="FIN_STATUS[row.status]?.type || 'info'"
+              >
+                {{ FIN_STATUS[row.status]?.text || row.status }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="锁费"
+            width="82"
+          >
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="row.feeStatus === 'locked' ? 'warning' : 'info'"
+                effect="plain"
+              >
+                {{ row.feeStatus === 'locked' ? '已锁' : '草稿' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="操作"
+            width="210"
+            align="right"
+          >
+            <template #default="{ row }">
+              <el-button
+                v-if="row.feeStatus !== 'locked'"
+                link
+                type="warning"
+                @click="toggleLock(row, true)"
+              >
+                锁定
+              </el-button>
+              <el-button
+                v-else
+                link
+                @click="toggleLock(row, false)"
+              >
+                解锁
+              </el-button>
+              <el-button
+                v-if="row.status !== 'paid' && row.status !== 'waived'"
+                link
+                type="primary"
+                @click="openWriteoff(row)"
+              >
+                核销
+              </el-button>
+              <el-button
+                v-if="row.status !== 'paid' && row.status !== 'waived' && !row.reverseRef"
+                link
+                type="danger"
+                @click="reverseFee(row)"
+              >
+                红冲
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </MaskedBlock>
 
       <!-- 应付表 -->
       <div class="sub-label">应付成本 (AP) · {{ payables.length }} 笔</div>
@@ -290,8 +299,10 @@
               <el-select
                 v-model="feeForm.direction"
                 style="width: 100%"
+                :disabled="uiConfig.isProfitMasked"
               >
                 <el-option
+                  v-if="!uiConfig.isProfitMasked"
                   label="应收 AR"
                   value="receivable"
                 />
@@ -313,6 +324,7 @@
                   :key="k"
                   :label="v"
                   :value="k"
+                  :disabled="k === 'commission'"
                 />
               </el-select>
             </el-form-item>
@@ -451,11 +463,22 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <FeeChangeOrderDialog
+      v-model="coDialog"
+      :order-id="order?.id"
+      :order-no="order?.orderNo || ''"
+      :fees="records"
+      @submitted="onChangeOrderSubmitted"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue';
+import { useUiConfigStore } from '@/stores/uiConfig';
+import MaskedBlock from '@/components/common/MaskedBlock.vue';
+import FeeChangeOrderDialog from '@/components/finance/FeeChangeOrderDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   financeAPI,
@@ -472,6 +495,7 @@ const props = defineProps({
   order: { type: Object, required: true },
 });
 const emit = defineEmits(['refresh']);
+const uiConfig = useUiConfigStore();
 
 const records = ref([]);
 const templates = ref([]);
@@ -481,10 +505,18 @@ const feeForm = ref({});
 const woDialog = ref(false);
 const woTargetId = ref(null);
 const woForm = ref({ amount: 0, remark: '' });
+const coDialog = ref(false);
+
+async function onChangeOrderSubmitted() {
+  await loadFees();
+  emit('refresh');
+}
 
 const receivables = computed(() => records.value.filter((r) => r.direction === 'receivable'));
 const payables = computed(() => records.value.filter((r) => r.direction === 'payable'));
-const isReleaseLocked = computed(() => ['approved', 'delivered'].includes(props.order?.releaseStatus));
+const isReleaseLocked = computed(() =>
+  ['approved', 'delivered'].includes(props.order?.releaseStatus)
+);
 const canLockOrder = computed(() => records.value.some((r) => r.feeStatus !== 'locked'));
 
 async function loadFees() {
@@ -497,12 +529,16 @@ async function loadFees() {
   templates.value = Array.isArray(tpl) ? tpl : tpl?.list || [];
 }
 
-watch(() => props.order?.id, () => loadFees(), { immediate: true });
+watch(
+  () => props.order?.id,
+  () => loadFees(),
+  { immediate: true }
+);
 
 function openAddDialog() {
   feeForm.value = {
     orderId: props.order.id,
-    direction: 'receivable',
+    direction: uiConfig.isProfitMasked ? 'payable' : 'receivable',
     category: 'ocean_freight',
     description: '',
     unitPrice: 0,

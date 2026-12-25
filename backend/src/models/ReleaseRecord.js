@@ -31,7 +31,25 @@ const ReleaseRecord = sequelize.define(
     deliveryRef: { type: DataTypes.STRING(100) },
     deliveryRemark: { type: DataTypes.STRING(255) },
     receivableBalance: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 }, // 放单时应收未收余额快照
-    snapshotByCurrency: { type: DataTypes.TEXT }, // 分币种未收快照 JSON
+    snapshotByCurrency: {
+      type: DataTypes.JSONB,
+      get() {
+        const raw = this.getDataValue('snapshotByCurrency');
+        if (raw == null) return raw;
+        return typeof raw === 'string' ? raw : JSON.stringify(raw);
+      },
+      set(val) {
+        if (typeof val === 'string') {
+          try {
+            this.setDataValue('snapshotByCurrency', JSON.parse(val));
+          } catch {
+            this.setDataValue('snapshotByCurrency', {});
+          }
+        } else {
+          this.setDataValue('snapshotByCurrency', val);
+        }
+      },
+    }, // 分币种未收快照 JSONB（向后兼容字符串读写）
     remark: { type: DataTypes.TEXT },
   },
   { timestamps: true, indexes: [{ fields: ['orderId'] }] }

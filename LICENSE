@@ -1,21 +1,51 @@
-MIT License
+Logix Lite / Freight System Source-Available Commercial License
+Version 1.0 (Modeled on Elastic License v2 / BSL Principles)
 
-Copyright (c) 2026 freight-system contributors
+Copyright (c) 2026 Logix Lite / Freight System Authors. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software and associated documentation files (the "Software") are licensed,
+not sold, under the following Source-Available Commercial License terms.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. COMMUNITY EDITION GRANT (FREE TIER)
+Subject to compliance with this License, you are granted a non-exclusive,
+worldwide, royalty-free, revocable license to view, copy, run, and internally
+customize the Software for your own business operations under ALL of the
+following conditions:
+  (a) Active user seats do not exceed two (2) enabled user accounts per instance;
+  (b) All built-in brand attributions and watermarks (e.g., "Powered by Logix
+      Lite") displayed in the user interface, shared pages, and generated PDF
+      documents remain intact and clearly visible;
+  (c) You do NOT offer the Software to third parties as a hosted, managed, or
+      software-as-a-service (SaaS) product without a separate written
+      commercial agreement.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. COMMERCIAL EDITION GRANT
+With a valid, unexpired, offline-signed Commercial License (.lic) issued by the
+licensor, you may activate additional user seats, enable white-label branding
+(watermark removal), and receive commercial support terms as specified in your
+order form and the embedded license payload.
+
+3. PROHIBITED ACTIONS
+Without prior written authorization from the copyright holder, you may NOT:
+  (a) Remove, alter, obscure, circumvent, or disable the license verification
+      engine, seat limit enforcement, read-only expiry guard, or brand
+      watermarks/attributions;
+  (b) Redistribute, sublicense, or resell a modified version of the Software
+      with seat limits or license checks disabled;
+  (c) Use the Software or any derivative work to provide a competing commercial
+      SaaS or multi-tenant hosting service to external customers.
+
+4. DATA OWNERSHIP & EXPIRY GUARANTEE
+All business data, orders, financial records, attachments, and exports stored in
+your instance remain 100% your property. If a Commercial License expires beyond
+its grace period, the Software enters read-only protection mode so that you can
+always inspect and export your complete data.
+
+5. WARRANTY DISCLAIMER & LIMITATION OF LIABILITY
+EXCEPT AS EXPRESSLY SET FORTH IN A SEPARATE SIGNED COMMERCIAL AGREEMENT, THE
+SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

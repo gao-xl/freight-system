@@ -1,7 +1,9 @@
+const { Op } = require('sequelize');
+const { CUSTOMER_RECEIVABLE } = require('../domains/finance/receivableScope'); // 客户口径应收：排除供应商返佣
+const { shouldMaskProfit } = require('../services/profitMaskService');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
-const { v4: uuidv4 } = require('uuid');
 const {
   Document,
   Order,
@@ -10,7 +12,14 @@ const {
   BillOfLading,
   OrderContainer,
   FinanceRecord,
+  InvoiceTitle,
+  CompanyAccount,
 } = require('../services/dataAccess');
+const {
+  putObject,
+  resolveSafeLocalPath,
+  DEFAULT_UPLOAD_ROOT,
+} = require('../services/storageDriver');
 const {
   renderBookingPdf,
   renderBlConfirmPdf,
@@ -40,8 +49,8 @@ const DOC_META = {
   other: { title: '其他单证', prefix: 'DOC' },
 };
 
-// 上传根目录
-const UPLOAD_DIR = path.resolve(__dirname, '../../uploads');
+// 上传根目录（与 storageDriver 保持一致，兼容历史扁平文件与 YYYY/MM 分片文件）
+const UPLOAD_DIR = DEFAULT_UPLOAD_ROOT;
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // 允许上传的扩展名白名单（防上传可执行文件/任意类型）
@@ -64,16 +73,9 @@ function fileFilter(req, file, cb) {
   cb(new Error('不支持的文件类型，仅允许 ' + [...ALLOWED_EXT].join(', ')));
 }
 
-// multer 存储：按 uuid 命名，保留扩展名
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.bin';
-    cb(null, `${uuidv4()}${ext}`);
-  },
-});
+// multer 内存接收：先经 enforceUploadedFileMagic 魔数校验，再统一交由 storageDriver 落盘或上传 S3/OSS
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024 }, // 20MB
   fileFilter,
 });
@@ -89,12 +91,10 @@ const base = crudController({
   scoped: true,
 });
 
-// 解析并校验上传文件路径，防止路径穿越（../ 越出 UPLOAD_DIR）
+// 解析并校验上传文件路径（兼容历史扁平与 YYYY/MM 分片路径，防 ../ 路径穿越）
 function resolveUploadPath(doc) {
-  if (!doc.filePath) return null;
-  const resolved = path.resolve(UPLOAD_DIR, doc.filePath);
-  if (!resolved.startsWith(UPLOAD_DIR + path.sep)) return null;
-  return resolved;
+  if (!doc || !doc.filePath) return null;
+  return resolveSafeLocalPath(doc.filePath, UPLOAD_DIR);
 }
 
 // 上传附件：POST /documents/:id/upload
@@ -116,11 +116,15 @@ const uploadFile = asyncHandler(async (req, res) => {
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   };
-  // 记录原文件名用于下载，实际落库为存储文件名
+  const contentType = mimeMap[ext] || req.file.mimetype;
+  const saved = req.file.buffer
+    ? await putObject(req.file.buffer, { ext: ext || '.bin', contentType, uploadRoot: UPLOAD_DIR })
+    : { key: req.file.filename };
+  // 记录原文件名用于下载，实际落库为 storageDriver 返回的相对分片键（或对象存储 Key）
   await doc.update({
-    filePath: req.file.filename,
+    filePath: saved.key,
     originalName,
-    mimeType: mimeMap[ext] || req.file.mimetype,
+    mimeType: contentType,
     extractionStatus: 'pending',
   });
   ok(
@@ -142,8 +146,13 @@ const download = asyncHandler(async (req, res) => {
   if (!doc) return fail(res, '单证不存在', 1, 404);
   const filePath = resolveUploadPath(doc);
   if (!filePath || !fs.existsSync(filePath)) return fail(res, '文件不存在', 1, 404);
-  const name = encodeURIComponent(doc.originalName || `document-${doc.id}`);
-  res.download(filePath, doc.originalName || `document-${doc.id}`);
+  const fileName = doc.originalName || `document-${doc.id}`;
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+  );
+  res.download(filePath, fileName);
 });
 
 // 编号生成：前缀 + 日期 + 序号
@@ -186,7 +195,6 @@ const generate = asyncHandler(async (req, res) => {
     ownerId: order.ownerId || req.user.id,
   });
 
-
   const full = await Document.findByPk(doc.id, {
     include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo'] }],
   });
@@ -209,6 +217,7 @@ const changeStatus = asyncHandler(async (req, res) => {
   ok(res, full, '状态已更新');
 });
 
+const SAFE_INLINE_MIMES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif']);
 
 // 预览（inline）：GET /documents/:id/file
 const preview = asyncHandler(async (req, res) => {
@@ -216,14 +225,19 @@ const preview = asyncHandler(async (req, res) => {
   if (!doc) return fail(res, '单证不存在', 1, 404);
   const filePath = resolveUploadPath(doc);
   if (!filePath || !fs.existsSync(filePath)) return fail(res, '文件不存在', 1, 404);
-  res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+  const mime = String(doc.mimeType || 'application/octet-stream')
+    .toLowerCase()
+    .split(';')[0]
+    .trim();
+  const disposition = SAFE_INLINE_MIMES.has(mime) ? 'inline' : 'attachment';
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Type', mime || 'application/octet-stream');
   res.setHeader(
     'Content-Disposition',
-    'inline; filename="' + encodeURIComponent(doc.originalName || 'preview') + '"'
+    `${disposition}; filename="${encodeURIComponent(doc.originalName || 'preview')}"`
   );
   fs.createReadStream(filePath).pipe(res);
 });
-
 
 // 固定业务 PDF 模板输出（订舱确认书 / 提单确认件 / 账单 / 客户对账单）
 function sendPdfBuffer(res, filename, buf) {
@@ -232,16 +246,70 @@ function sendPdfBuffer(res, filename, buf) {
   res.send(buf);
 }
 
+// 解析指定或默认的我方结算抬头与绑定银行账户（支持 SWIFT 离岸账户渲染到商务 PDF）
+async function resolveTitleAndAccounts(titleId) {
+  try {
+    let ourTitle = null;
+    if (titleId && Number(titleId)) {
+      ourTitle = await InvoiceTitle.findByPk(Number(titleId), { raw: true });
+    }
+    if (!ourTitle) {
+      ourTitle =
+        (await InvoiceTitle.findOne({ where: { isDefault: true, status: 'active' }, raw: true })) ||
+        (await InvoiceTitle.findOne({
+          where: { status: 'active' },
+          order: [['id', 'ASC']],
+          raw: true,
+        }));
+    }
+    let bankAccounts = [];
+    if (ourTitle?.id) {
+      bankAccounts = await CompanyAccount.findAll({
+        where: {
+          titleId: ourTitle.id,
+          status: 'active',
+          accountType: { [Op.in]: ['receive', 'both'] },
+        },
+        order: [
+          ['isDefault', 'DESC'],
+          ['id', 'ASC'],
+        ],
+        raw: true,
+      });
+    }
+    if (!bankAccounts.length) {
+      bankAccounts = await CompanyAccount.findAll({
+        where: { status: 'active', accountType: { [Op.in]: ['receive', 'both'] } },
+        order: [
+          ['isDefault', 'DESC'],
+          ['id', 'ASC'],
+        ],
+        limit: 2,
+        raw: true,
+      });
+    }
+    return { ourTitle, bankAccounts };
+  } catch {
+    return { ourTitle: null, bankAccounts: [] };
+  }
+}
+
 const pdfBooking = asyncHandler(async (req, res) => {
   const order = await scopedFindOne(req, Order, { id: req.params.orderId }, [
     { model: Customer, as: 'customer', attributes: ['id', 'code', 'name', 'address'] },
   ]);
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
-  const containers = await OrderContainer.findAll({
-    where: { orderId: order.id },
-    order: [['id', 'ASC']],
+  const [containers, { ourTitle, bankAccounts }] = await Promise.all([
+    OrderContainer.findAll({ where: { orderId: order.id }, order: [['id', 'ASC']] }),
+    resolveTitleAndAccounts(req.query.titleId),
+  ]);
+  const buf = await renderBookingPdf({
+    order,
+    customer: order.customer || {},
+    containers,
+    ourTitle,
+    bankAccounts,
   });
-  const buf = await renderBookingPdf({ order, customer: order.customer || {}, containers });
   sendPdfBuffer(res, `booking_${order.orderNo || order.id}.pdf`, buf);
 });
 
@@ -250,7 +318,7 @@ const pdfBlConfirm = asyncHandler(async (req, res) => {
     { model: Customer, as: 'customer', attributes: ['id', 'code', 'name', 'address'] },
   ]);
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
-  const [bl, containers] = await Promise.all([
+  const [bl, containers, { ourTitle }] = await Promise.all([
     BillOfLading.findOne({
       where: { orderId: order.id },
       order: [
@@ -259,25 +327,39 @@ const pdfBlConfirm = asyncHandler(async (req, res) => {
       ],
     }),
     OrderContainer.findAll({ where: { orderId: order.id }, order: [['id', 'ASC']] }),
+    resolveTitleAndAccounts(req.query.titleId),
   ]);
   const buf = await renderBlConfirmPdf({
     order,
     customer: order.customer || {},
     bl: bl || {},
     containers,
+    ourTitle,
   });
   sendPdfBuffer(res, `bl_${order.orderNo || order.id}.pdf`, buf);
 });
 
 const pdfDebitNote = asyncHandler(async (req, res) => {
+  if (await shouldMaskProfit(req)) {
+    return fail(res, '当前岗位已启用应收脱敏，禁止导出客户应收账单 PDF', 1, 403);
+  }
   const order = await scopedFindOne(req, Order, { id: req.params.orderId }, [
     { model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] },
   ]);
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
-  const items = await FinanceRecord.findAll({
-    where: { orderId: order.id, direction: 'receivable' },
-    order: [['id', 'ASC']],
-  });
+  const [items, { ourTitle, bankAccounts }] = await Promise.all([
+    FinanceRecord.findAll({
+      where: {
+        orderId: order.id,
+        ...CUSTOMER_RECEIVABLE,
+        status: { [Op.ne]: 'waived' },
+        reverseRef: null,
+        reversedAt: null,
+      },
+      order: [['id', 'ASC']],
+    }),
+    resolveTitleAndAccounts(req.query.titleId),
+  ]);
   const totalsByCurrency = {};
   for (const r of items) {
     const cur = String(r.currency || 'USD').toUpperCase();
@@ -293,31 +375,42 @@ const pdfDebitNote = asyncHandler(async (req, res) => {
     customer: order.customer || {},
     items,
     totalsByCurrency,
+    ourTitle,
+    bankAccounts,
   });
   sendPdfBuffer(res, `debit_note_${order.orderNo || order.id}.pdf`, buf);
 });
 
 const pdfStatement = asyncHandler(async (req, res) => {
-  const { customerId, month } = req.query;
+  if (await shouldMaskProfit(req)) {
+    return fail(res, '当前岗位已启用应收脱敏，禁止导出客户对账单 PDF', 1, 403);
+  }
+  const { customerId, month, titleId } = req.query;
   if (!customerId) return fail(res, '请指定 customerId', 1, 400);
   const customer = await scopedFindOne(req, Customer, { id: customerId });
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
   const finWhere = await scopedWhere(req, {
-    direction: 'receivable',
+    ...CUSTOMER_RECEIVABLE,
+    status: { [Op.ne]: 'waived' },
+    reverseRef: null,
+    reversedAt: null,
     ...(month ? { settleMonth: String(month) } : {}),
   });
-  const items = await FinanceRecord.findAll({
-    where: finWhere,
-    include: [
-      {
-        model: Order,
-        as: 'order',
-        attributes: ['id', 'orderNo', 'customerId'],
-        where: { customerId: customer.id },
-      },
-    ],
-    order: [['id', 'ASC']],
-  });
+  const [items, { ourTitle, bankAccounts }] = await Promise.all([
+    FinanceRecord.findAll({
+      where: finWhere,
+      include: [
+        {
+          model: Order,
+          as: 'order',
+          attributes: ['id', 'orderNo', 'customerId', 'status'],
+          where: { customerId: customer.id, status: { [Op.ne]: 'cancelled' } },
+        },
+      ],
+      order: [['id', 'ASC']],
+    }),
+    resolveTitleAndAccounts(titleId),
+  ]);
   const totalsByCurrency = {};
   for (const r of items) {
     const cur = String(r.currency || 'USD').toUpperCase();
@@ -328,7 +421,14 @@ const pdfStatement = asyncHandler(async (req, res) => {
     totalsByCurrency[cur].paid += paid;
     totalsByCurrency[cur].balance += Math.max(0, amt - paid);
   }
-  const buf = await renderStatementPdf({ customer, month: month || '', items, totalsByCurrency });
+  const buf = await renderStatementPdf({
+    customer,
+    month: month || '',
+    items,
+    totalsByCurrency,
+    ourTitle,
+    bankAccounts,
+  });
   sendPdfBuffer(res, `statement_${customer.code || customer.id}_${month || 'all'}.pdf`, buf);
 });
 

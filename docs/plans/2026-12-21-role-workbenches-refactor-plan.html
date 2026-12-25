@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Logix Lite (Freight System v1.2) — 五大岗位专属工作台与模块化装配全栈重构方案</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --sidebar-navy: #0b1528;
+      --sidebar-surface: #12203a;
+      --sidebar-border: #1d2d4a;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --brand: #0f52ba;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+      --success: #047857;
+      --success-soft: #ecfdf5;
+      --success-border: #a7f3d0;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --purple: #5b21b6;
+      --purple-soft: #f5f3ff;
+      --purple-border: #ddd6fe;
+      --cyan: #0369a1;
+      --cyan-soft: #e0f2fe;
+      --cyan-border: #bae6fd;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, "SF Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.62;
+    }
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--mono); }
+    code {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #1e293b;
+    }
+    pre {
+      background: #0b1528;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.55;
+      margin: 10px 0;
+    }
+    pre code { background: transparent; border: none; padding: 0; color: inherit; }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+    }
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topbar-brand {
+      font-weight: 700;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toc-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      font-size: 12px;
+    }
+    .toc-nav a {
+      color: var(--text-secondary);
+      font-weight: 500;
+      padding: 3px 7px;
+      border-radius: 5px;
+    }
+    .toc-nav a:hover { background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+    .toc-nav a.highlight-link {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+      font-weight: 600;
+    }
+
+    .container { max-width: 1280px; margin: 22px auto 64px; padding: 0 24px; }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 26px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .hero h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.32; letter-spacing: -0.015em; }
+    .north-star {
+      margin: 0;
+      padding: 13px 16px;
+      background: var(--brand-soft);
+      border-left: 4px solid var(--brand);
+      border-radius: 6px;
+      color: #1e3a8a;
+      font-size: 14px;
+    }
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 11px;
+      margin-top: 16px;
+    }
+    .kpi-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+    }
+    .kpi-box .label { font-size: 11.5px; color: var(--text-muted); }
+    .kpi-box .val { font-size: 16.5px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+    .kpi-box .sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-brand { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+    .badge-success { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
+    .badge-cyan { background: var(--cyan-soft); color: var(--cyan); border-color: var(--cyan-border); }
+
+    /* Sections */
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+      scroll-margin-top: 68px;
+    }
+    section h2 {
+      margin: 0 0 14px;
+      font-size: 17.5px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    section h3 { margin: 18px 0 8px; font-size: 14.5px; color: var(--text); }
+    p { margin: 7px 0; }
+    ul, ol { margin: 6px 0; padding-left: 20px; }
+    li { margin: 3.5px 0; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 15px 16px;
+      background: #ffffff;
+    }
+    .card-alt { background: var(--surface-alt); }
+    .card h4 {
+      margin: 0 0 7px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Decision Cards */
+    .decision-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+    .decision-card {
+      border: 1px solid var(--warn-border);
+      background: #fffdf7;
+      border-radius: 10px;
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .decision-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .decision-title { font-weight: 700; font-size: 14px; color: #78350f; }
+    .decision-rec {
+      background: var(--success-soft);
+      border: 1px solid var(--success-border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      color: #065f46;
+    }
+    .decision-meta { font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 10px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th, td { padding: 8px 11px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-alt); font-weight: 600; color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Role Blueprint Cards */
+    .role-block {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .role-block-head {
+      background: var(--surface-alt);
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .role-block-body { padding: 14px 16px; }
+
+    /* Interactive Wireframe Mockup */
+    .wf-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .wf-tab-btn {
+      padding: 6px 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .wf-tab-btn.active {
+      background: var(--brand);
+      color: #ffffff;
+      border-color: var(--brand);
+    }
+    .wf-shell {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      min-height: 290px;
+      background: var(--bg);
+    }
+    .wf-side {
+      width: 176px;
+      flex-shrink: 0;
+      background: var(--sidebar-navy);
+      color: #cbd5e1;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .wf-side-brand {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: #ffffff;
+      padding: 0 6px 8px;
+      border-bottom: 1px solid var(--sidebar-border);
+      margin-bottom: 4px;
+    }
+    .wf-side-item {
+      padding: 5px 8px;
+      border-radius: 5px;
+      font-size: 11.5px;
+    }
+    .wf-side-item.active { background: rgba(59, 130, 246, 0.25); color: #ffffff; font-weight: 600; }
+    .wf-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .wf-topbar {
+      height: 40px;
+      padding: 0 14px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .wf-body { padding: 14px; flex: 1; }
+    .wf-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .wf-kpi {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    .wf-kpi .k-l { font-size: 10.5px; color: var(--text-muted); }
+    .wf-kpi .k-v { font-size: 14px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .wf-grid { display: grid; grid-template-columns: 7fr 5fr; gap: 10px; }
+    .wf-box {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .wf-box h5 { margin: 0 0 6px; font-size: 12px; color: var(--text); }
+    .wf-mask {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      color: #475569;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    /* Timeline Phases */
+    .phase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .phase-card {
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--brand);
+      border-radius: 8px;
+      padding: 14px 16px;
+      background: #ffffff;
+    }
+    .phase-card.p2 { border-top-color: #0284c7; }
+    .phase-card.p3 { border-top-color: #6d28d9; }
+    .phase-card.p4 { border-top-color: #047857; }
+
+    .callout {
+      padding: 11px 14px;
+      border-radius: 7px;
+      font-size: 12.8px;
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .callout-warn { background: var(--warn-soft); border-color: var(--warn-border); color: #78350f; }
+    .callout-info { background: var(--brand-soft); border-color: var(--brand-border); color: #1e3a8a; }
+
+    @media (max-width: 820px) {
+      .wf-shell { flex-direction: column; }
+      .wf-side { width: 100%; flex-direction: row; flex-wrap: wrap; }
+      .wf-kpis { grid-template-columns: repeat(2, 1fr); }
+      .wf-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      .topbar { position: static; }
+      body { background: #ffffff; }
+      section, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span>Logix Lite v1.2 重构规划</span>
+        <span class="badge badge-brand">5 大岗位工作台</span>
+        <span class="badge badge-purple">模块化双层装配</span>
+        <span class="badge badge-success">仅规划 · 未改代码</span>
+      </div>
+      <nav class="toc-nav">
+        <a href="#scope">范围</a>
+        <a href="#decisions" class="highlight-link">待拍板决策</a>
+        <a href="#sources">依据源码</a>
+        <a href="#current">现状对比</a>
+        <a href="#mockups">目标线框预览</a>
+        <a href="#role-blueprints">5 岗位重构明细</a>
+        <a href="#coupling-linkage" class="highlight-link">耦合与联动</a>
+        <a href="#shared-pages">共享页面适配</a>
+        <a href="#backend-data">数据与零信任契约</a>
+        <a href="#phases">分阶段实施</a>
+        <a href="#env-rollout">环境与回滚</a>
+        <a href="#qa">QA 矩阵</a>
+        <a href="#handoff">交付清单</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="hero-meta">
+        <span class="badge badge-brand">日期：2026-12-21</span>
+        <span class="badge badge-cyan">蓝图：freight-forwarding-ui 9 页已验证高保真原型</span>
+        <span class="badge badge-warn">范围：Vue 3 前端 + Express/Sequelize 后端 + RBAC/JSONB</span>
+        <span class="badge badge-success">目标主系统：freight-system</span>
+      </div>
+      <h1>Logix Lite (Freight System v1.2) — 五大岗位专属工作台与模块化装配全栈重构方案</h1>
+      <p class="north-star">
+        <strong>北极星目标：</strong>将 <code>freight-forwarding-ui/</code> 中已确认的 9 页高保真交互原型完整落地到生产主系统 <code>freight-system</code>：为<strong>业务销售、海运操作单证、财务结算、经理审批/经营、系统管理员</strong>五大岗位提供千人千面的专属工作台与统一 Flexport/Stripe 深海暗蓝高密度视觉壳体；同时建立<strong>全局 8 模块启停 + 岗位菜单/卡片/Tab/毛利脱敏双层装配中心</strong>，并通过后端 API 级零信任脱敏与模块守卫中间件，彻底消除“前端隐藏但接口泄密”的安全隐患，顺带拆解 4 个历史巨型 Vue 上帝组件。
+      </p>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <div class="label">专属岗位工作台</div>
+          <div class="val">5 Roles</div>
+          <div class="sub">销售 / 操作 / 财务 / 经理 / 管理员</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">全局可插拔模块池</div>
+          <div class="val">8 Modules</div>
+          <div class="sub">2 核心必选 + 6 按需启停扩展</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">毛利与卖价脱敏</div>
+          <div class="val">Dual-End</div>
+          <div class="sub">API 序列化脱敏 + 前端掩码组件</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">顺带拆解上帝组件</div>
+          <div class="val">4 Views</div>
+          <div class="sub">FinanceList(2788行) / SystemManage(1867行) 等</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">幂等数据库迁移</div>
+          <div class="val">0006 Mig</div>
+          <div class="sub">JSONB 扩展 2 列 + 补齐内置 sales 角色</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. Scope -->
+    <section id="scope">
+      <h2>1. 范围、非目标、假设与权限边界</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>纳入本次重构范围（In-Scope） <span class="badge badge-success">必须交付</span></h4>
+          <ul>
+            <li><strong>视觉与壳体升级：</strong>将 <code>src/styles/index.css</code> 与 <code>src/layouts/MainLayout.vue</code> 升级为深海暗蓝侧栏（<code>#0b1528</code>）+ 冷灰白高密度工作区（<code>#f4f6fa</code>），支持明暗双主题与顶部「当前激活岗位视角切换器」。</li>
+            <li><strong>5 个岗位专属工作台页面：</strong>新增 <code>/workbench/sales</code>、<code>/workbench/operator</code>、<code>/workbench/finance</code>、<code>/workbench/manager</code> 与 <code>/system/modules</code>（模块与岗位装配中心 + 右侧实时微缩预览沙箱）。</li>
+            <li><strong>后端 RBAC 与双层配置持久化：</strong>新增幂等迁移 <code>0006</code>，补齐内置 <code>sales</code> 角色，扩展 <code>CompanyProfiles.moduleConfig</code> 与 <code>Roles.workbenchConfig</code> JSONB 列及 <code>/api/system/ui-config</code> 配置接口族。</li>
+            <li><strong>零信任双端控制：</strong>实现 <code>moduleGuard.js</code> 模块停用拦截与 <code>profitMaskService.js</code> 后端毛利/应收卖价序列化脱敏，搭配前端 <code>&lt;ProfitValue&gt;</code> 与 <code>&lt;MaskedBlock&gt;</code>。</li>
+            <li><strong>4 张共享业务页适配与上帝组件拆解：</strong>重构 <code>OrderList.vue</code>、<code>OrderWorkspace.vue</code>（5-Tab 动态显隐）、<code>FinanceList.vue</code>（2,788 → &lt;350 行）、<code>SystemManage.vue</code>（1,867 → &lt;350 行）与 <code>Dashboard.vue</code>（747 行迁移至经理台）。</li>
+          </ul>
+        </div>
+        <div class="card card-alt">
+          <h4>明确非目标（Non-Goals）与权限边界 <span class="badge badge-warn">防范围蔓延</span></h4>
+          <ul>
+            <li><strong>不重写 UI 组件库：</strong>继续保留 Element Plus 2.8 + Vue 3.5 + Pinia，通过覆盖 <code>--el-*</code> 与语义 CSS 变量对齐 <code>colors_and_type.css</code>，避免引入 Tailwind 运行时冲突。</li>
+            <li><strong>不改动财务核心记账算法：</strong>复式记账、汇率折算、<code>PaymentAllocations</code> 水单分摊、会计期锁账及放单三关卡校验逻辑保持既有行为不变。</li>
+            <li><strong>不改动双区认证机制：</strong>保留内网/公网双区 2FA、<code>ReauthDialog</code>、Refresh Token HTTP-only Cookie 机制。</li>
+            <li><strong>暂不包含拖放式自由画布：</strong>管理员岗位装配采用高可靠的「+添加 / ×移除」有序组件清单 + 右侧实时沙箱预览，不做低代码任意坐标拖拽。</li>
+            <li><strong>权限边界：</strong>全局模块启停、岗位视图装配与 <code>hideProfit</code> 脱敏策略<strong>仅允许持有 <code>system:*</code> 通配权限的超级管理员</strong>修改；每次修改必须写入 <code>AuditLog</code> 并主动失效权限/配置缓存。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Open Questions & Decisions -->
+    <section id="decisions">
+      <h2>2. 待拍板关键决策（请先确认 D1–D5） <span class="badge badge-warn">建议默认方案已就绪</span></h2>
+      <div class="decision-grid">
+        <div class="decision-card">
+          <div class="decision-head">
+            <span class="decision-title">D1. 一人多角色时，岗位视图与毛利脱敏如何合并？</span>
+            <span class="badge badge-brand">核心交互</span>
+          </div>
+          <p style="font-size:12.8px;margin:0;">当某员工同时拥有「操作员（<code>hideProfit: true</code>）」和「销售（<code>hideProfit: false</code>）」两个角色时，系统需避免权限冲突或误泄毛利。</p>
+          <div class="decision-rec"><strong>推荐默认：</strong>顶栏提供「当前激活岗位视角」下拉框（仅列出该用户已分配角色，默认取主角色 <code>User.role</code>）。前端每次请求附带 <code>X-Active-Role</code> 头，后端校验该角色确实归属当前用户后，严格按<strong>激活角色</strong>加载菜单与 <code>hideProfit</code> 策略。</div>
+          <div class="decision-meta"><span>决策人：产品负责人 / 管理员</span><a href="#backend-data">详见 §8 契约 →</a></div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <span class="decision-title">D2. 新增内置 <code>sales</code>（业务销售岗）默认数据隔离范围？</span>
+            <span class="badge badge-brand">RBAC</span>
+          </div>
+          <p style="font-size:12.8px;margin:0;">主系统 <code>router/index.js</code> 已预留 <code>sales</code> 分支，但 <code>rbac.js</code> 缺失该内置角色，需明确销售员可见订单范围。</p>
+          <div class="decision-rec"><strong>推荐默认：</strong>在 <code>rbac.js</code> 与迁移 <code>0006</code> 中新增 <code>code: 'sales'</code>（<code>isSystem: true</code>），默认 <code>dataScope: 'self'</code>（仅本人客户/报价/订单；单团队模式下沿用既有 <code>dataScope.js</code> 自动升级规则），授予 <code>customer:*</code>、<code>quotation:*</code>（含转单）、<code>order:read/create</code>、<code>dashboard:read</code>、<code>ai:use</code>。</div>
+          <div class="decision-meta"><span>决策人：业务负责人</span><a href="#role-blueprints">详见 §6.1 销售台 →</a></div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <span class="decision-title">D3. 毛利与对客应收卖价脱敏（<code>hideProfit</code>）做到哪一层？</span>
+            <span class="badge badge-danger">安全红线</span>
+          </div>
+          <p style="font-size:12.8px;margin:0;">仅在 Vue 模板中用 <code>v-if</code> 隐藏数字无法防止操作员按 F12 打开 Network 查看 JSON 里的利润与对客卖价。</p>
+          <div class="decision-rec"><strong>推荐默认：</strong>强制执行<strong>双端零信任脱敏</strong>：当激活角色 <code>hideProfit=true</code> 时，后端在 <code>/orders</code>、<code>/orders/:id/detail</code>、<code>/orders/:id/profit</code>、<code>/dashboard/metrics</code>、<code>/finance</code> 响应序列化层把 AR 应收金额/单价、毛利、毛利率置为 <code>null</code> 并附带 <code>_profitMasked: true</code>；同时保留 AP 应付成本正常录入与读取。</div>
+          <div class="decision-meta"><span>决策人：管理层 / 安全负责人</span><a href="#backend-data">详见 §8 脱敏中间件 →</a></div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <span class="decision-title">D4. 管理员全局停用模块后，历史数据与在途单据如何处理？</span>
+            <span class="badge badge-cyan">数据安全</span>
+          </div>
+          <p style="font-size:12.8px;margin:0;">例如某团队中途关闭「商务报价」或「放单风控锁」模块，需要避免破坏已存在的报价单或未审批放单记录。</p>
+          <div class="decision-rec"><strong>推荐默认：</strong>采用<strong>软停用策略</strong>：永不删除历史数据库记录；停用后隐藏所有相关菜单/Tab/按钮，并将对应写接口拦截为 <code>403 MODULE_DISABLED</code>。若关闭 <code>release_lock</code> 前检测到存在待审批放单记录，弹窗提示管理员二次确认。</div>
+          <div class="decision-meta"><span>决策人：系统管理员</span><a href="#backend-data">详见 §8 模块守卫 →</a></div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <span class="decision-title">D5. 巨型上帝组件是“先拆后拼”还是“另起新页保留旧页”？</span>
+            <span class="badge badge-purple">工程效率</span>
+          </div>
+          <p style="font-size:12.8px;margin:0;"><code>FinanceList.vue</code>（2,788 行）与 <code>SystemManage.vue</code>（1,867 行）包含大量已验证的业务逻辑，重写风险高。</p>
+          <div class="decision-rec"><strong>推荐默认：</strong>采用<strong>先抽共享业务子组件、再装配双页面</strong>策略：把账龄 5 桶、放单核验队列、四截预警等抽取为 <code>≤350</code> 行的独立组件，使新岗位工作台与旧管理页同源复用、零重复代码。</div>
+          <div class="decision-meta"><span>决策人：技术负责人</span><a href="#phases">详见 §9 实施阶段 →</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Sources Reviewed -->
+    <section id="sources">
+      <h2>3. 依据的源码与原型清单（Sources Reviewed）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>资产类型</th><th>路径</th><th>核实的关键现状 / 设计输入</th></tr></thead>
+          <tbody>
+            <tr><td>高保真原型（9 页）</td><td><code>freight-forwarding-ui/pages/*.html</code></td><td>已验证的 5 岗位台 + 4 共享页、0 硬编码色、静态阴影 alpha ≤ 0.05。</td></tr>
+            <tr><td>设计令牌与联动逻辑</td><td><code>freight-forwarding-ui/colors_and_type.css</code><br><code>freight-forwarding-ui/assets/logix-prototype.js</code></td><td>Flexport/Stripe 深海蓝侧栏 + 冷灰白高密度规范、8 大模块池与 16 个组件注册表。</td></tr>
+            <tr><td>前端路由与壳体</td><td><code>freight-system/frontend/src/router/index.js</code><br><code>freight-system/frontend/src/layouts/MainLayout.vue</code></td><td><code>safeHome()</code> 已预留 <code>sales</code> 分支但直接跳转业务列表；<code>NAV_GROUPS</code>（L203–238）写死。</td></tr>
+            <tr><td>前端主题与现状页</td><td><code>freight-system/frontend/src/styles/index.css</code><br><code>src/views/Dashboard.vue</code> (747 行)<br><code>src/views/orders/OrderList.vue</code> (984 行)<br><code>src/views/orders/OrderWorkspace.vue</code><br><code>src/components/orders/tabs/OrderFinanceTab.vue</code> (628 行)<br><code>src/views/finance/FinanceList.vue</code> (2,788 行)<br><code>src/views/system/SystemManage.vue</code> (1,867 行)</td><td>目前为白色侧栏 <code>#ffffff</code>；无岗位专属首页；存在 4 个明显超长上帝组件；<code>OrderFinanceTab</code> 直接展示全量 AR/AP 无脱敏分支。</td></tr>
+            <tr><td>后端 RBAC 与模型</td><td><code>freight-system/backend/src/seedData/rbac.js</code><br><code>backend/src/models/Role.js</code><br><code>backend/src/models/CompanyProfile.js</code><br><code>backend/src/models/AiModuleConfig.js</code></td><td><code>buildRoles()</code> 仅含 <code>admin/manager/operator/finance/viewer</code>，缺少 <code>sales</code>；<code>CompanyProfile</code> 已有 <code>alertConfig JSONB</code>，适合同构新增 <code>moduleConfig JSONB</code>。</td></tr>
+            <tr><td>后端控制器与迁移</td><td><code>backend/src/controllers/dashboardController.js</code><br><code>roleController.js</code> / <code>orderController.js</code> / <code>releaseController.js</code> / <code>systemController.js</code><br><code>backend/migrations/0005-v1.1-single-team-upgrade.js</code></td><td>已有 <code>bumpRoleUsersTokenVersion</code>、<code>auditService</code>、<code>scopedWhere</code> 及幂等 <code>addColumnIfMissing</code> 迁移模板，可直接复用。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Current vs Target -->
+    <section id="current">
+      <h2>4. 现状诊断 vs. 重构目标架构对比</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>维度</th><th>重构前现状（freight-system 当前代码）</th><th>重构后目标（v1.2 多岗位模块化架构）</th></tr></thead>
+          <tbody>
+            <tr><td><strong>登录后默认首页</strong></td><td>操作落到 <code>/orders</code>、财务落到 <code>/finance</code>、销售落到 <code>/customers</code>，经理与管理员共用单一 <code>Dashboard.vue</code>。</td><td>按激活岗位直达专属工作台：<code>/workbench/sales</code>、<code>/workbench/operator</code>、<code>/workbench/finance</code>、<code>/workbench/manager</code>、<code>/system/modules</code>。</td></tr>
+            <tr><td><strong>视觉壳体与密度</strong></td><td>纯白侧栏（<code>#ffffff</code>），各页面间距与卡片规范不一，数字未全面统一等宽对齐。</td><td>深海暗蓝侧栏（<code>#0b1528</code>）+ 冷灰白高密度工作区（<code>#f4f6fa</code>），<code>1px</code> 细边框弱阴影、<code>tabular-nums</code> 等宽数字、支持明暗主题。</td></tr>
+            <tr><td><strong>角色体系</strong></td><td><code>rbac.js</code> 仅有 5 个内置角色，缺少 <code>sales</code>；无岗位视图配置字段。</td><td>补齐内置 <code>sales</code> 角色；<code>Role.workbenchConfig JSONB</code> 存储每岗位专属菜单、卡片列表、单票 Tab 与毛利脱敏标志。</td></tr>
+            <tr><td><strong>功能模块裁剪</strong></td><td>仅有 <code>AiModuleConfig</code> 控制 AI 子开关，无法全局关闭报价、报关、放单锁或高级财务。</td><td>管理员装配中心提供 <strong>8 大全局模块启停卡</strong> + <strong>左侧精细装配器 + 右侧实时沙箱预览</strong>，保存后全站菜单/按钮/Tab/API 同步生效。</td></tr>
+            <tr><td><strong>毛利与卖价脱敏</strong></td><td>无统一脱敏开关，操作员可穿透查看订单应收卖价与毛利。</td><td>双端零信任脱敏：默认对 <code>operator</code> 开启 <code>hideProfit: true</code>，后端 JSON 直接 redact + 前端显示 <code>*** 岗位已脱敏</code>。</td></tr>
+            <tr><td><strong>单票 5-Tab 差异化</strong></td><td>所有岗位看到完全相同的 5 个 Tab 与审批按钮。</td><td>Tab 按岗位 + 全局模块动态裁剪；<code>OrderReleaseTab</code> 按角色展示「发起电放 / 财务核验 / 2FA 经理特批」差异化动作栏。</td></tr>
+            <tr><td><strong>前端组件健康度</strong></td><td><code>FinanceList</code> 2,788 行、<code>SystemManage</code> 1,867 行、<code>OrderList</code> 984 行、<code>Dashboard</code> 747 行。</td><td>按业务子域拆分为可复用的岗位 Widget 与 Tab 组件，全部核心视图文件控制在 <code>≤350</code> 行。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Embedded Interactive Mockup Preview -->
+    <section id="mockups">
+      <h2>5. 目标架构交互式线框预览（点击切换 5 大岗位）</h2>
+      <p style="font-size:12.8px;color:var(--text-secondary);margin-bottom:10px;">
+        以下为嵌入式轻量线框预览，可直接切换检视 5 个岗位重构后的信息密度与脱敏差异。完整 9 页高保真可交互 HTML 原型请打开：
+        <a href="../../../freight-forwarding-ui/pages/role-sales.html">销售台</a> ·
+        <a href="../../../freight-forwarding-ui/pages/role-operator.html">操作台</a> ·
+        <a href="../../../freight-forwarding-ui/pages/role-finance.html">财务台</a> ·
+        <a href="../../../freight-forwarding-ui/pages/role-manager.html">经理台</a> ·
+        <a href="../../../freight-forwarding-ui/pages/admin-modules.html">管理员装配中心</a> ·
+        <a href="../../../freight-forwarding-ui/pages/order-workspace.html">单票 5-Tab</a>
+      </p>
+      <div class="wf-tabs" id="wf-tabs">
+        <button type="button" class="wf-tab-btn active" data-wf="sales">业务销售台</button>
+        <button type="button" class="wf-tab-btn" data-wf="operator">海运操作单证台（毛利脱敏）</button>
+        <button type="button" class="wf-tab-btn" data-wf="finance">财务结算台</button>
+        <button type="button" class="wf-tab-btn" data-wf="manager">经理经营特批台</button>
+        <button type="button" class="wf-tab-btn" data-wf="admin">管理员·模块装配沙箱</button>
+      </div>
+      <div class="wf-shell" id="wf-shell"></div>
+    </section>
+
+    <!-- 6. Role-by-Role Refactoring Blueprints -->
+    <section id="role-blueprints">
+      <h2>6. 五大岗位专属页面详细重构蓝图</h2>
+
+      <!-- 6.1 Sales -->
+      <div class="role-block">
+        <div class="role-block-head">
+          <div><strong>6.1 业务销售工作台</strong> · <code>/workbench/sales</code> → <code>src/views/workbench/SalesWorkbench.vue</code></div>
+          <div style="display:flex;gap:6px;"><span class="badge badge-brand">默认角色: sales</span><span class="badge badge-success">hideProfit: false</span><span class="badge badge-cyan">dataScope: self</span></div>
+        </div>
+        <div class="role-block-body">
+          <div class="grid-2">
+            <div>
+              <p><strong>拆分组件清单（复用至 <code>WIDGET_REGISTRY</code>）：</strong></p>
+              <ul>
+                <li><code>QuickQuoteCalculator.vue</code>：联动 <code>PortSelect</code> 与 <code>/api/quotation-templates</code>，输入 20GP/40HQ 底价与卖价实时折算单票毛利，一键保存报价草稿。</li>
+                <li><code>QuotationFunnelCard.vue</code>：待跟进报价单按有效期倒计时排序，支持一键 <code>POST /api/quotations/:id/convert</code> 转正式订单。</li>
+                <li><code>CustomerCreditWatchCard.vue</code>：展示名下重点客户授信额度使用率进度条与逾期红标。</li>
+                <li><code>RouteRateTrendCard.vue</code>：本周主力航线 20GP/40HQ 指导底价与舱位紧张度。</li>
+              </ul>
+            </div>
+            <div>
+              <p><strong>数据源 API 与状态要求：</strong></p>
+              <ul>
+                <li>聚合接口：<code>GET /api/workbench/sales</code>（返回 KPI、到期报价 TOP 5、授信预警客户 TOP 3、航线参考价）。</li>
+                <li>加载态/空态：统一包裹 <code>&lt;AsyncStateWrapper&gt;</code>；若全局关闭 <code>quotations</code> 模块，自动隐藏试算器与报价漏斗并提示「商务报价模块已由管理员停用」。</li>
+                <li>URL 参数：支持 <code>?tab=expiring</code> 高亮即将到期报价。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6.2 Operator -->
+      <div class="role-block">
+        <div class="role-block-head">
+          <div><strong>6.2 海运操作单证工作台</strong> · <code>/workbench/operator</code> → <code>src/views/workbench/OperatorWorkbench.vue</code></div>
+          <div style="display:flex;gap:6px;"><span class="badge badge-brand">默认角色: operator</span><span class="badge badge-warn">默认 hideProfit: true</span><span class="badge badge-cyan">dataScope: group</span></div>
+        </div>
+        <div class="role-block-body">
+          <div class="grid-2">
+            <div>
+              <p><strong>拆分组件清单：</strong></p>
+              <ul>
+                <li><code>CutoffAlertRadar.vue</code>：48h 四截（截 SI / 截 VGM / 截关 / 截港）&amp; 目的港免箱期红黄灯倒计时表，集成 <code>ops_alert_comm</code> AI 双语催单按钮与点击行唤出 <code>OrderPreviewDrawer</code>。</li>
+                <li><code>OpsStagePipeline.vue</code>：分段页签（待配舱 / 待录 ISO6346 箱封号 / 待签提单 / 待放单），直达单票 5-Tab 工作台对应 Tab。</li>
+                <li><code>AiInboxPendingCard.vue</code>：仅在 <code>ai_copilot</code> 启用时显示，待认领托书 PDF / S/O / 装箱单直接打开 <code>AiExtractDrawer</code>。</li>
+                <li><code>ContainerStatusSummary.vue</code>：空箱/重柜进港/在船数量统计卡。</li>
+              </ul>
+            </div>
+            <div>
+              <p><strong>数据源 API 与安全脱敏要求：</strong></p>
+              <ul>
+                <li>聚合接口：<code>GET /api/workbench/operator</code>（默认剔除任何毛利/AR 卖价字段）。</li>
+                <li>URL 参数：支持 <code>?stage=cntr|bl|release</code> 切换操作阶段队列，与侧栏 badge 计数联动。</li>
+                <li>空态与降级：若 <code>alerts_webhook</code> 关闭，隐藏四截雷达；若 <code>bl_customs</code> 关闭，隐藏提单待办计数。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6.3 Finance -->
+      <div class="role-block">
+        <div class="role-block-head">
+          <div><strong>6.3 财务结算工作台</strong> · <code>/workbench/finance</code> → <code>src/views/workbench/FinanceWorkbench.vue</code></div>
+          <div style="display:flex;gap:6px;"><span class="badge badge-brand">默认角色: finance</span><span class="badge badge-success">hideProfit: false</span><span class="badge badge-purple">拆解 FinanceList.vue</span></div>
+        </div>
+        <div class="role-block-body">
+          <div class="grid-2">
+            <div>
+              <p><strong>拆分组件清单（同步瘦身 <code>FinanceList.vue</code>：2,788 → &lt;350 行）：</strong></p>
+              <ul>
+                <li><code>FinanceKpiStrip.vue</code>：应收敞口、应付未付、本月净毛利、待认领水单、当前会计期 5 卡紧凑条。</li>
+                <li><code>AgingBucketPanel.vue</code>：未到期 / 1-30d / 31-60d / 61-90d / 90d+ 五桶分布 + 超期催收表（与 <code>FinanceList.vue</code> 复用）。</li>
+                <li><code>AiReceiptClaimPool.vue</code>：对接 <code>finance_receipt_extract</code> 与 <code>PaymentAllocations</code>，展示水单推荐匹配订单及差额平账核销。</li>
+                <li><code>ReleaseFinanceAuditCard.vue</code> &amp; <code>AccountingPeriodLockBar.vue</code>：审核放单财务锁或升级经理特批；展示 SOA 确认率与月末关账状态。</li>
+              </ul>
+            </div>
+            <div>
+              <p><strong>数据源 API 与状态要求：</strong></p>
+              <ul>
+                <li>聚合接口：<code>GET /api/workbench/finance</code>（复用 <code>dashboardController.metrics</code>、<code>aging</code> 与 <code>releaseController.list</code>）。</li>
+                <li><code>FinanceList.vue</code> 拆分后额外抽取：<code>FinanceLedgerTable.vue</code>、<code>FeeTemplateDialog.vue</code>、<code>ReceiptAllocationDrawer.vue</code>。</li>
+                <li>模块联动：关闭 <code>advanced_finance</code> 时隐藏 SOA 对账、发票号段与会计期关账按钮。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6.4 Manager -->
+      <div class="role-block">
+        <div class="role-block-head">
+          <div><strong>6.4 经理经营与特批工作台</strong> · <code>/workbench/manager</code> → <code>src/views/workbench/ManagerWorkbench.vue</code></div>
+          <div style="display:flex;gap:6px;"><span class="badge badge-brand">默认角色: manager</span><span class="badge badge-success">hideProfit: false</span><span class="badge badge-cyan">替代旧 Dashboard.vue</span></div>
+        </div>
+        <div class="role-block-body">
+          <div class="grid-2">
+            <div>
+              <p><strong>拆分组件清单：</strong></p>
+              <ul>
+                <li><code>ManagerSpecialApprovalHub.vue</code>：统一汇聚 4 类高风险特批——① 未收款电放特批（联动 <code>&lt;ReauthDialog&gt;</code> 2FA 验证）、② 超授信接单、③ 低毛利特价报价、④ 已锁账期冲红临时解锁。</li>
+                <li><code>RouteProfitBarChart.vue</code>：美西 / 欧基 / 东南亚 / 中东红海航线 TEU 与折算毛利率双维对比（ECharts 按需引入或纯 CSS 条形图）。</li>
+                <li><code>TeamWorkloadTable.vue</code>：复用 <code>GET /api/dashboard/team-workload</code> 展示操作人均在手票数与四截准点率。</li>
+                <li><code>GlobalRiskRadarCard.vue</code>：汇总海关查验、超免箱期无人提货与逾期 &gt;60 天高危账款。</li>
+              </ul>
+            </div>
+            <div>
+              <p><strong>迁移与兼容说明：</strong></p>
+              <ul>
+                <li>原 <code>/dashboard</code> 路由保留，自动重定向至当前激活角色的 <code>homeRoute</code>（避免历史书签或企微卡片链接 404）。</li>
+                <li>原 <code>Dashboard.vue</code>（747 行）的 48h 预警与待放单列表分别并入 <code>CutoffAlertRadar.vue</code> 与 <code>ManagerSpecialApprovalHub.vue</code>，完成后移除冗余代码。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6.5 Admin Assembly Center -->
+      <div class="role-block">
+        <div class="role-block-head">
+          <div><strong>6.5 管理员·模块与岗位装配中心</strong> · <code>/system/modules</code> → <code>src/views/system/ModuleAssemblyCenter.vue</code></div>
+          <div style="display:flex;gap:6px;"><span class="badge badge-purple">仅 system:* 可改</span><span class="badge badge-brand">双层装配 + 实时沙箱</span><span class="badge badge-warn">拆解 SystemManage.vue</span></div>
+        </div>
+        <div class="role-block-body">
+          <div class="grid-2">
+            <div>
+              <p><strong>页面结构（严格对齐原型 <code>admin-modules.html</code>）：</strong></p>
+              <ul>
+                <li><strong>顶层 4×2 全局模块启停卡：</strong><code>orders_core</code> 与 <code>crm_suppliers</code> 锁定不可关；其余 6 个模块（<code>quotations</code>、<code>bl_customs</code>、<code>release_lock</code>、<code>advanced_finance</code>、<code>ai_copilot</code>、<code>alerts_webhook</code>）支持即时启停并持久化。</li>
+                <li><strong>左下 7 列精细装配器（<code>RoleWorkbenchAssembler.vue</code>）：</strong>目标岗位切换 Tab → <code>hideProfit</code> 脱敏开关 → 侧栏菜单勾选 → 单票 5-Tab 可见性 → 「已装配组件（×移除）」与「16 组件可添加池（+添加）」。</li>
+                <li><strong>右下 5 列实时沙箱（<code>RoleSandboxPreview.vue</code>）：</strong>无需切号即可在浏览器微缩窗口中实时看到该岗位侧栏、顶栏能力徽章、组件格栅及单票 Tab 预览，并提供「用该岗位视角打开真实页面」快捷入口。</li>
+              </ul>
+            </div>
+            <div>
+              <p><strong>同步拆解 <code>SystemManage.vue</code>（1,867 → &lt;350 行）：</strong></p>
+              <ul>
+                <li><code>src/views/system/tabs/UserManageTab.vue</code>（用户管理与 2FA 标记）</li>
+                <li><code>src/views/system/tabs/RolePermissionTab.vue</code>（角色与 dataScope 管理）</li>
+                <li><code>src/views/system/tabs/SecuritySmtpTab.vue</code>（2FA / SMTP / 在线会话踢下线）</li>
+                <li><code>src/views/system/tabs/AlertImTab.vue</code>（48h 阈值与企微/钉钉/飞书绑定）</li>
+                <li><code>src/views/system/tabs/AuditLogTab.vue</code>（审计查询与 CSV 导出）</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6.5 Cross-Feature Coupling & Linkage -->
+    <section id="coupling-linkage">
+      <h2>6.5 跨功能耦合边界与全链路联动架构（Coupling &amp; Linkage） <span class="badge badge-danger">防断链 &amp; 防泄密核心</span></h2>
+      <p style="font-size:13px;color:var(--text-secondary);">
+        岗位页面拆分为 5 套工作台、功能模块支持 8 选 N 自由启停后，底层单据流、资金锁、预警流与脱敏规则仍高度咬合。本节基于现有后端真实服务（<code>eventBus.js</code>、<code>orderDomain.js</code>、<code>releasePolicy.js</code>、<code>releaseService.js</code>、<code>receiptService.js</code>、<code>periodGuard.js</code>）给出四套硬契约，杜绝“关模块卡死状态机”“核销了却没解锁”“导出 Excel 绕过脱敏”三类经典重构事故。
+      </p>
+
+      <h3>A. 四条跨岗位业务接力与双向锁控闭环</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:10px 0 14px;">
+        <div class="card" style="background:var(--brand-soft);border-color:var(--brand-border);">
+          <h4 style="color:#1e3a8a;">闭环 1：报价 → 授信 → 建单</h4>
+          <div style="font-size:12px;color:#1e3a8a;"><strong>销售台</strong> → (低毛利挂起) <strong>经理台特批</strong> → <code>quotation.converted</code> + <code>checkCustomerCredit</code> → 自动生成 <code>Order</code> + AR/AP 草稿 → <strong>操作台待配舱 +1</strong>（AR 自动脱敏仅见 AP）。</div>
+        </div>
+        <div class="card" style="background:var(--purple-soft);border-color:var(--purple-border);">
+          <h4 style="color:var(--purple);">闭环 2：AI 识单 → 四截预警广播</h4>
+          <div style="font-size:12px;color:var(--purple);"><code>email.task_created</code> → <strong>操作台 AI 投递箱 +1</strong> → 确认回填 (<code>document.ai_applied</code>) 写 <code>Booking</code>/ISO6346 箱号 → <code>fclAlertScheduler</code> 扫出 48h/12h → <strong>操作台 + 经理台 + 企微/钉钉 + 移动端</strong>同步点亮。</div>
+        </div>
+        <div class="card" style="background:var(--warn-soft);border-color:var(--warn-border);">
+          <h4 style="color:#78350f;">闭环 3：放单 ↔ 水单核销 ↔ 反向锁费</h4>
+          <div style="font-size:12px;color:#78350f;"><strong>操作台</strong>发起放单 → <code>Order → FinanceRecord</code> 行锁 + <code>assessReceivables</code> → 未核销置 <code>pending</code> 推<strong>财务台 + 经理台(2FA)</strong>；水单核销 (<code>finance.receipt_allocated</code>) 自动同步发票并复核待批放单；一旦 <code>approved/delivered</code> <strong>反向锁定全单费用</strong>防改价。</div>
+        </div>
+        <div class="card" style="background:var(--success-soft);border-color:var(--success-border);">
+          <h4 style="color:#065f46;">闭环 4：SOA 对账 → 发票 → 关账冻结</h4>
+          <div style="font-size:12px;color:#065f46;"><strong>财务台</strong>月末关账 (<code>AccountingPeriod.locked</code>) → <code>periodGuard.assertRecordsEditable</code> <strong>冻结全岗位</strong>对该账期订单费用/水单/发票写操作；补录须走<strong>经理台临时解锁</strong>并记 <code>AuditLog</code>。</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>接力链路</th><th>触发动作 / 核心服务</th><th><code>eventBus</code> 领域事件</th><th>联动刷新目标与锁控规则</th></tr></thead>
+          <tbody>
+            <tr><td><strong>报价转正式订单</strong></td><td><code>POST /api/quotations/:id/convert</code> + <code>checkCustomerCredit</code></td><td><code>quotation.converted</code><br><code>order.created</code></td><td>事务内拆 <code>QuotationItem</code> 为 AR/AP 草稿；超授信按 <code>creditControlMode</code> 拦截转经理特批；操作台仅接收 AP 成本视图。</td></tr>
+            <tr><td><strong>AI 托书/SO 回填</strong></td><td>AI 抽屉人工复核写入 <code>Booking</code> / <code>OrderContainer</code></td><td><code>document.ai_applied</code><br><code>alert.created</code></td><td>四截时间戳落库即入 48h 扫描队列；若交叉审单检出毛重差异（如 300kg），标记风险卡点同步至经理督办雷达。</td></tr>
+            <tr><td><strong>放单申请与审批</strong></td><td><code>releaseService.apply/decide</code> + <code>releasePolicy.assessReceivables</code></td><td><code>release.pending_approval</code></td><td>逐笔核销全绿则秒批；否则严格按 <code>Order → ReleaseRecord</code> 加锁防死锁，禁止申请人自批（403），大额触发 <code>ReauthDialog</code> 2FA。</td></tr>
+            <tr><td><strong>水单核销反向联动</strong></td><td><code>receiptService</code> 写入 <code>PaymentAllocations</code></td><td><code>finance.receipt_allocated</code><br><code>release.auto_unlocked_by_receipt</code>（新增）</td><td>自动更新关联 <code>Invoice.status='paid'</code>，并复核该订单挂起的 <code>pending</code> 放单记录：余额清零则高亮提示/自动放行。</td></tr>
+            <tr><td><strong>放单后反向锁费</strong></td><td><code>order.releaseStatus ∈ {approved, delivered}</code></td><td><code>order.transitioned</code></td><td>后端与 <code>OrderFinanceTab</code> 强制锁定该单全部 AR/AP 金额与币种；调整必须走 <code>release/revoke</code>（2FA 撤销）或红字冲销（<code>reverseRef</code>）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>B. 八大模块依赖拓扑（DAG）与停用优雅降级规则</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>模块 ID（层级）</th><th>依赖前置</th><th>停用后的状态机解耦与优雅降级规则（零数据丢失）</th></tr></thead>
+          <tbody>
+            <tr><td><code>orders_core</code> / <code>crm_suppliers</code> <span class="badge badge-brand">L0 锁定</span></td><td>无（核心底座）</td><td>强制常驻不可关闭，承载 <code>Order</code>、<code>Booking</code>、<code>OrderContainer</code>、基础 <code>FinanceRecord</code>、<code>Customer</code>、<code>Supplier</code> 主实体。</td></tr>
+            <tr><td><code>quotations</code> <span class="badge badge-cyan">L1 业务</span></td><td><code>crm_suppliers</code></td><td>切断「报价转订单」入口，销售/操作改为在 <code>OrderList</code> 直接手工建单；侧栏合并为「客户与供应商」；历史订单 <code>quotationId</code> 保持只读不断链。</td></tr>
+            <tr><td><code>bl_customs</code> <span class="badge badge-cyan">L1 操作</span></td><td><code>orders_core</code></td><td>隐藏单票 <code>bl</code> Tab；<strong>关键解耦：</strong><code>orderDomain.js</code> 的 <code>computeReached / deriveOrderStatus</code> 动态跳过 <code>customs_cleared</code> 与 <code>bl_issued</code> 必填校验（防止无报关单导致订单永远无法完结），放单关卡同步跳过报关齐备检查。</td></tr>
+            <tr><td><code>release_lock</code> <span class="badge badge-warn">L1 风控</span></td><td><code>orders_core</code></td><td>停用前后端强检待审批 <code>ReleaseRecord</code>（有 <code>pending</code> 须先处理或 2FA 确认）；停用后隐藏单票 <code>release</code> Tab 与财务/经理放单队列，解除 <code>releaseStatus</code> 对费用表的反向锁费（保留手工锁费与账期锁）。</td></tr>
+            <tr><td><code>advanced_finance</code> <span class="badge badge-warn">L1 财务</span></td><td><code>orders_core</code></td><td><strong>与放单锁解耦：</strong>仍保留单票基础 AR/AP 记账与收付款核销（确保 <code>release_lock</code> 依赖的 <code>assessReceivables</code> 100% 可用）；仅隐藏 SOA、发票号段与新关账入口，历史已 <code>locked</code> 账期维持只读保护。</td></tr>
+            <tr><td><code>ai_copilot</code> <span class="badge badge-purple">L2 增效</span></td><td>任意模块</td><td>旁路 <code>AiModuleConfigs</code>，隐藏全站所有 AI 投递箱/识单/交叉审单/识水单/催单按钮，全流程回退手工录入；入站 Webhook <code>/api/ai/webhooks/inbound</code> 返回 <code>202 { skipped: 'module_disabled' }</code> 避免外部重试风暴。</td></tr>
+            <tr><td><code>alerts_webhook</code> <span class="badge badge-purple">L2 协同</span></td><td><code>orders_core</code></td><td><code>fclAlertScheduler</code> 暂停 48h 扫描与企微/钉钉推送，隐藏红黄灯预警列与经理雷达；订舱页静态四截时间戳照常存储编辑。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>C. 岗位毛利脱敏（<code>hideProfit</code>）6 通道防旁路泄漏矩阵</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>数据出口通道</th><th>涉及端点 / 组件</th><th>当激活角色 <code>hideProfit === true</code> 时的强制行为</th></tr></thead>
+          <tbody>
+            <tr><td><strong>1. 列表与单票 API / UI</strong></td><td><code>/orders</code>、<code>/orders/:id/detail</code>、<code>/orders/:id/profit</code>、<code>/workbench/*</code></td><td>AR 卖价、单价、<code>profit</code>、<code>marginRate</code> 序列化置 <code>null</code> 并附 <code>_profitMasked: true</code>；前端渲染 <code>*** 岗位已脱敏</code>，保留 AP 成本读写。</td></tr>
+            <tr><td><strong>2. <code>⌘K</code> 全局搜索与快览抽屉</strong></td><td><code>/api/search</code>、<code>OrderPreviewDrawer.vue</code></td><td>搜索摘要与右侧快览抽屉自动剥离应收总额、毛利与回款率字段。</td></tr>
+            <tr><td><strong>3. Excel 导出与 PDF 打印</strong></td><td><code>/api/orders/export</code>、<code>/api/finance/*/pdf</code></td><td>导出 Excel 自动剔除「应收总额 / 毛利 / 毛利率」列；拦截打印对客 Debit Note / SOA PDF（允许打印提单草稿、托书、派车单等操作单证）。</td></tr>
+            <tr><td><strong>4. AI 识单与交叉审单</strong></td><td><code>/api/ai/*</code>、<code>AiExtractDrawer.vue</code></td><td>允许托书/S/O/SI 补料识别；拦截脱敏岗位调用含对客报价或银行水单金额的 <code>finance_receipt_extract</code> / <code>finance_ap_reconcile</code> 任务。</td></tr>
+            <tr><td><strong>5. 审计日志与单票时间线</strong></td><td><code>AuditLog</code>、<code>/orders/:id/timeline</code></td><td>涉及 AR/利润变更的日志摘要由服务端统一掩码为 <code>更新应收费用项 [金额已脱敏]</code>。</td></tr>
+            <tr><td><strong>6. 多角色视角切换缓存</strong></td><td><code>X-Active-Role</code> + Pinia Store</td><td>切换激活岗位瞬间清空订单/工作台本地缓存并重拉当前路由接口，杜绝上一角色的明文毛利残留。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>D. 基于 <code>eventBus.js</code> + 配置版本号的前后端实时热同步协议</h3>
+      <div class="callout callout-info">
+        <strong>无感热更新机制：</strong>后端在 <code>eventBus.js</code> 新增 <code>system.ui_config_updated</code> 与 <code>release.auto_unlocked_by_receipt</code> 事件，并在进程内存维护单调递增的 <code>uiConfigVersion</code>。所有 <code>/api/*</code> 响应头轻量携带 <code>X-UI-Config-Version: &lt;ver&gt;</code>（可选叠加 SSE <code>/api/events/stream</code> 推送待批计数与预警红点）。前端 Axios 响应拦截器一旦检测到服务端版本号变更，<strong>无需用户退出重登</strong>，自动静默重拉 <code>/api/system/ui-config</code> 并热更新侧栏菜单、工作台卡片、单票 Tab 与脱敏态。
+      </div>
+    </section>
+
+    <!-- 7. Shared Pages Adaptation -->
+    <section id="shared-pages">
+      <h2>7. 共享壳体与 4 张深水区业务页适配方案</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>文件 / 路由</th><th>改造要点</th><th>模块开关 / 脱敏绑定</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>src/styles/index.css</code><br><code>src/layouts/MainLayout.vue</code></td>
+              <td>对齐 <code>colors_and_type.css</code>：深海蓝侧栏 <code>--sidebar-bg: #0b1528</code>、<code>52px</code> 顶栏；新增「激活岗位视角切换器」、<code>毛利脱敏中</code> 徽章；<code>NAV_GROUPS</code> 改为读取 <code>uiConfigStore.visibleNavGroups</code>。</td>
+              <td><code>ai_copilot</code> 控制顶栏 AI 投递箱按钮；<code>quotations</code> 关闭时「报价与客户」自动降级为「客户与供应商」。</td>
+            </tr>
+            <tr>
+              <td><code>src/router/index.js</code></td>
+              <td>升级 <code>safeHome(auth, uiConfig)</code> 读取激活角色的 <code>homeRoute</code>；新增路由守卫检查 <code>to.meta.module</code>，模块全局停用时引导至提示页而非 403 死循环。</td>
+              <td>支持 <code>/workbench/:role</code>、<code>/system/modules</code>、<code>/dashboard</code> 重定向。</td>
+            </tr>
+            <tr>
+              <td><code>src/views/orders/OrderList.vue</code><br>(984 → ~300 行)</td>
+              <td>拆出 <code>OrderFilterToolbar.vue</code> 与 <code>OrderBatchBar.vue</code>；统一紧凑行高与 <code>tabular-nums</code> 单号/金额列；单击行触发 <code>OrderPreviewDrawer</code>。</td>
+              <td>四截倒计时列绑 <code>alerts_webhook</code>；放单锁列绑 <code>release_lock</code>；应收/毛利列包裹 <code>&lt;ProfitValue&gt;</code>。</td>
+            </tr>
+            <tr>
+              <td><code>src/views/orders/OrderWorkspace.vue</code><br><code>OrderHeaderCard.vue</code><br><code>OrderFinanceTab.vue</code><br><code>OrderReleaseTab.vue</code></td>
+              <td>5-Tab 按 <code>uiConfigStore.visibleOrderTabs</code> 动态渲染；<code>OrderFinanceTab</code> 在脱敏时隐藏 AR 卖价表并显示 <code>&lt;MaskedBlock&gt;</code>，保留 AP 成本录入；<code>OrderReleaseTab</code> 按激活角色渲染不同操作栏（操作：申请 / 财务：核验 / 经理：2FA 特批）。</td>
+              <td><code>bl</code> Tab 绑 <code>bl_customs</code>；<code>release</code> Tab 绑 <code>release_lock</code>；AI 快捷条绑 <code>ai_copilot</code>。</td>
+            </tr>
+            <tr>
+              <td><code>src/views/quotations/QuotationList.vue</code><br><code>src/views/customers/CustomerList.vue</code></td>
+              <td>报价列表页接入 <code>&lt;ProfitValue&gt;</code> 与低毛利特批标签；客户列表页突出授信水位条。</td>
+              <td><code>quotations</code> 关闭时隐藏新建/转单按钮与侧栏入口，保留历史只读查询给管理员。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 8. Backend & Data Model -->
+    <section id="backend-data">
+      <h2>8. 数据模型、迁移 0006 与后端零信任契约</h2>
+
+      <h3>8.1 幂等迁移脚本：<code>backend/migrations/0006-v1.2-role-workbenches-and-module-assembly.js</code></h3>
+      <p>沿用 <code>0005-v1.1-single-team-upgrade.js</code> 的 <code>addColumnIfMissing</code> 幂等风格，并提供安全 <code>down()</code> 回滚：</p>
+      <pre><code>// 1. CompanyProfiles 新增全局 8 模块启停 JSONB
+moduleConfig: {
+  type: DataTypes.JSONB,
+  allowNull: false,
+  defaultValue: {
+    orders_core: true, crm_suppliers: true, quotations: true,
+    bl_customs: true, release_lock: true, advanced_finance: true,
+    ai_copilot: true, alerts_webhook: true
+  }
+}
+
+// 2. Roles 新增岗位视图装配 JSONB
+workbenchConfig: {
+  type: DataTypes.JSONB,
+  allowNull: false,
+  defaultValue: {
+    homeRoute: '/workbench/operator',
+    hideProfit: false,
+    menus: ['role_home', 'orders', 'order_workspace'],
+    widgets: [],
+    orderTabs: ['overview', 'booking', 'bl', 'finance', 'release']
+  }
+}
+
+// 3. 幂等补齐内置 sales 角色（isSystem: true, dataScope: 'self'）并回填 5 大岗位预设（operator 默认 hideProfit: true）</code></pre>
+
+      <h3>8.2 新增 / 调整 API 契约</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method &amp; Path</th><th>鉴权 / 守卫</th><th>核心职责与审计行为</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /api/system/ui-config</code></td><td>已登录用户</td><td>返回全局 <code>modules</code>、当前用户已分配角色列表及各角色 <code>workbenchConfig</code>、激活角色 <code>activeRole</code>、<code>WIDGET_REGISTRY</code>。</td></tr>
+            <tr><td><code>PUT /api/system/ui-config/modules</code></td><td><code>system:*</code> + <code>requireReauthIfEnabled</code></td><td>更新 8 大模块启停（强制锁定 <code>orders_core</code>、<code>crm_suppliers</code> 为 <code>true</code>）；关闭 <code>release_lock</code> 前返回待审批单警告计数；写 <code>AuditLog</code> 并广播缓存失效。</td></tr>
+            <tr><td><code>PUT /api/system/ui-config/roles/:code</code></td><td><code>system:*</code></td><td>更新指定岗位的 <code>homeRoute</code>、<code>hideProfit</code>、<code>menus</code>、<code>widgets</code>、<code>orderTabs</code>；校验数组元素均在白名单内；写 <code>AuditLog</code> 并清理权限/配置缓存。</td></tr>
+            <tr><td><code>POST /api/system/ui-config/reset</code></td><td><code>system:*</code> + <code>requireReauthIfEnabled</code></td><td>一键恢复系统默认 8 模块与 5 岗位装配预设。</td></tr>
+            <tr><td><code>GET /api/workbench/:roleCode</code></td><td>对应角色校验 + <code>scopedWhere</code></td><td>为 5 大工作台提供单次聚合首屏数据（避免前端并发 8 个请求）；经由 <code>profitMaskService</code> 按激活角色统一脱敏。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>8.3 两个核心后端零信任中间件</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h4><code>backend/src/middleware/moduleGuard.js</code></h4>
+          <p style="font-size:12.5px;">带 60 秒内存缓存（变更时即时失效）读取 <code>CompanyProfiles.moduleConfig</code>。挂载到写操作或专属域路由（如 <code>quotations</code>、<code>customs</code>、<code>release</code>、<code>invoices</code>、<code>statements</code>、<code>ai</code>），模块停用时返回 <code>403 { code: 'MODULE_DISABLED', module }</code>，历史读数据按角色管理员例外放行。</p>
+        </div>
+        <div class="card">
+          <h4><code>backend/src/services/profitMaskService.js</code></h4>
+          <p style="font-size:12.5px;">解析经校验的 <code>req.activeRole</code>（来自 <code>X-Active-Role</code> 头，校验存在于 <code>req.user.roles</code>）。若 <code>hideProfit === true</code>，在 <code>orderController</code>、<code>dashboardController</code>、<code>finance</code>、<code>quotation</code> 响应出口将 <code>receivable</code>、<code>profit</code>、<code>marginRate</code> 及 AR 明细 <code>unitPrice</code>/<code>amount</code>/<code>localAmount</code> 置为 <code>null</code> 并附带 <code>_profitMasked: true</code>。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Phased Execution -->
+    <section id="phases">
+      <h2>9. 分阶段实施路线图（共约 6 人日，阶段 3 支持三线并行）</h2>
+      <div class="phase-grid">
+        <div class="phase-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Phase 1 · 后端底座与守卫</strong><span class="badge badge-danger">串行 · 1.5d</span></div>
+          <ul>
+            <li>编写迁移 <code>0006</code> 并更新 <code>Role.js</code>、<code>CompanyProfile.js</code>、<code>rbac.js</code>（补齐 <code>sales</code>）。</li>
+            <li>实现 <code>uiConfigController.js</code>、<code>moduleGuard.js</code>、<code>profitMaskService.js</code> 与 <code>X-UI-Config-Version</code> 响应头拦截器。</li>
+            <li>解耦 <code>orderDomain.js</code>（停用 <code>bl_customs</code> 动态跳过报关/提单完结节点），补齐 <code>receiptService</code> 核销联动复核待批放单钩子，及 <code>eventBus.js</code> 两个新事件。</li>
+            <li>挂载 <code>/api/system/ui-config*</code> 与 <code>/api/workbench/:roleCode</code> 聚合接口；在 <code>/api/orders/export</code> 与 <code>/api/search</code> 接入脱敏钩子。</li>
+            <li>编写后端脱敏、模块停用降级与水单联动放单单元测试。</li>
+          </ul>
+        </div>
+        <div class="phase-card p2">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Phase 2 · 令牌、Store 与壳体</strong><span class="badge badge-cyan">串行 · 1.0d</span></div>
+          <ul>
+            <li>更新 <code>src/styles/index.css</code>（深海暗蓝侧栏 + 高密度表格 + <code>--el-*</code> 映射）。</li>
+            <li>新增 <code>src/stores/uiConfig.js</code>、<code>&lt;ProfitValue&gt;</code>、<code>&lt;MaskedBlock&gt;</code> 及 axios <code>X-Active-Role</code> 请求头 / <code>X-UI-Config-Version</code> 热同步响应拦截器。</li>
+            <li>重构 <code>MainLayout.vue</code> 动态菜单与顶栏视角切换器；更新 <code>router/index.js</code>。</li>
+          </ul>
+        </div>
+        <div class="phase-card p3">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Phase 3 · 5 岗位台与拆解</strong><span class="badge badge-purple">3 线并行 · 2.5d</span></div>
+          <ul>
+            <li><strong>流 3A：</strong><code>SalesWorkbench.vue</code> + <code>OperatorWorkbench.vue</code> + 4 个共享业务卡。</li>
+            <li><strong>流 3B：</strong><code>FinanceWorkbench.vue</code> + <code>ManagerWorkbench.vue</code> + 拆解 <code>FinanceList.vue</code>。</li>
+            <li><strong>流 3C：</strong><code>ModuleAssemblyCenter.vue</code> + 实时沙箱 + 拆解 <code>SystemManage.vue</code>。</li>
+          </ul>
+        </div>
+        <div class="phase-card p4">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Phase 4 · 共享页适配与验收</strong><span class="badge badge-success">串行 · 1.0d</span></div>
+          <ul>
+            <li>适配 <code>OrderList.vue</code>（拆工具栏）、<code>OrderWorkspace.vue</code>、<code>OrderFinanceTab.vue</code>、<code>OrderReleaseTab.vue</code>、<code>QuotationList.vue</code>。</li>
+            <li>运行 <code>lint</code>、<code>vite build</code>、后端全套测试与 5 角色端到端验证。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. Environment, Rollout & Rollback -->
+    <section id="env-rollout">
+      <h2>10. 环境矩阵、部署与回滚方案</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>环境</th><th>部署/配置动作</th><th>环境变量变化</th><th>平滑兼容与回滚</th></tr></thead>
+          <tbody>
+            <tr><td><strong>本地开发</strong></td><td>运行 Sequelize 迁移 <code>0006</code> + 重启前后端</td><td>无新增必填 <code>.env</code> 键</td><td>既有 JWT 无需重登（缺失 <code>X-Active-Role</code> 头时回退主角色 <code>user.role</code>）。</td></tr>
+            <tr><td><strong>Docker Demo</strong> (<code>docker-compose.demo.yml</code>)</td><td>重建镜像自动执行 <code>0006</code>，默认预设预置全部 5 岗位示范账号</td><td>无新增秘密键</td><td>若 UI 配置 JSON 异常，后端自动 fail-safe 回退内存默认预设。</td></tr>
+            <tr><td><strong>生产环境</strong> (<code>docker-compose.prod.yml</code>)</td><td>先备份 PG → 执行幂等迁移 <code>0006</code> → 滚动发布后端再发前端</td><td>无新增秘密键</td><td>回滚步骤：① 回退前端/后端镜像至 v1.1；② 执行迁移 <code>0006</code> <code>down()</code> 移除新增 2 个 JSONB 列（保留业务表零损）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 11. QA Matrix & Risks -->
+    <section id="qa">
+      <h2>11. QA 验收矩阵、UI 完成标准与风险缓解</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>测试场景</th><th>验收角色</th><th>预期前端行为</th><th>预期后端 / API 断言</th></tr></thead>
+          <tbody>
+            <tr><td>登录后首屏路由</td><td>5 大内置角色</td><td>分别直达 <code>/workbench/sales</code>、<code>/operator</code>、<code>/finance</code>、<code>/manager</code>、<code>/system/modules</code>。</td><td><code>/api/system/ui-config</code> 返回对应 <code>homeRoute</code>。</td></tr>
+            <tr><td>毛利与 AR 脱敏</td><td><code>operator</code>（默认脱敏）</td><td>订单表、工作台头部、<code>OrderFinanceTab</code> 均显示 <code>*** 岗位已脱敏</code>，AP 成本表正常可编辑。</td><td>Network 中 <code>/orders</code>、<code>/orders/:id/profit</code> 返回 <code>null</code> 与 <code>_profitMasked: true</code>，绝无真实毛利数字泄漏。</td></tr>
+            <tr><td>模块全局停用</td><td><code>admin</code> 关闭 <code>quotations</code> &amp; <code>ai_copilot</code></td><td>全站 5 岗位隐藏报价试算/漏斗/AI 投递箱按钮；<code>quotations_crm</code> 自动切至客户档案。</td><td><code>POST /api/quotations</code> 与 AI 接口返回 <code>403 MODULE_DISABLED</code>，历史数据零丢失。</td></tr>
+            <tr><td>跨岗位增减组件</td><td><code>admin</code> 给销售台添加「48h 四截雷达」</td><td>右侧实时沙箱即刻显示；打开真实销售台后正确渲染该组件且刷新页面保持持久化。</td><td><code>PUT /api/system/ui-config/roles/sales</code> 写 <code>AuditLog</code>；非管理员调用返回 <code>403</code>。</td></tr>
+            <tr><td>单票放单差异化动作</td><td>操作 / 财务 / 经理</td><td>操作仅见「发起审批」；财务见「核验/转特批」；经理见「2FA 特批放单」。</td><td>越权直接调 <code>POST /release/:id/approve</code> 仍被原有 RBAC 拒绝。</td></tr>
+            <tr><td>核销联动与停用降级</td><td>财务 + 管理员</td><td>水单全额核销后待批放单高亮可放行/解锁；停用 <code>bl_customs</code> 后订单仍可完结；修改配置后另一标签页操作无感热更新。</td><td>触发 <code>finance.receipt_allocated</code> 与 <code>release.auto_unlocked_by_receipt</code>；响应头携带新 <code>X-UI-Config-Version</code>；脱敏岗位导出 Excel 与 <code>/api/search</code> 零利润泄漏。</td></tr>
+            <tr><td>空态 / 加载 / 暗黑模式</td><td>全角色</td><td>所有新组件统一 <code>&lt;AsyncStateWrapper&gt;</code>；暗黑模式文字对比度达标，表格数字右对齐等宽。</td><td>无控制台未捕获异常；<code>npm run build</code> 零报错。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout callout-warn">
+        <strong>主要风险与缓解：</strong>① <em>遗漏某个接口未经过脱敏中间件</em> → 通过统一测试脚本枚举所有返回 <code>profit</code>/<code>marginRate</code>/<code>receivable</code> 的路由，以 <code>operator</code> Token 断言零泄漏；② <em>管理员误关 <code>release_lock</code> 造成放单失控</em> → 停用前后端强校验返回待批数量并要求 <code>ReauthDialog</code> 二次确认；③ <em>拆解 <code>FinanceList.vue</code> 引入回归</em> → 保留既有财务 E2E/单测全绿作为合入硬门禁。
+      </div>
+    </section>
+
+    <!-- 12. Handoff Summary -->
+    <section id="handoff">
+      <h2>12. 开发交接清单（Implementation Handoff）</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>待新建文件清单</h4>
+          <ul style="font-size:12.5px;">
+            <li><code>backend/migrations/0006-v1.2-role-workbenches-and-module-assembly.js</code></li>
+            <li><code>backend/src/controllers/uiConfigController.js</code></li>
+            <li><code>backend/src/middleware/moduleGuard.js</code></li>
+            <li><code>backend/src/services/profitMaskService.js</code></li>
+            <li><code>frontend/src/stores/uiConfig.js</code></li>
+            <li><code>frontend/src/components/common/{ProfitValue,MaskedBlock}.vue</code></li>
+            <li><code>frontend/src/views/workbench/{Sales,Operator,Finance,Manager}Workbench.vue</code></li>
+            <li><code>frontend/src/views/system/ModuleAssemblyCenter.vue</code></li>
+            <li><code>frontend/src/components/system/{RoleWorkbenchAssembler,RoleSandboxPreview}.vue</code></li>
+            <li><code>frontend/src/views/system/tabs/*.vue</code>（5 个拆分 Tab）</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>待修改文件与验收命令</h4>
+          <ul style="font-size:12.5px;">
+            <li>修改：<code>backend/src/seedData/rbac.js</code>、<code>models/{Role,CompanyProfile}.js</code>、<code>services/eventBus.js</code>、<code>domains/order/orderDomain.js</code>、<code>domains/finance/receiptService.js</code>、<code>domains/system/routes.js</code>、<code>controllers/{order,dashboard,quotation,search}Controller.js</code></li>
+            <li>修改：<code>frontend/src/styles/index.css</code>、<code>layouts/MainLayout.vue</code>、<code>router/index.js</code>、<code>views/orders/{OrderList,OrderWorkspace}.vue</code>、<code>components/orders/tabs/{OrderFinanceTab,OrderReleaseTab}.vue</code>、<code>views/finance/FinanceList.vue</code>、<code>views/system/SystemManage.vue</code></li>
+          </ul>
+          <pre><code>npm --prefix freight-system/backend test
+npm --prefix freight-system/frontend run lint
+npm --prefix freight-system/frontend run build</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var data = {
+        sales: {
+          role: '业务销售岗 (sales)',
+          badge: '毛利可见 · dataScope: self',
+          nav: ['销售工作台', '报价与客户', '海运整箱订单', '单票整箱工作台'],
+          kpis: [['有效报价', '28 份'], ['揽货箱量', '64 TEU'], ['在途客户票', '19 票'], ['个人预估毛利', '¥186,400']],
+          leftTitle: 'FCL 快捷查价试算器 + 报价漏斗转单表',
+          leftBody: 'CNSHA→USLAX 20GP $2,150 / 40HQ $3,680 · 5 条待跟进报价支持一键转正式订单',
+          rightTitle: '客户授信水位 + 主力航线底价',
+          rightBody: '宁波明达 92% 预警 · 深圳华远 78% · 美西舱位偏紧 ↑'
+        },
+        operator: {
+          role: '海运操作单证岗 (operator)',
+          badge: '默认毛利脱敏 *** · dataScope: group',
+          nav: ['操作单证台', '海运整箱订单', '单票整箱工作台', '客户与供应商'],
+          kpis: [['待配舱 S/O', '6 票'], ['48h 四截预警', '5 票红灯'], ['待核 SI/报关', '8 票'], ['单票毛利状态', '*** 已脱敏']],
+          leftTitle: '48h 四截 & 免箱期红黄灯调度舱单 + 执行队列',
+          leftBody: 'FCL-202608-0142 截 SI 剩 3h20m（AI 审单发现毛重差 300kg）· 支持 AI 双语催单',
+          rightTitle: 'AI 投递箱 (3 待认领) + ISO6346 箱况',
+          rightBody: '托书 PDF / S/O 回执 / 装箱单对照回填 · 64/64 柜号校验通过'
+        },
+        finance: {
+          role: '财务结算岗 (finance)',
+          badge: '毛利可见 · 账期锁控',
+          nav: ['财务结算台', '财务总账与对账', '海运整箱订单', '单票工作台'],
+          kpis: [['应收未收敞口', '¥1,428,600'], ['应付未付余额', '¥964,200'], ['账面净毛利', '¥642,800'], ['待认领水单', '7 笔']],
+          leftTitle: '应收账龄 5 桶态势 + 超期锁单催收表',
+          leftBody: '未到期 ¥820k / 1-30d ¥368k / 31-60d ¥152k / 61-90d ¥64.6k / 90d+ ¥24k',
+          rightTitle: 'AI 银行水单核销池 + 放单财务锁核验',
+          rightBody: 'BOC USD 8,450 自动匹配 0142 订单 · 07 月已关账锁定'
+        },
+        manager: {
+          role: '经理经营/特批岗 (manager)',
+          badge: '全局视角 · 2FA 大额特批',
+          nav: ['经营特批台', '海运整箱订单', '单票工作台', '报价与客户', '财务总账'],
+          kpis: [['在途 / 总票数', '38 / 164'], ['累计折算毛利', '¥642,800'], ['应收回款率', '84.2%'], ['待经理特批', '4 项紧急']],
+          leftTitle: '经理特批决策台（4 类高风险汇总）',
+          leftBody: '① 未收款电放特批 (2FA) · ② 超授信接单 · ③ 低毛利报价 · ④ 锁账期冲红解锁',
+          rightTitle: '航线毛利分析 + 团队负载准点率',
+          rightBody: '美西 21.2% / 欧基 17.8% / 东南亚 14.5% · 四截准点率 98.6%'
+        },
+        admin: {
+          role: '系统管理员 (admin)',
+          badge: 'system:* 独占 · 实时广播',
+          nav: ['模块与岗位装配', '岗位工作台预览', '海运整箱订单', '财务总账'],
+          kpis: [['核心必选模块', '2 个锁定'], ['可插拔扩展模块', '6 个启停'], ['已配置岗位模板', '5 套'], ['脱敏默认开启', '操作岗']],
+          leftTitle: '顶层 8 大全局模块启停库 + 左侧岗位装配器',
+          leftBody: '自由勾选侧栏菜单、单票 5-Tab 可见性、hideProfit 脱敏开关，支持 +添加/×移除 16 个组件',
+          rightTitle: '右侧实时微缩预览沙箱',
+          rightBody: '修改即渲染目标岗位侧栏、顶栏能力徽章、组件格栅与单票 Tab，一键跳转真页面验证'
+        }
+      };
+
+      var shell = document.getElementById('wf-shell');
+      function render(key) {
+        var d = data[key];
+        var navHtml = d.nav.map(function (n, i) {
+          return '<div class="wf-side-item' + (i === 0 ? ' active' : '') + '">' + n + '</div>';
+        }).join('');
+        var kpiHtml = d.kpis.map(function (k) {
+          var v = k[1].indexOf('***') !== -1 ? '<span class="wf-mask">' + k[1] + '</span>' : k[1];
+          return '<div class="wf-kpi"><div class="k-l">' + k[0] + '</div><div class="k-v">' + v + '</div></div>';
+        }).join('');
+        shell.innerHTML =
+          '<div class="wf-side"><div class="wf-side-brand">LX Logix Lite</div>' + navHtml + '</div>' +
+          '<div class="wf-main">' +
+            '<div class="wf-topbar"><strong>' + d.role + '</strong><span class="badge badge-brand">' + d.badge + '</span></div>' +
+            '<div class="wf-body">' +
+              '<div class="wf-kpis">' + kpiHtml + '</div>' +
+              '<div class="wf-grid">' +
+                '<div class="wf-box"><h5>' + d.leftTitle + '</h5><div style="color:#475569;">' + d.leftBody + '</div></div>' +
+                '<div class="wf-box"><h5>' + d.rightTitle + '</h5><div style="color:#475569;">' + d.rightBody + '</div></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      document.getElementById('wf-tabs').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-wf]');
+        if (!btn) return;
+        document.querySelectorAll('#wf-tabs .wf-tab-btn').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        render(btn.getAttribute('data-wf'));
+      });
+      render('sales');
+    })();
+  </script>
+</body>
+</html>

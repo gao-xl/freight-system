@@ -23,6 +23,10 @@ const OrderContainer = sequelize.define(
       type: DataTypes.ENUM('planned', 'gate_in', 'loaded', 'arrived', 'delivered'),
       defaultValue: 'planned',
     }, // 逐箱状态
+    depotName: { type: DataTypes.STRING(80) }, // 提还箱/装箱场站
+    gateInAt: { type: DataTypes.DATE }, // 进港/进场时间
+    customsStatus: { type: DataTypes.STRING(40) }, // 场站/口岸通关状态（运抵/放行/查验）
+    lastDepotSyncAt: { type: DataTypes.DATE }, // 最近一次场站同步时间
     remark: { type: DataTypes.STRING(255) },
   },
   { timestamps: true, indexes: [{ fields: ['orderId'] }] }

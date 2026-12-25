@@ -10,9 +10,11 @@ const { Booking, CustomsDeclaration, OrderNode } = require('../models');
 const {
   ORDER_NODES,
   NODE_TRACK_STAGE,
+  getActiveOrderNodes,
   computeReached,
   deriveOrderStatus,
 } = require('../domains/order/orderDomain');
+const { isModuleEnabled } = require('./uiConfigService');
 
 function nodesToTrackStages(nodes = []) {
   return nodes
@@ -30,7 +32,10 @@ function nodesToTrackStages(nodes = []) {
 // D11 修复：整段读-写用事务包裹，杜绝并发覆盖
 async function advanceOne(order, node, operatorName, opts = {}) {
   if (!order) return { ok: false, message: '订单不存在' };
-  const nodes = ORDER_NODES[order.type] || ORDER_NODES.export;
+  // 已取消订单不再推进节点，避免写入与订单状态矛盾的节点完成记录
+  if (order.status === 'cancelled') return { ok: false, message: '订单已取消，不能推进节点' };
+  const blCustomsEnabled = await isModuleEnabled('bl_customs');
+  const nodes = getActiveOrderNodes(order.type, { blCustomsEnabled });
   const nodeIdx = nodes.findIndex((n) => n.key === node);
   if (nodeIdx === -1) return { ok: false, message: `无效节点：${node}` };
 
@@ -102,4 +107,19 @@ async function advanceOne(order, node, operatorName, opts = {}) {
   }
 }
 
-module.exports = { advanceOne, computeReached };
+// 依据当前业务证据（订舱/报关/节点记录）重新推导订单状态；已取消订单保持取消。
+// 供节点状态被直接调整（如回退为待处理）后同步订单状态，避免订单状态与节点进度脱节。
+async function deriveCurrentStatus(order) {
+  if (!order) return null;
+  const blCustomsEnabled = await isModuleEnabled('bl_customs');
+  const nodes = getActiveOrderNodes(order.type, { blCustomsEnabled });
+  const [bookings, customs, orderNodes] = await Promise.all([
+    Booking.findAll({ where: { orderId: order.id } }),
+    CustomsDeclaration.findAll({ where: { orderId: order.id } }),
+    OrderNode.findAll({ where: { orderId: order.id } }),
+  ]);
+  const reached = computeReached(order, bookings, customs, nodesToTrackStages(orderNodes));
+  return deriveOrderStatus(order, reached, nodes);
+}
+
+module.exports = { advanceOne, deriveCurrentStatus, computeReached };

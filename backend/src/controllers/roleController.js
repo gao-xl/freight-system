@@ -1,6 +1,6 @@
 const { Role, Permission, UserRole, RolePermission, User } = require('../services/dataAccess');
 const { ok, fail, asyncHandler } = require('../utils/response');
-const { invalidate, hasPermission } = require('../services/permissionService');
+const { invalidate, hasPermission, getPermissions } = require('../services/permissionService');
 const auditService = require('../core/auditService'); // A3 加固：角色权限变更审计留痕
 
 // M4/L6 修复辅助：角色权限/数据范围变更后，立即作废持有该角色用户的旧 token
@@ -76,9 +76,40 @@ const remove = asyncHandler(async (req, res) => {
 
 // 分配权限（整体覆盖）
 const assignPermissions = asyncHandler(async (req, res) => {
+  const { Op } = require('sequelize');
   const role = await Role.findByPk(req.params.id);
   if (!role) return fail(res, '角色不存在', 1, 404);
-  const ids = (req.body?.permissionIds || []).map(Number).filter(Boolean);
+  const callerIsAdmin = await hasPermission(req.user.id, 'system', '*');
+  if (role.code === 'admin' && !callerIsAdmin) {
+    return fail(res, '仅管理员可修改内置管理员角色权限', 1, 403);
+  }
+  const rawIds = [...new Set((req.body?.permissionIds || []).map(Number).filter((n) => n > 0))];
+  const targetPerms = rawIds.length
+    ? await Permission.findAll({ where: { id: { [Op.in]: rawIds } } })
+    : [];
+  const ids = targetPerms.map((p) => p.id);
+  if (!callerIsAdmin) {
+    const callerPerms = await getPermissions(req.user.id);
+    for (const p of targetPerms) {
+      if (p.code === '*' || p.module === 'system' || p.action === '*') {
+        return fail(res, '仅管理员可授予系统管理权限', 1, 403);
+      }
+      const holds =
+        callerPerms.includes('*') ||
+        callerPerms.includes(p.code) ||
+        callerPerms.includes(`${p.module}:*`);
+      if (!holds) {
+        return fail(res, `不能授予自身未拥有的权限: ${p.code}`, 1, 403);
+      }
+    }
+  } else if (role.code === 'admin') {
+    const keepsSystemAll = targetPerms.some(
+      (p) => p.code === '*' || p.code === 'system:*' || (p.module === 'system' && p.action === '*')
+    );
+    if (!keepsSystemAll) {
+      return fail(res, '内置管理员角色必须保留 system:* 管理权限', 1, 400);
+    }
+  }
   await sequelizeTx(async (t) => {
     await RolePermission.destroy({ where: { roleId: role.id }, transaction: t });
     if (ids.length) {

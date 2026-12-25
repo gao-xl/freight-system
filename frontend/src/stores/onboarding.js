@@ -1,7 +1,6 @@
 // Onboarding 引导状态 store
-// 设计核心（与项目"状态派生"哲学一致）：引导进度**不存储、实时派生**自真实业务数据
-//   - Checklist/空态判定 = GET /api/onboarding/status（权威源，Spec §5）
-//   - 本 store 只用 localStorage 存轻量标记：向导完成 / Checklist 关闭 / 提醒去重（不存业务进度）
+// - 服务端状态权威源：GET /api/onboarding/status（含 onboardingStatus / usageMode / demoData / 各资源计数）
+// - localStorage 仅保留 Checklist 关闭与上下文提醒去重标记
 import { defineStore } from 'pinia';
 import { getOnboardingStatus } from '@/api/onboarding';
 import { checklistSteps, CORE_IDS } from '@/config/checklistConfig';
@@ -21,14 +20,24 @@ function saveFlags(flags) {
 
 export const useOnboardingStore = defineStore('onboarding', {
   state: () => ({
-    status: null, // GET /api/onboarding/status 快照 { customers, quotations, orders, bookings, declarations, financeRecords, freightRates, companyConfigured }
+    status: null, // GET /api/onboarding/status 快照
+    statusLoaded: false,
+    loadedUserId: null,
     groupCount: 0, // 团队模式小组数（建组进阶步完成判定）
-    flags: loadFlags(), // { wizardFinished, checklistDismissed, usage, remindersShown, remindersSuppressed }
+    flags: loadFlags(), // { checklistDismissed, usage, remindersShown, remindersSuppressed }
   }),
   getters: {
-    // Checklist 步骤（核心 4 步 + 进阶 + 团队建组），全部派生自真实数据（AC-05）
+    usage(state) {
+      const mode = state.status?.usageMode || state.flags.usage;
+      return mode === 'team' ? 'team' : 'personal';
+    },
+    onboardingStatus(state) {
+      return state.status?.onboardingStatus || 'pending';
+    },
+    // Checklist 步骤（核心 4 步 + 进阶 + 团队建组），全部派生自真实数据
     steps(state) {
-      const usage = state.flags.usage === 'team' ? 'team' : 'personal';
+      const mode = state.status?.usageMode || state.flags.usage;
+      const usage = mode === 'team' ? 'team' : 'personal';
       return checklistSteps
         .filter((s) => !s.teamOnly || usage === 'team')
         .map((s) => ({
@@ -47,31 +56,40 @@ export const useOnboardingStore = defineStore('onboarding', {
     showChecklist() {
       return !this.coreDone && !this.flags.checklistDismissed;
     },
-    usage() {
-      return this.flags.usage === 'team' ? 'team' : 'personal';
-    },
   },
   actions: {
-    // 拉取空态判定权威源（后端未就绪时静默失败，按"未完成"处理，不打断页面）
-    async fetchStatus() {
+    // 拉取空态与开箱状态权威源（失败时 fail-open，不阻塞业务页面）
+    async fetchStatus(userId = null) {
       try {
         this.status = await getOnboardingStatus();
+        this.statusLoaded = true;
+        this.loadedUserId = userId;
+        if (this.status?.usageMode) {
+          this.setUsage(this.status.usageMode);
+        }
       } catch {
-        this.status = null;
+        this.statusLoaded = false;
       }
       return this.status;
+    },
+    markStatus(onboardingStatus, usageMode, userId = undefined) {
+      if (!this.status) this.status = {};
+      if (onboardingStatus) this.status.onboardingStatus = onboardingStatus;
+      if (usageMode) {
+        this.status.usageMode = usageMode;
+        this.setUsage(usageMode);
+      }
+      if (userId !== undefined) this.loadedUserId = userId;
+      this.statusLoaded = true;
+    },
+    resetSessionState() {
+      this.status = null;
+      this.statusLoaded = false;
+      this.loadedUserId = null;
     },
     setFlag(key, value) {
       this.flags[key] = value;
       saveFlags(this.flags);
-    },
-    skipWizard() {
-      this.setFlag('wizardSkipped', true);
-      this.setFlag('wizardFinished', true);
-    },
-    finishWizard() {
-      this.setFlag('wizardSkipped', false);
-      this.setFlag('wizardFinished', true);
     },
     dismissChecklist() {
       this.setFlag('checklistDismissed', true);
@@ -85,7 +103,7 @@ export const useOnboardingStore = defineStore('onboarding', {
       this.setFlag('remindersShown', { ...(this.flags.remindersShown || {}), [key]: true });
       return true;
     },
-    // 手动"不再提示"（AC-24）：压制后该场景永不再提示
+    // 手动"不再提示"：压制后该场景永不再提示
     suppressReminder(key) {
       this.setFlag('remindersSuppressed', {
         ...(this.flags.remindersSuppressed || {}),

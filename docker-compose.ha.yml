@@ -1,0 +1,320 @@
+# 货运代理管理系统 - 高可用双活多副本编排（PostgreSQL + Backend x2 + Frontend LB + Ops）
+# 使用方式：
+#   docker compose -f docker-compose.ha.yml up -d
+#   启用自动 HTTPS：docker compose -f docker-compose.ha.yml --profile caddy up -d
+#
+# 高可用设计要点：
+#   1. 双活 backend-1 / backend-2：滚动重启零停机，Nginx least_conn + 故障自动摘除
+#   2. CLUSTER_SYNC=on：基于 PostgreSQL LISTEN/NOTIFY 自动跨副本广播鉴权/权限/界面配置缓存失效
+#   3. 分布式选主锁：全部 5 个进程内定时任务使用 PG advisory lock，避免双副本重复执行
+#   4. 独立 ops 守护容器同时探活两个副本，并持有每日加密备份与异地同步职责
+
+name: freight-system-ha
+
+services:
+  pg:
+    image: postgres:16-alpine
+    container_name: freight-ha-pg
+    restart: unless-stopped
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - db-net
+    environment:
+      POSTGRES_DB: ${DB_NAME:-freight}
+      POSTGRES_USER: ${DB_USER:-freight}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请先在 .env 中设置高强度 DB_PASSWORD 后再启动}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINT_WORK_MEM:-64MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-120}
+      - -c
+      - max_wal_size=${PG_MAX_WAL_SIZE:-1GB}
+      - -c
+      - min_wal_size=${PG_MIN_WAL_SIZE:-128MB}
+      - -c
+      - checkpoint_timeout=900s
+      - -c
+      - random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - autovacuum=on
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+      - -c
+      - autovacuum_analyze_scale_factor=0.02
+      - -c
+      - idle_in_transaction_session_timeout=30000
+      - -c
+      - synchronous_commit=on
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-freight} -d ${DB_NAME:-freight}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: '${PG_CPU_LIMIT:-2.0}'
+          memory: '${PG_MEM_LIMIT:-2048M}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  backend-1:
+    build:
+      context: ./backend
+    image: ${IMAGE_REGISTRY:-}freight-system-backend:${IMAGE_TAG:-latest}
+    container_name: freight-ha-backend-1
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      pg:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: '5432'
+      DB_POOL_MAX: ${DB_POOL_MAX:-20}
+      BACKUP_AUTO: 'off'
+      CLUSTER_SYNC: 'on'
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/logs:/app/logs
+      - ./backend/backups:/app/backups
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    deploy:
+      resources:
+        limits:
+          cpus: '${BACKEND_CPU_LIMIT:-1.5}'
+          memory: '${BACKEND_MEM_LIMIT:-1024M}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  backend-2:
+    build:
+      context: ./backend
+    image: ${IMAGE_REGISTRY:-}freight-system-backend:${IMAGE_TAG:-latest}
+    container_name: freight-ha-backend-2
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      pg:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: '5432'
+      DB_POOL_MAX: ${DB_POOL_MAX:-20}
+      BACKUP_AUTO: 'off'
+      CLUSTER_SYNC: 'on'
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/logs:/app/logs
+      - ./backend/backups:/app/backups
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    deploy:
+      resources:
+        limits:
+          cpus: '${BACKEND_CPU_LIMIT:-1.5}'
+          memory: '${BACKEND_MEM_LIMIT:-1024M}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  frontend:
+    build:
+      context: ./frontend
+    image: ${IMAGE_REGISTRY:-}freight-system-frontend:${IMAGE_TAG:-latest}
+    container_name: freight-ha-frontend
+    restart: unless-stopped
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
+    networks:
+      - app-net
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./frontend/nginx.ha.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '${FRONTEND_BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-8080}:80'
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '${FRONTEND_CPU_LIMIT:-0.5}'
+          memory: '${FRONTEND_MEM_LIMIT:-192M}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  ops:
+    build:
+      context: ./backend
+    image: ${IMAGE_REGISTRY:-}freight-system-backend:${IMAGE_TAG:-latest}
+    container_name: freight-ha-ops
+    restart: unless-stopped
+    stop_grace_period: 30s
+    command: ['node', 'scripts/ops-daemon.js']
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      pg:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: '5432'
+      OPS_HEALTH_URLS: http://backend-1:3000/api/health/ready,http://backend-2:3000/api/health/ready
+      OPS_HEARTBEAT_FILE: /app/logs/ops-daemon.heartbeat
+      BACKUP_DIR: /app/backups
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./backend/uploads:/app/uploads:ro
+      - ./backend/backups:/app/backups
+      - ./backend/logs:/app/logs
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const fs=require('fs');const j=JSON.parse(fs.readFileSync('/app/logs/ops-daemon.heartbeat','utf8'));process.exit(Date.now()-j.ts<180000?0:1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '${OPS_CPU_LIMIT:-0.5}'
+          memory: '${OPS_MEM_LIMIT:-256M}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  caddy:
+    profiles: ['caddy']
+    image: caddy:2-alpine
+    container_name: freight-ha-caddy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app-net
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      BACKEND_UPSTREAMS: 'backend-1:3000 backend-2:3000'
+    volumes:
+      - ./frontend/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+networks:
+  app-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pg-data:
+  caddy-data:
+  caddy-config:

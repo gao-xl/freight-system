@@ -9,6 +9,9 @@ const FeeTemplate = sequelize.define(
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     name: { type: DataTypes.STRING(100), allowNull: false },
     items: { type: DataTypes.TEXT, allowNull: false, defaultValue: '[]' }, // JSON 数组
+    supplierId: { type: DataTypes.INTEGER, allowNull: true }, // 关联供应商标准协议成本价
+    portCode: { type: DataTypes.STRING(30), allowNull: true }, // 适用港口编码（可选）
+    containerType: { type: DataTypes.STRING(20), allowNull: true }, // 适用箱型（如 20GP/40HQ，可选）
     remark: { type: DataTypes.STRING(255) },
     groupId: { type: DataTypes.INTEGER },
     ownerId: { type: DataTypes.INTEGER },

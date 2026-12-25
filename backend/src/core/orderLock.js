@@ -7,11 +7,9 @@ const { withTransaction } = require('../services/transaction');
 
 function normalizeOrderIds(orderIds) {
   const list = Array.isArray(orderIds) ? orderIds : [orderIds];
-  return [
-    ...new Set(
-      list.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)
-    ),
-  ].sort((a, b) => a - b);
+  return [...new Set(list.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].sort(
+    (a, b) => a - b
+  );
 }
 
 /**

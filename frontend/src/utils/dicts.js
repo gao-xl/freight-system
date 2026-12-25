@@ -63,6 +63,7 @@ export const FIN_DIRECTION = {
   payable: { text: '应付', type: 'success' },
 };
 export const FIN_CATEGORY = {
+  commission: '佣金/返佣',
   ocean_freight: '海运运费',
   air_freight: '空运运费',
   local_charge: '本地操作费',
@@ -94,6 +95,8 @@ export const SUPPLIER_CATEGORY = {
   customs_broker: '报关行',
   truck: '车队',
   warehouse: '仓储',
+  co_loader: '同行/庄家',
+  overseas_agent: '海外代理',
   other: '其他',
 };
 export const QUOTATION_STATUS = {

@@ -18,6 +18,9 @@ const CompanyProfile = sequelize.define(
     website: { type: DataTypes.STRING(100), defaultValue: '' }, // 官网
     description: { type: DataTypes.TEXT }, // 公司简介
     defaultCurrency: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'CNY' }, // 默认币种（ISO 4217，向导第 3 步数据源）
+    onboardingStatus: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'pending' }, // 开箱初始化态：pending / completed / skipped
+    onboardingCompletedAt: { type: DataTypes.DATE, allowNull: true }, // 开箱初始化完成时间
+    usageMode: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'personal' }, // 协作模式：personal / team
     security2faEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // S4 2FA 总开关
     securityEmailEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // S4 邮箱验证码通道开关
     securityTotpEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // S4 TOTP 通道开关
@@ -26,6 +29,29 @@ const CompanyProfile = sequelize.define(
     smtpUser: { type: DataTypes.STRING(100), allowNull: true }, // S4 SMTP 账号
     smtpPassEnc: { type: DataTypes.STRING(255), allowNull: true }, // S4 SMTP 密码（AES 加密）
     smtpFrom: { type: DataTypes.STRING(120), allowNull: true }, // S4 SMTP 发件人
+    alertConfig: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+      defaultValue: {
+        enabled: true,
+        dailyTime: '08:30',
+        windowHours: 48,
+        urgentHours: 12,
+        dormantDays: 30,
+        emailCopy: false,
+        reportDigestEnabled: true,
+        reportDigestCron: '0 9 * * 1',
+        largeApprovalThresholdUsd: 5000,
+      },
+    },
+    moduleConfig: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+    },
+    licenseToken: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
   },
   { timestamps: true }
 );

@@ -25,6 +25,18 @@ const Session = sequelize.define(
     expiresAt: { type: DataTypes.DATE, allowNull: false, comment: 'refresh token 过期时间' },
     revokedAt: { type: DataTypes.DATE, comment: '撤销时间（端线下线/退出登录时写入）' },
     lastUsedAt: { type: DataTypes.DATE, comment: '最近一次刷新使用时间' },
+    zone: {
+      type: DataTypes.STRING(16),
+      allowNull: false,
+      defaultValue: 'public',
+      comment: '签发网络分区：intranet | public（用于防内网免 2FA 会话外泄漫游到公网）',
+    },
+    mfaVerified: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      comment: '当前会话是否已完成 2FA 二次验证',
+    },
   },
   {
     timestamps: true,

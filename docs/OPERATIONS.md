@@ -3,7 +3,7 @@
 ## 1. 环境要求
 
 - **生产 / Docker 部署**：Docker Engine + Docker Compose v2，内置 PostgreSQL 16 与轻量 `pdfkit`（镜像已包含 `font-noto-cjk` 与 `postgresql-client`）。
-- **本地研发**：Node.js 20/22 LTS + PostgreSQL 15/16（本系统唯一支持 PostgreSQL，不再依赖 Redis、Chromium、Tesseract）。
+- **本地研发**：Node.js 22 LTS + PostgreSQL 15/16（本系统唯一支持 PostgreSQL，不再依赖 Redis、Chromium、Tesseract）。
 
 ## 2. 一键启动（Docker Compose）
 
@@ -26,7 +26,7 @@ docker compose up -d
 npm --prefix backend run db:migrate
 ```
 
-基线迁移位于 `backend/migrations/0001-v1-baseline-schema.js` 与 `0002-v1-seed-rbac.js`，可幂等重复执行。
+基线迁移位于 `backend/migrations/0001-v1-baseline-schema.js` 与 `0002-v1-seed-reference.js`，可幂等重复执行。
 
 ## 4. 验证门禁
 

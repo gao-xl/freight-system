@@ -22,8 +22,12 @@ const Order = sequelize.define(
     cargoDesc: { type: DataTypes.STRING(255) },
     cargoWeight: { type: DataTypes.DECIMAL(12, 2) },
     cargoVolume: { type: DataTypes.DECIMAL(12, 2) },
+    chargeableWeight: { type: DataTypes.DECIMAL(12, 2), allowNull: true }, // 空运/拼箱计费重
+    flightNo: { type: DataTypes.STRING(50), allowNull: true }, // 空运航班号
+    awbNo: { type: DataTypes.STRING(50), allowNull: true }, // 空运运单号
+    masterOrderId: { type: DataTypes.INTEGER, allowNull: true }, // 一主多分主单关联订单 ID
     packageCount: { type: DataTypes.INTEGER },
-    containerNo: { type: DataTypes.STRING(50) },
+    containerNo: { type: DataTypes.TEXT }, // 支持一票任意多柜（消除原 VARCHAR(50) >=5 柜溢出）
     // FCL 海运操作与四截/实际船期字段
     carrier: { type: DataTypes.STRING(100) },
     vessel: { type: DataTypes.STRING(100) },
@@ -41,7 +45,9 @@ const Order = sequelize.define(
     vgmCutoff: { type: DataTypes.DATE }, // 截 VGM
     customsCutoff: { type: DataTypes.DATE }, // 截报关
     portCutoff: { type: DataTypes.DATE }, // 截港
-    terminal: { type: DataTypes.STRING(20) }, // 码头
+    terminal: { type: DataTypes.STRING(100) }, // 码头
+    depot: { type: DataTypes.STRING(100) }, // 提还箱/装箱场站
+    customsDistrict: { type: DataTypes.STRING(60) }, // 申报关区（如 4218 前湾港）
     openTime: { type: DataTypes.DATE }, // 开港时间
     cutoffTime: { type: DataTypes.DATE }, // 截港时间(兼容字段)
     // 进口免箱期与轻量拖车装箱记录

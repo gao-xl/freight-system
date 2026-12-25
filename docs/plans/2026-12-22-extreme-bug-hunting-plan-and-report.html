@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Logix Lite · 极端场景 Bug 检测方案与缺陷闭环报告</title>
+  <style>
+    :root {
+      --navy: #0b1528;
+      --navy-2: #12213d;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --subtle: #eef2f7;
+      --border: #dde3ec;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --crit: #dc2626;
+      --crit-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    aside.toc {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--navy);
+      color: #cbd5e1;
+      padding: 20px 14px;
+      border-right: 1px solid #1d2d4a;
+    }
+    .toc-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e3154;
+    }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      color: #fff; font-weight: 800; font-size: 13px;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+    .toc-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .toc-sub { font-size: 11px; color: #8da2c2; }
+    .toc nav a {
+      display: block;
+      padding: 7px 10px;
+      margin-bottom: 2px;
+      border-radius: 6px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.5px;
+      border-left: 2px solid transparent;
+    }
+    .toc nav a:hover { background: rgba(255,255,255,0.07); color: #fff; }
+    .toc nav a.active { background: rgba(59,130,246,0.22); color: #fff; border-left-color: #3b82f6; }
+    .toc-foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid #1e3154;
+      font-size: 11px;
+      color: #8da2c2;
+      font-family: var(--mono);
+    }
+    main {
+      padding: 28px 34px 64px;
+      max-width: 1180px;
+    }
+    header.hero {
+      background: linear-gradient(135deg, var(--navy) 0%, #162a4f 100%);
+      color: #fff;
+      border-radius: 14px;
+      padding: 26px 28px;
+      margin-bottom: 22px;
+    }
+    .hero-tag {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(59,130,246,0.25);
+      border: 1px solid rgba(147,197,253,0.4);
+      font-size: 11.5px;
+      color: #bfdbfe;
+      margin-bottom: 10px;
+      font-family: var(--mono);
+    }
+    header.hero h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+    header.hero p { margin: 0; color: #cbd5e1; font-size: 13.5px; max-width: 820px; }
+    .hero-stats {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .stat .v { font-size: 21px; font-weight: 800; font-family: var(--mono); color: #fff; }
+    .stat .l { font-size: 11.5px; color: #9fb3d1; }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    h3 { margin: 16px 0 8px; font-size: 14px; color: var(--navy); }
+    p { margin: 6px 0 10px; color: #334155; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .card strong { color: var(--text); }
+    .card-title { font-weight: 700; font-size: 13px; margin-bottom: 4px; color: var(--navy); }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: var(--mono);
+      white-space: nowrap;
+    }
+    .b-p0 { background: var(--crit-soft); color: var(--crit); border: 1px solid #fecaca; }
+    .b-p1 { background: var(--warn-soft); color: var(--warn); border: 1px solid #fde68a; }
+    .b-p2 { background: var(--primary-soft); color: var(--primary); border: 1px solid #bfdbfe; }
+    .b-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #a7f3d0; }
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--subtle);
+      color: var(--navy);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    code, pre {
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    code {
+      background: var(--subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+    pre {
+      background: var(--navy);
+      color: #e2e8f0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+      line-height: 1.5;
+      margin: 8px 0;
+    }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: #334155;
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .decision-card {
+      border-left: 3px solid var(--primary);
+      background: #f8fafc;
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      border-radius: 0 8px 8px 0;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+    }
+    .decision-card .q { font-weight: 700; font-size: 13.5px; color: var(--navy); margin-bottom: 4px; }
+    .decision-card a { color: var(--primary); text-decoration: none; font-size: 12px; }
+    .note {
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      color: #1e3a8a;
+      margin: 10px 0;
+    }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+      aside.toc { position: static; height: auto; }
+      main { padding: 18px 14px 48px; }
+      .hero-stats, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      aside.toc, .filter-bar { display: none; }
+      .layout { display: block; }
+      section { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="toc">
+    <div class="toc-brand">
+      <div class="brand-mark">QA</div>
+      <div>
+        <div class="toc-title">极端场景 Bug 检测报告</div>
+        <div class="toc-sub">Logix Lite · v1.2 闭环验收</div>
+      </div>
+    </div>
+    <nav>
+      <a href="#scope" class="active">1. 目标与边界</a>
+      <a href="#decisions">2. 关键决策定稿</a>
+      <a href="#sources">3. 审计代码面</a>
+      <a href="#architecture">4. 六维检测架构</a>
+      <a href="#defect-ledger">5. 缺陷闭环台账 (18)</a>
+      <a href="#workstreams">6. 自动化套件清单</a>
+      <a href="#data-env">7. 环境与数据库隔离</a>
+      <a href="#qa-matrix">8. 浏览器与全量验证矩阵</a>
+      <a href="#round2-deep-logic">9. Round 2 深层业务逻辑闭环</a>
+      <a href="#round3-system-logic">10. Round 3 系统级逻辑闭环</a>
+      <a href="#round4-redteam-p0">11. Round 4 红队 P0 漏洞闭环</a>
+      <a href="#acceptance">12. 验收与复跑手册</a>
+    </nav>
+    <div class="toc-foot">
+      Date: 2026-12-22<br/>
+      DB: PG 16.16 (127.0.0.1:5433)<br/>
+      CMD: npm run test:extreme
+    </div>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <div class="hero-tag">EXTREME QA &amp; CHAOS CLOSURE · v1.2</div>
+      <h1>货运代理管理系统 · 极端场景 Bug 检测方案与缺陷闭环报告</h1>
+      <p>
+        面向 Logix Lite FCL 货代全链路（33 个控制器、5 大业务域、30 个服务、39 个前端视图、PostgreSQL 16.16），构建了可一键复跑的
+        <strong>全栈极端边界 / 并发竞态 / 零信任脱敏旁路 / 文件炸弹 / 故障注入 / 真实浏览器巡检</strong> 体系，
+        并在实测中定位修复了 <strong>18 项真实缺陷与脱敏旁路</strong>，主库 <code>freight</code> 全程保持零污染。
+      </p>
+      <div class="hero-stats">
+        <div class="stat"><div class="v">51</div><div class="l">累计捕获并闭环缺陷 (18+10+10+13)</div></div>
+        <div class="stat"><div class="v">61/61</div><div class="l">后端极端套件全过 (7 套)</div></div>
+        <div class="stat"><div class="v">137+18+21</div><div class="l">单元、业务闭环与安全集成</div></div>
+        <div class="stat"><div class="v">39+</div><div class="l">多角色浏览器页面巡检</div></div>
+      </div>
+    </header>
+
+    <section id="scope">
+      <h2>1. 目标、非目标与权限边界</h2>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">检测范围（In Scope）</div>
+          <ul>
+            <li>全后端 33 个控制器路由的畸形参数/非法 ID/类型混淆 Fuzzing，目标 <strong>零 500 崩溃</strong>。</li>
+            <li>资金与核心业务不变量：报价并发转单、水单核销↔自动放单↔反核销↔撤销放单闭环、红字冲销、多币种缺汇率阻断、并发号段发号器、黑名单/超授信管控。</li>
+            <li>零信任毛利脱敏全矩阵（含 Excel 二进制导出的列级/行级验证）与 <code>sales</code> <code>self</code> 隔离。</li>
+            <li>文件与故障注入：PE/HTML 伪装 <code>.xlsx</code>、公式/超链接对象、非法日期、300 行批量导入、AI 魔数与坏 JSON 降级、损坏/穿越备份包恢复防清库。</li>
+            <li>真实浏览器 5 大角色（<code>admin</code>/<code>sales</code>/<code>operator</code>/<code>finance</code>/<code>manager</code>）+ 移动端 H5 实机巡检与前端极端交互。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title">非目标与硬约束（Out of Scope &amp; Guardrails）</div>
+          <ul>
+            <li>所有破坏性压测与浏览器巡检仅运行在隔离测试库 <code>127.0.0.1:5433/freight_test</code>，<strong>严禁触碰主库 <code>freight</code></strong>。</li>
+            <li>不改动与本次缺陷无关的既有未提交工作区文件，不执行破坏性 Git 回滚。</li>
+            <li>不擅自放开生产安全边界，不接入外部真实 IM/企微/钉钉/公网 AI 收费 API（IM Webhook 攻击模拟不在本轮专项范围）。</li>
+            <li>修复遵守分层铁律：<code>controllers</code> 经由 <code>services/dataAccess</code>，<code>orderDomain.js</code> 保持纯函数无 IO。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="decisions">
+      <h2>2. 关键决策定稿（/grill-me 已对齐）</h2>
+      <div class="decision-card">
+        <div class="q">D1 · 交付形态：方案 + 自动化套件 + 现场修复闭环</div>
+        <p>产出本自包含 HTML 方案与闭环报告、注册 <code>npm run test:extreme</code> 一键复跑命令，并对实测发现的缺陷完成现场修复与回归验证。详情见 <a href="#defect-ledger">#defect-ledger</a> 与 <a href="#workstreams">#workstreams</a>。</p>
+      </div>
+      <div class="decision-card">
+        <div class="q">D2 · 检测层级：前后端全栈覆盖</div>
+        <p>同时执行后端 API/数据库高并发极端压测与启动真实前后端（<code>:3090</code> / <code>:5190</code>）对 5 大角色全部页面做实机浏览器巡检。详情见 <a href="#qa-matrix">#qa-matrix</a>。</p>
+      </div>
+      <div class="decision-card">
+        <div class="q">D3 · 四大核心检测专项</div>
+        <p>纳入资金与核心业务闭环不变量、全路由 Fuzz × 权限/脱敏全矩阵、文件/AI/备份故障注入、真实浏览器 UI 极端交互（暂不包含企微/钉钉/飞书回调重放测试）。详情见 <a href="#architecture">#architecture</a>。</p>
+      </div>
+      <div class="decision-card">
+        <div class="q">D4 · 黑名单硬拦截 vs 超授信两级卡口</div>
+        <p><strong>失信黑名单/停用客户</strong>在全部建单与订舱入口（新建/复制/报价转单/Excel 导入/订舱/复制订舱）一律 <strong>HTTP 403 硬拦截，严禁绕过</strong>；<strong>超授信客户</strong>在草稿建单阶段仅返回 <code>creditWarning</code> 预警不阻断（<code>200</code>），统一卡在<strong>正式订舱（409，仅 admin/manager/finance 可特批）</strong>与<strong>放单（强制转人工审批）</strong>两道关卡。详情见 <a href="#data-env">#data-env</a>。</p>
+      </div>
+      <div class="decision-card">
+        <div class="q">D5 · 分级修复与主库隔离策略</div>
+        <p>500 崩溃、并发脏写、越权与脱敏漏口、金额/日期静默错乱直接修复闭环；主库 <code>freight</code> 全程保持 <code>Users=0</code> 纯净态，供首登走 <code>/onboarding</code>。详情见 <a href="#data-env">#data-env</a>。</p>
+      </div>
+    </section>
+
+    <section id="sources">
+      <h2>3. 审计代码面</h2>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title">后端控制器（33 个）</div>
+          <p><code>orderController</code>, <code>bookingController</code>, <code>customsController</code>, <code>quotationController</code>, <code>importController</code>, <code>searchController</code>, <code>dashboardController</code>, <code>financeStatementController</code>, <code>debitNoteController</code>, <code>releaseController</code>, <code>billOfLadingController</code>, <code>uiConfigController</code>, <code>workbenchController</code>, <code>onboardingController</code>, <code>backupController</code> 等。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">五大核心域与服务（30+ 文件）</div>
+          <p><code>domains/finance</code>（<code>receiptService</code>, <code>financeController</code>, <code>reconciliationController</code>, <code>invoiceController</code>, <code>paymentController</code>, <code>statementController</code>）、<code>domains/order</code>（<code>orderDomain</code>, <code>releasePolicy</code>, <code>releaseService</code>）、<code>domains/ai</code>、<code>domains/automation</code>、<code>currencyService</code>、<code>quotationService</code>、<code>numberingService</code>、<code>importBizService</code>、<code>profitMaskService</code>、<code>uiConfigService</code>。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">前端视图与核心壳（39 个视图）</div>
+          <p>5 大工作台/装配中心、<code>MainLayout.vue</code>、<code>api/request.js</code>、<code>stores/uiConfig.js</code>、<code>stores/onboarding.js</code>、<code>router/index.js</code>、<code>QuickQuoteCalculator.vue</code>、<code>OrderWorkspace.vue</code>（5 个 Tab）、全部财务/单证/报价/客户/系统页与 3 个 <code>/m/*</code> 移动 H5 页。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>4. 六维极端场景 Bug 检测架构</h2>
+      <div class="grid-3">
+        <div class="card"><div class="card-title">① 资金与状态机不变量</div><p>并发转单、1 分钱防解锁、核销/反核销/放单撤销闭环、红字冲销阻断自动放单、发号器耗尽、缺汇率 400。</p></div>
+        <div class="card"><div class="card-title">② 全路由 Fuzzing 扫描</div><p>对 65+ 代表性端点注入非法 ID、SQLi/XSS 字符串、极端分页、类型混淆 Body，断言零 500。</p></div>
+        <div class="card"><div class="card-title">③ 零信任脱敏全矩阵</div><p>覆盖订单/报价/财务/对账/对账单/发票/水单/账期/看板与二进制 <code>.xlsx</code>，防御 <code>X-Active-Role</code> 伪造。</p></div>
+        <div class="card"><div class="card-title">④ 并发竞态与行锁风暴</div><p>10 并发水单核销、8 并发放单申请、6 并发审批、5 并发报价转单、5 并发红冲、15 并发发号。</p></div>
+        <div class="card"><div class="card-title">⑤ 文件 / AI / 备份故障注入</div><p>PE/HTML 伪装魔数、公式/超链接对象、非法日期、300 行批量导入、假 PDF/坏 JSON、损坏与路径穿越归档。</p></div>
+        <div class="card"><div class="card-title">⑥ 真实浏览器多角色巡检</div><p>5 角色登录遍历 30+ 桌面与移动路由、XSS 搜索、快速双击、极值试算与窄视口响应式检测。</p></div>
+      </div>
+    </section>
+
+    <section id="defect-ledger">
+      <h2>5. 缺陷闭环台账（共 18 项，全部已修复并回归）</h2>
+      <div class="filter-bar" id="ledgerFilters">
+        <button class="chip active" data-filter="all">全部 (18)</button>
+        <button class="chip" data-filter="P0">P0 资金/安全/崩溃</button>
+        <button class="chip" data-filter="P1">P1 脱敏旁路/风控</button>
+        <button class="chip" data-filter="P2">P2 前端体验/交互</button>
+      </div>
+      <div class="table-wrap">
+        <table id="ledgerTable">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>等级</th>
+              <th>模块 / 文件</th>
+              <th>根因与触发场景</th>
+              <th>修复方案</th>
+              <th>回归验证</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-sev="P0"><td><code>BUG-01</code></td><td><span class="badge b-p0">P0</span></td><td><code>financeController.js</code></td><td>红字冲销未在原应收单写入 <code>reversedAt</code>，<code>releasePolicy</code> 误判为现金结清并<strong>自动放单</strong></td><td>红冲事务内同步在原单写入 <code>reversedAt/reversedBy/reversedReason</code></td><td><code>extremeBusinessInvariants</code></td></tr>
+            <tr data-sev="P0"><td><code>BUG-02</code></td><td><span class="badge b-p0">P0</span></td><td><code>numberingService.js</code></td><td>PG <code>BIGINT</code> 返回字符串，JS 比较 <code>'2' &gt;= '10'</code> 为 <code>true</code>，号段发到第 2 号提前耗尽</td><td><code>Number(locked.endSeq)</code> / <code>Number(locked.currentSeq)</code> 数值比较</td><td>15 并发发号风暴</td></tr>
+            <tr data-sev="P0"><td><code>BUG-03</code></td><td><span class="badge b-p0">P0</span></td><td><code>receiptService.js</code></td><td><code>Joi.date()</code> 转 <code>Date</code> 后 <code>String().slice(0,10)</code> 得 <code>"Tue Dec 22"</code>，入库错乱为 <code>2001-12-22</code></td><td>判断 <code>instanceof Date</code> 使用 <code>.toISOString().slice(0,10)</code></td><td><code>e2e_real_db_verify</code></td></tr>
+            <tr data-sev="P0"><td><code>BUG-04</code></td><td><span class="badge b-p0">P0</span></td><td><code>validation/schemas.js</code></td><td><code>Joi.precision(2)</code> 默认静默将 <code>10.999</code> 四舍五入为 <code>11.00</code> 入库</td><td>自定义 <code>strictMoneyPositive</code> 拒绝超 2 位小数返回 400</td><td><code>extremeChaosAndFaults</code></td></tr>
+            <tr data-sev="P0"><td><code>BUG-05</code></td><td><span class="badge b-p0">P0</span></td><td><code>ImChannelConfig.js</code></td><td><code>ENUM</code> 与内联 <code>unique:true</code> 组合触发 Sequelize 6 生成非法 SQL，<code>seed.js</code> 失败</td><td>移至表级 <code>indexes: [{ unique: true, fields: ['platform'] }]</code></td><td>全量集成测试</td></tr>
+            <tr data-sev="P0"><td><code>BUG-06</code></td><td><span class="badge b-p0">P0</span></td><td><code>User.js</code> / <code>schemas.js</code> / <code>0006</code></td><td><code>enum_Users_role</code> 与校验 schema 缺失 <code>sales</code> 角色，无法建销售账号</td><td>枚举/schema/迁移补齐 <code>sales</code> 并幂等同步至 <code>freight</code></td><td>5 角色登录 E2E</td></tr>
+            <tr data-sev="P0"><td><code>BUG-07</code></td><td><span class="badge b-p0">P0</span></td><td><code>aiController.js</code></td><td><code>listTasks</code>/<code>getTask</code> 查询不存在的 <code>Order.blNo</code>，AI 投递箱永久 500</td><td>修正为真实列名 <code>mblNo</code></td><td><code>extremeRouteFuzzAndMatrix</code></td></tr>
+            <tr data-sev="P0"><td><code>BUG-08</code></td><td><span class="badge b-p0">P0</span></td><td><code>searchController.js</code></td><td>全局搜索 <code>Supplier</code> 引用不存在的 <code>shortName</code>，<code>Cmd+K</code> 必报 500</td><td>从供应商检索列移除 <code>shortName</code>（保留客户表）</td><td><code>extremeChaosAndFaults</code></td></tr>
+            <tr data-sev="P0"><td><code>BUG-09</code></td><td><span class="badge b-p0">P0</span></td><td><code>workbenchService.js</code></td><td>销售工作台查询不存在的 <code>Customer.currency</code> 报 500；经理航线缺 <code>orderNo</code></td><td>改为 <code>creditCurrency</code> 并补齐 <code>orderNo</code></td><td>4 工作台真实 SQL E2E</td></tr>
+            <tr data-sev="P0"><td><code>BUG-10</code></td><td><span class="badge b-p0">P0</span></td><td><code>server.js</code></td><td>非法整型路径参数触发 PG <code>22P02</code> 全部向外吐 500（扫出 14 处）</td><td>全局错误中间件识别 <code>22P02/22003</code> 返回 HTTP 400</td><td>65+ 端点 Fuzz 扫描</td></tr>
+            <tr data-sev="P0"><td><code>BUG-11</code></td><td><span class="badge b-p0">P0</span></td><td><code>quotationService.js</code></td><td>转单行锁在事务外导致并发可双转订单；应收 <code>counterpartyId</code> 未落客户；<code>throw</code> 非 <code>Error</code></td><td>事务内 <code>LOCK.UPDATE</code>、修正客户 ID、提交后发事件、规范 <code>Error</code></td><td>5 并发转单风暴</td></tr>
+            <tr data-sev="P1"><td><code>BUG-12</code></td><td><span class="badge b-p1">P1</span></td><td><code>currencyService.js</code> / 建单与订舱</td><td>黑名单客户仅判 <code>status</code> 漏判 <code>creditControlMode==='blacklist'</code>，复制/转单/导入/<code>forceCredit</code> 可绕过</td><td>全入口 <code>assertCustomerNotBlacklisted</code> 403 硬拦截；草稿单超授信预警、订舱/复制订舱 409 卡口</td><td>黑名单全入口+超授信测试</td></tr>
+            <tr data-sev="P1"><td><code>BUG-13</code></td><td><span class="badge b-p1">P1</span></td><td><code>financeController.js</code> / <code>dashboardController.js</code></td><td>单条费用详情、批量写、月趋势、多币种汇总、账龄、红冲、看板等 7 处脱敏旁路</td><td>全面接入 <code>shouldMaskProfit</code> 服务端零信任置空与 403 写入阻断</td><td><code>extremeChaosAndFaults</code></td></tr>
+            <tr data-sev="P1"><td><code>BUG-14</code></td><td><span class="badge b-p1">P1</span></td><td><code>quotationController.js</code> 等 5 处</td><td>报价/对账/对账单/发票/收付款/水单/账期在操作岗下泄漏 AR 与毛利；报价未启用 <code>scoped:true</code></td><td>补齐 <code>scoped:true</code>、<code>stats(where)</code> 隔离及 6 控制器脱敏掩码</td><td><code>extremeRouteFuzzAndMatrix</code></td></tr>
+            <tr data-sev="P1"><td><code>BUG-15</code></td><td><span class="badge b-p1">P1</span></td><td><code>orderDomain.js</code> / <code>orderController.js</code></td><td><code>computeReached</code> 漏判 <code>booked/customs</code> 手动节点导致重复推进；<code>flow</code> 漏导 <code>NODE_TRACK_STAGE</code></td><td>补齐 <code>stages.includes('booked'/'customs')</code> 及缺失导入</td><td>状态机防呆测试</td></tr>
+            <tr data-sev="P2"><td><code>BUG-16</code></td><td><span class="badge b-p2">P2</span></td><td><code>api/request.js</code> / <code>MainLayout.vue</code></td><td>用户主动登出未 <code>await</code> 且在途请求返回 401 误弹「登录已过期，请重新登录」</td><td><code>await auth.logout()</code> + <code>router.replace</code>；本地已无 token 时静默吞掉历史 401</td><td>前端构建 + 单元测试</td></tr>
+            <tr data-sev="P2"><td><code>BUG-17</code></td><td><span class="badge b-p2">P2</span></td><td><code>stores/onboarding.js</code> / <code>OnboardingWizard.vue</code></td><td><code>markStatus</code> 未同步 <code>loadedUserId</code>，跳过初始化向导可能与守卫缓存竞态</td><td><code>markStatus</code> 显式接收并更新 <code>loadedUserId</code></td><td>前端构建 + 回归</td></tr>
+            <tr data-sev="P2"><td><code>BUG-18</code></td><td><span class="badge b-p2">P2</span></td><td><code>MainLayout</code> / <code>ModuleAssemblyCenter</code> / <code>ManagerWorkbench</code> / <code>QuickQuoteCalculator</code></td><td>窄屏(672px)顶栏固定高度遮挡主内容、模块卡片开关溢出、负毛利仍渲染绿色底框</td><td><code>min-height</code> 换行顶栏、<code>auto-fill minmax</code> 响应式网格、负毛利切换危险红</td><td><code>vite build</code> &amp; ESLint</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="workstreams">
+      <h2>6. 自动化检测套件清单</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>套件路径</th><th>运行方式 / 端口</th><th>覆盖重点</th><th>实测结果</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>backend/tests/extremeChaosAndFaults.test.js</code></td><td><code>test:extreme</code> · <code>:3068</code></td><td>零信任脱敏旁路、二进制 Excel、10 并发核销、8/6 并发放单审批、1 分钱边界、锁账期、状态机防呆、JWT 吊销、SQLi/XSS</td><td><span class="badge b-ok">15/15 PASS</span></td></tr>
+            <tr><td><code>backend/tests/extremeBusinessInvariants.test.js</code></td><td><code>test:extreme</code> · <code>:3071</code></td><td>5 并发转单、放单/反核销/撤销闭环、5 并发红冲阻断自动放单、缺汇率 400、15 并发发号器耗尽、黑名单 6 入口与超授信关卡</td><td><span class="badge b-ok">6/6 PASS</span></td></tr>
+            <tr><td><code>backend/tests/extremeRouteFuzzAndMatrix.test.js</code></td><td><code>test:extreme</code> · <code>:3072</code></td><td>65+ 全控制器畸形参数 Fuzzing（零 500）、报价/对账/发票/收付款/水单/账期脱敏全矩阵、<code>sales</code> <code>self</code> 隔离</td><td><span class="badge b-ok">3/3 PASS</span></td></tr>
+            <tr><td><code>backend/tests/extremeFileAiBackupFaults.test.js</code></td><td><code>test:extreme</code> · <code>:3073</code></td><td>PE/HTML 伪装 xlsx、空表/公式对象/非法日期、300 行导入、假 PDF/坏 JSON、损坏/缺 manifest/缺 dump/路径穿越归档</td><td><span class="badge b-ok">4/4 PASS</span></td></tr>
+            <tr><td><code>backend/tests/extremeDeepLogicIntegrity.test.js</code></td><td><code>test:extreme</code> · <code>:3096</code></td><td>Round 2 批量更新受保护字段、锁费/手工票禁取消、历史应付/提单禁删供应商、已红冲原单全核销拦截、脱敏写拦截、集装箱去重非负、订舱复制归属、自动化与 AI 冻结门禁</td><td><span class="badge b-ok">10/10 PASS</span></td></tr>
+            <tr><td><code>backend/tests/extremeRound3SystemLogic.test.js</code></td><td><code>test:extreme</code> · <code>:3097</code></td><td>Round 3 VAT 隔离/脱敏/5 并发红冲锁、统一反核销 IDOR、自动解锁行锁、防双倍应收、更改单去重/废单/脱敏审批、账期年结与返佣口径、授信过滤、借记单、佣金自审与流程模板收权</td><td><span class="badge b-ok">10/10 PASS</span></td></tr>
+            <tr><td><code>frontend/tests/extremeEdgeCases.test.js</code></td><td><code>frontend test:extreme</code></td><td><code>uiConfig</code> 断网/500 降级防风暴重试、畸形 payload Fuzz、版本热刷新、多模块停用直链重定向防死循环</td><td><span class="badge b-ok">5/5 PASS</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="data-env">
+      <h2>7. 环境与数据库隔离</h2>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">隔离测试库（压测与巡检专用）</div>
+          <p><code>127.0.0.1:5433/freight_test</code>（账号 <code>freight</code>），全部 4 套极端测试与 <code>:3090</code>/<code>:5190</code> 浏览器巡检仅连接此库，可随时通过 <code>seed.js</code> 重置。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">纯净主库（生产体验就绪）</div>
+          <p><code>127.0.0.1:5433/freight</code>（PostgreSQL 16.16），保持 <strong>7/7 迁移已执行、6 个角色 <code>workbenchConfig</code> 已回填、<code>enum_Users_role</code> 已含 <code>sales</code>、<code>Users=0</code> 零测试污染</strong>。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="qa-matrix">
+      <h2>8. 真实浏览器巡检与全量回归矩阵</h2>
+      <p>浏览器子代理在 <code>http://127.0.0.1:5190</code>（代理至隔离后端 <code>:3090</code> / <code>freight_test</code>）完成 5 角色全页面实机巡检：<strong>0 控制台报错、0 <code>[Vue warn]</code>、0 未捕获异常、0 HTTP 5xx、0 XSS 弹窗</strong>；<code>operator</code> 在顶栏、工作台、订单列表与单票 5 个 Tab 下全部正确显示 <code>毛利脱敏中</code> 与 <code>*** 岗位已脱敏</code>。</p>
+      <div class="note">
+        注：巡检窗口实际渲染宽度为 <code>672px</code>，因此顺带暴露了桌面壳在窄视口下的顶栏换行遮挡、模块卡片与经理 KPI 溢出问题，现已全部完成响应式修复。
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>角色</th><th>已实测路由</th><th>状态</th><th>关键观测</th></tr></thead>
+          <tbody>
+            <tr><td><code>admin</code></td><td><code>/onboarding</code>, <code>/system/modules</code>, <code>/system</code>, <code>/system/health</code>, <code>/system/security-check</code>, <code>/system/groups</code>, <code>/system/company</code>, <code>/dashboard</code>, <code>/import</code></td><td><span class="badge b-ok">正常</span></td><td>8 模块与右侧沙箱预览完整；健康检查 6/6 通过；已修复登出 401 误报与向导跳过竞态</td></tr>
+            <tr><td><code>sales</code></td><td><code>/workbench/sales</code>, <code>/quotations</code>, <code>/quotations/edit</code>, <code>/quotation-templates</code>, <code>/customers</code></td><td><span class="badge b-ok">正常</span></td><td>试算器 <code>0 / 999999</code> 无 <code>NaN/Infinity</code>，负毛利已改红框；XSS 搜索安全转义</td></tr>
+            <tr><td><code>operator</code></td><td><code>/workbench/operator</code>, <code>/orders</code>, <code>/orders/7</code> (5 Tabs), <code>/bookings</code>, <code>/customs</code>, <code>/documents</code>, <code>/suppliers</code></td><td><span class="badge b-ok">正常</span></td><td>零毛利/AR 泄漏，仅可维护 AP 成本；双击查询与 XSS 无异常</td></tr>
+            <tr><td><code>finance</code></td><td><code>/workbench/finance</code>, <code>/finance</code>, <code>/finance/statement</code>, <code>/finance/invoices</code>, <code>/finance/profit-report</code>, <code>/finance/aging</code>, <code>/finance/debit-notes</code>, <code>/finance/bills-of-lading</code>, <code>/finance/reconciliation</code></td><td><span class="badge b-ok">正常</span></td><td>11 笔总账、12 月报表、4 客户对账单、6 票对账工作台全部正常渲染</td></tr>
+            <tr><td><code>manager</code></td><td><code>/workbench/manager</code>, <code>/m/approvals</code>, <code>/m/reports</code>, <code>/m/alerts</code>, <code>/403</code></td><td><span class="badge b-ok">正常</span></td><td>H5 移动端在 672px 适配良好；桌面 KPI/表格已补响应式约束</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="round2-deep-logic">
+      <h2>9. 第二轮（Round 2）深层跨实体业务逻辑审计与闭环修复</h2>
+      <p>在第一轮 18 项缺陷闭环后，进一步沿着<strong>跨实体引用完整性、双轨核销联动、终态单证冻结与 AI/自动化旁路</strong>开展深度审计，并借助新增极限测试套件 <code>extremeDeepLogicIntegrity.test.js</code> 再次抓出并闭环 <strong>10 处深层漏洞</strong>（含 2 处 P0 级高危缺陷）：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>编号</th><th>等级</th><th>模块 / 文件</th><th>漏洞与根因</th><th>修复口径</th><th>回归验证</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>R2-01</code></td><td><span class="badge b-p0">P0</span></td><td><code>orderController.js</code></td><td><code>PROTECTED_UPDATE</code> 为 <code>Set</code>，原 <code>Object.keys(PROTECTED_UPDATE)</code> 恒为空，导致 <code>POST /api/orders/batch-update</code> <strong>完全未拦截 <code>releaseStatus/status/customerId</code></strong>，可绕过放单审批</td><td>命中受保护字段直接返回 <code>400</code>；逐单执行 <code>assertOrderPatchAllowed</code> 阻止冻结单修改非备注字段（<code>409</code>）</td><td><code>extremeDeepLogicIntegrity #1</code></td></tr>
+            <tr><td><code>R2-02</code></td><td><span class="badge b-p0">P0</span></td><td><code>supplierController.js</code></td><td><code>collectSupplierRefs</code> 调用了未解构导入的 <code>Invoice.findAll</code>，导致 <strong><code>DELETE /api/suppliers/:id</code> 必抛 <code>ReferenceError</code> 返回 500</strong></td><td>从 <code>../services/dataAccess</code> 补导 <code>Invoice</code>，并补齐历史已结清应付/付款流水/提单承运/费用模板引用检查</td><td><code>extremeDeepLogicIntegrity #3</code></td></tr>
+            <tr><td><code>R2-03</code></td><td><span class="badge b-p1">P1</span></td><td><code>orderController.js</code> / <code>orderIntegrity.js</code></td><td>取消订单漏检已锁费记录（<code>feeStatus:'locked'</code>）、手工未作废发票与核销明细；<code>confirmed/in_progress</code> 订单仍可被删除；黑名单客户已删单可被 <code>restore</code> 复活</td><td>补齐三类取消引用计数与 <code>lockedCount</code> 拦截；收紧非草稿执行单禁止删除；接入 <code>beforeRestore</code> 黑名单 403 拦截</td><td><code>extremeDeepLogicIntegrity #2</code></td></tr>
+            <tr><td><code>R2-04</code></td><td><span class="badge b-p1">P1</span></td><td><code>partyGuard.js</code> / <code>customerController.js</code></td><td>客户/供应商删除仅查未结清账务，漏查历史已结清账务、<code>PaymentRecord</code> 流水、提单承运记录与费用模板</td><td>向后兼容扩展 <code>REASON_BUILDERS</code> 与两侧引用聚合，杜绝历史总账与流水失主</td><td><code>businessLoopGuards</code> + <code>#3</code></td></tr>
+            <tr><td><code>R2-05</code></td><td><span class="badge b-p1">P1</span></td><td><code>paymentController.js</code></td><td><code>writeoff/batch-writeoff/createPayment</code> 仅拦 <code>reverseRef != null</code>，漏拦已红冲原单（<code>reversedAt != null</code>）；应收直接核销流水错填 <code>supplierId</code></td><td>全核销路径统一拦截 <code>reverseRef != null || reversedAt != null</code>；按 <code>direction</code> 严格区分流水 <code>customerId</code> / <code>supplierId</code></td><td><code>extremeDeepLogicIntegrity #4</code></td></tr>
+            <tr><td><code>R2-06</code></td><td><span class="badge b-p1">P1</span></td><td><code>invoiceController.js</code></td><td>脱敏岗位下未拦截应收发票写操作；<code>createInvoiceFromFees</code> 未拦已取消订单、越界税率与已红冲费用</td><td>新增 <code>assertInvoiceRoleAllowed</code> 403 拦截；<code>from-fees</code> 补齐取消单 409、税率 0–100 校验与红冲过滤</td><td><code>extremeDeepLogicIntegrity #5</code></td></tr>
+            <tr><td><code>R2-07</code></td><td><span class="badge b-p1">P1</span></td><td><code>releaseAutoUnlock.js</code></td><td>核销反向联动自动解锁未加订单行锁，且未跳过已取消订单</td><td>DB 路径改用 <code>withOrderLock</code> 并跳过 <code>cancelled/approved/delivered</code> 订单，事务提交后再发事件</td><td><code>extremeDeepLogicIntegrity #6</code></td></tr>
+            <tr><td><code>R2-08</code></td><td><span class="badge b-p1">P1</span></td><td><code>containerController.js</code></td><td><code>saveByOrder</code> 未拦截同单重复箱号及负毛重/负皮重/负 VGM/负体积/负件数</td><td>箱号规范化大写后查重（<code>422</code>），五类数值字段严格校验非负有限数（<code>400</code>）</td><td><code>extremeDeepLogicIntegrity #7</code></td></tr>
+            <tr><td><code>R2-09</code></td><td><span class="badge b-p1">P1</span></td><td><code>bookingController.js</code></td><td>订舱新建/复制漏发 <code>booking.created</code> 事件；<code>copy</code> 漏写 <code>ownerId/groupId</code> 导致复制后数据隔离丢失</td><td>补齐 <code>attachOwnership(req, copyPayload)</code> 并在创建/复制成功后统一发射 <code>booking.created</code></td><td><code>extremeDeepLogicIntegrity #8</code></td></tr>
+            <tr><td><code>R2-10</code></td><td><span class="badge b-p1">P1</span></td><td><code>automation/eventHandlers.js</code> / <code>aiConfirmService.js</code></td><td>自动化事件可能向已取消/已交单订单写费用、推进节点或建提单草稿；AI 应付补录未检订单冻结，提单确认未校负箱重及同步 <code>mblNo</code></td><td>三大自动化处理器统一跳过冻结/取消订单；AI <code>applyApDraftBatch</code> 补 <code>assertOrderNotFrozen</code>，<code>applyBlAndCustoms</code> 校非负并回写 <code>Order.mblNo</code></td><td><code>extremeDeepLogicIntegrity #9/#10</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>Round 2 全量门禁实测：</strong><code>test:extreme</code> <strong>38/38 PASS</strong>（含 5 大套件）、<code>test:business-loop</code> <strong>18/18 PASS</strong>、<code>test:unit</code> <strong>137/138（并行退出偶发 Windows libuv 断言，<code>httpRoleWorkbenchSmoke</code> 单跑 6/6 PASS）</strong>、前端 Vitest <strong>43/43 PASS</strong>、<code>vite build</code> 通过、全仓 ESLint <strong>0 errors</strong>。
+      </div>
+    </section>
+
+    <section id="round3-system-logic">
+      <h2>10. 第三轮（Round 3）系统级深层逻辑审计与闭环修复（10 处 P0/P1）</h2>
+      <p>在用户提出“系统肯定还有逻辑问题”后，对数电票 VAT、费用更改单、账期/年结、统一反核销、自动应收、授信、借记单、佣金及流程模板完成对抗式逐行审计，并全部通过独立回归套件 <code>extremeRound3SystemLogic.test.js</code> 验证闭环：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>编号</th><th>等级</th><th>模块 / 文件</th><th>核心漏洞</th><th>修复方案</th><th>回归验证</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>R3-01</code></td><td><span class="badge b-p0">P0</span></td><td><code>vatInvoiceService.js</code> / <code>vatController.js</code></td><td>VAT 合票缺数据隔离与脱敏拦截、未滤废单与红冲费；<code>redFlushInvoice</code> 事务外读可冲余额导致并发双倍红冲；Excel 导入跨范围挂单</td><td>全入口补 <code>scopedWhere</code> / <code>shouldMaskProfit</code> / 废单与红冲过滤；红冲事务内行锁预扣 <code>redFlushedAmount</code>（失败自动回滚）</td><td><code>#1 / #2 (5 并发仅 1 笔成功)</code></td></tr>
+            <tr><td><code>R3-02</code></td><td><span class="badge b-p0">P0</span></td><td><code>receiptService.js</code></td><td>统一反核销 <code>reverseStandaloneAllocation</code> 直查主键缺失数据隔离（IDOR）与脱敏写拦截；核销/反核销水单未拦脱敏与取消单</td><td>先经 <code>scopeFindOne</code> 校验关联费用可见性，并全入口拦截脱敏岗位（<code>403</code>）与已取消订单核销（<code>409</code>）</td><td><code>#3</code></td></tr>
+            <tr><td><code>R3-03</code></td><td><span class="badge b-p0">P0</span></td><td><code>releaseAutoUnlock.js</code> / <code>receiptService.js</code></td><td>水单路径传真实默认模型作 <code>deps</code> 导致 <code>useLock</code> 恒为 <code>false</code>，自动放单行锁被静默绕过</td><td>仅传入自定义 mock 时关闭行锁；水单路径不再传入默认模型覆盖</td><td><code>#4</code></td></tr>
+            <tr><td><code>R3-04</code></td><td><span class="badge b-p0">P0</span></td><td><code>financeService.js</code></td><td><code>autoCreateReceivable</code> 仅按 <code>#auto</code> 幂等，与报价转单/手工应收并存导致双倍记账且漏归属/锁账校验</td><td>只要订单已有未豁免未红冲客户应收即跳过；补锁账检查并继承 <code>groupId/ownerId</code></td><td><code>#5</code></td></tr>
+            <tr><td><code>R3-05</code></td><td><span class="badge b-p1">P1</span></td><td><code>changeOrderService.js</code></td><td>允许向取消单/已红冲原单提交更改单，单内未去重同一 <code>originalFinanceRecordId</code>，审批入口未拦脱敏岗</td><td>拦取消单（<code>409</code>）、已红冲原单（<code>400</code>）、单内重复引用（<code>400</code>）与脱敏审批应收更改单（<code>403</code>）</td><td><code>#6</code></td></tr>
+            <tr><td><code>R3-06</code></td><td><span class="badge b-p1">P1</span></td><td><code>statementController.js</code> / <code>fiscalYearService.js</code></td><td><code>openPeriod</code> 可向已年结封账年度新开账期；<code>lockPeriod</code> 可跳月锁账；年末 AR 快照误将供应商返佣算入客户欠款</td><td>封账年度禁新开（<code>409</code>）；存在更早未锁账期禁跳月锁（<code>400</code>）；返佣拆分到 <code>supplierRebates</code> 并滤取消单/红冲</td><td><code>#7</code></td></tr>
+            <tr><td><code>R3-07</code></td><td><span class="badge b-p1">P1</span></td><td><code>currencyService.js</code> / <code>financeController.js</code></td><td>授信汇总与逾期判断未滤取消单/已红冲原单；币种对账未滤 <code>waived</code>；<code>finance/batch</code> 未拦取消单与 <code>commission</code></td><td>授信与逾期全查询过滤 <code>cancelled</code> 及红冲单；对账跳过 <code>waived</code>；单笔与批量新建补废单 <code>409</code> 与 <code>commission 400</code></td><td><code>#8</code></td></tr>
+            <tr><td><code>R3-08</code></td><td><span class="badge b-p1">P1</span></td><td><code>debitNoteController.js</code></td><td>借记单未校关联订单可见性、终态冻结、正金额/税率范围及已付款防篡改</td><td>全补 <code>scopedFindOne</code>、<code>assertOrderNotFrozen</code>、正数/税率校验及 <code>status==='paid'</code> 改删拦截（<code>409</code>）</td><td><code>#9</code></td></tr>
+            <tr><td><code>R3-09</code></td><td><span class="badge b-p1">P1</span></td><td><code>commissionController.js</code></td><td>未拦脱敏岗位写敏感基数（<code>revenue/profit</code>）、未禁自审确认、已交付单仍可确认追加总账费用</td><td>补脱敏写 <code>403</code>、正金额 <code>400</code>、提交人禁自审 <code>403</code>、已交付禁入总账 <code>409</code> 及基数过滤红冲</td><td><code>#10</code></td></tr>
+            <tr><td><code>R3-10</code></td><td><span class="badge b-p1">P1</span></td><td><code>domains/order/routes.js</code> / <code>flowController.js</code></td><td><code>PUT /api/flow-nodes/:id</code> 仅需 <code>order:update</code> 且无字段白名单，普通员工可改全司必填节点</td><td>收紧权限至 <code>requirePermission('system', 'company')</code> 并限定仅可改 <code>nodeName/required/enabled/sort</code></td><td><code>#10</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>Round 3 全量门禁实测：</strong><code>extremeRound3SystemLogic</code> <strong>10/10 PASS</strong>（全 6 套极端套件 <strong>48/48 PASS</strong>）、<code>test:business-loop</code> <strong>18/18 PASS</strong>、<code>test:unit</code> <strong>137/137 PASS</strong>、前端 Vitest <strong>43/43 PASS</strong>、<code>vite build</code> 通过、全仓 ESLint <strong>0 errors</strong>。
+      </div>
+    </section>
+
+    <section id="round4-redteam-p0">
+      <h2>11. 第四轮（Round 4）红队安全与高危逻辑审计闭环（13 处 P0）</h2>
+      <p>针对前期未覆盖的高风险攻击面（外部回调验签、RBAC 提权链、IM 快捷审批与 OAuth2、OpenAPI 多租户幂等、PDF/单证/AI 队列脱敏旁路、强改密/2FA 门禁、客户门户隔离与批量赋值）完成红队逐行审计与全部修复，并新增回归套件 <code>extremeRound4RedTeamP0.test.js</code> 验证闭环（其中 <code>depotSyncService.js:220</code> 核查已内置 <code>assertOrderNotFrozen</code>，未重复改动）：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>编号</th><th>等级</th><th>模块 / 文件</th><th>核心漏洞</th><th>修复方案</th><th>回归验证</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>R4-01</code></td><td><span class="badge b-p0">P0</span></td><td><code>vat/providers/{mock,nuonuo,baiwang}Provider.js</code></td><td>Mock 缺少签名直接放行；诺诺/百望云零验签，可伪造回调触发远程拉取版式文件（SSRF）</td><td>三通道统一 fail-closed HMAC-SHA256 常量时间验签，缺密钥或签名缺失/错误一律拒绝</td><td><code>P0-1</code></td></tr>
+            <tr><td><code>R4-02</code></td><td><span class="badge b-p0">P0</span></td><td><code>roleController.js</code></td><td>持有 <code>system:role</code> 的非管理员可改写内置 <code>admin</code> 或授予 <code>system:*</code> / 自身未拥有权限实现自提权</td><td>禁非管理员触碰 <code>admin</code> 角色或授 <code>system:*</code> / 越权权限（<code>403</code>）；禁管理员移除内置 <code>admin</code> 的 <code>system:*</code>（<code>400</code>）</td><td><code>P0-2</code></td></tr>
+            <tr><td><code>R4-03</code></td><td><span class="badge b-p0">P0</span></td><td><code>systemController.js</code></td><td>非管理员可改密/禁用/重分配管理员账号；创建/更新响应未脱敏 <code>password</code>、<code>totpSecretEnc</code>、<code>backupCodesEnc</code></td><td>非管理员改/删/重分配管理员统一 <code>403</code>；<code>userList</code> 排除并新增 <code>sanitizeUserResponse</code> 剥离敏感字段</td><td><code>P0-3</code></td></tr>
+            <tr><td><code>R4-04</code></td><td><span class="badge b-p0">P0</span></td><td><code>im/imManager.js</code></td><td>IM 快捷审批未校验 <code>release:approve</code>，硬编码 <code>dataScope: 'all'</code>，多币种 <code>null</code> 余额被当成 <code>0</code> 绕过 TOTP</td><td>补齐权限校验（<code>403</code>）、注入真实 <code>resolveDataScope</code>，<code>null/NaN</code> 余额一律强制 <code>requireTotp: true</code></td><td><code>P0-4</code></td></tr>
+            <tr><td><code>R4-05</code></td><td><span class="badge b-p0">P0</span></td><td><code>documentController.js</code></td><td><code>pdfDebitNote/pdfStatement</code> 绕过脱敏且未滤 <code>waived</code>/红冲/废单；单证预览缺 <code>nosniff</code> 与危险 MIME 限制</td><td>脱敏岗位导出直接 <code>403</code>，过滤已豁免/已红冲/已取消单据；预览统一加 <code>nosniff</code>，仅安全 MIME 允许 <code>inline</code></td><td><code>P0-5</code></td></tr>
+            <tr><td><code>R4-06</code></td><td><span class="badge b-p0">P0</span></td><td><code>openVatController.js</code> / <code>vatInvoiceService.js</code></td><td>OpenAPI 跨租户复用 <code>idempotencyKey</code> 窃取他方发票；缺正金额/账期校验；eTax 导出/回导无数据隔离</td><td>跨 <code>apiClientId</code> 撞键返回 <code>409</code>，校验金额 &gt; 0 与 <code>assertPaymentDateEditable</code>；eTax 导出/回导补 <code>scopedWhere</code>/<code>scopedFindOne</code></td><td><code>P0-6</code></td></tr>
+            <tr><td><code>R4-07</code></td><td><span class="badge b-p0">P0</span></td><td><code>middleware/auth.js</code> / <code>authController.js</code></td><td><code>forcePasswordChange</code> 用 <code>endsWith('status')</code> 误放行 <code>batch-status</code> 等业务接口；公网生产强制 2FA 未在中间件阻断且误读 <code>settings.twoFactorEnabled</code></td><td>改为精确白名单路径；在 <code>authRequired</code> 拦截公网生产未绑 2FA 高权角色（<code>403</code>）；修正 <code>settings.enabled</code></td><td><code>P0-7</code></td></tr>
+            <tr><td><code>R4-08</code></td><td><span class="badge b-p0">P0</span></td><td><code>ai/aiController.js</code></td><td>AI 任务队列及 <code>reconcileAp</code> 未拦脱敏岗位，未认领 Webhook 财务水单泄露敏感金额</td><td>全入口补 <code>shouldMaskProfit</code> 过滤/<code>403</code>，按真实字段（<code>primaryOutput/mergedDraft</code> 等）对脱敏视角屏蔽敏感任务</td><td><code>P0-8</code></td></tr>
+            <tr><td><code>R4-09</code></td><td><span class="badge b-p0">P0</span></td><td><code>system/routes.js</code> / <code>vat/vatController.js</code></td><td><code>restoreUpload</code> 原文件名未清洗（路径穿越风险）；VAT <code>downloadFile</code> 直接 <code>res.redirect(remote)</code>（开放重定向）</td><td>文件名经 <code>path.basename</code> 与白名单正则清洗；重定向前强制校验 <code>https:</code> 与 <code>assertSafeUrl(allowPrivate:false)</code></td><td><code>P0-9</code></td></tr>
+            <tr><td><code>R4-10</code></td><td><span class="badge b-p0">P0</span></td><td><code>middleware/dataScope.js</code> / <code>depotSyncService.js</code></td><td><code>role:'customer'</code> 在 <code>TEAM_MODE=single</code> 无角色时会提升为 <code>'all'</code> 越权；核查场站回写冻结防线</td><td><code>TEAM_MODE=single</code> 前拦截 <code>customer</code> 并 fail-closed（无显式 <code>customerCol</code> 时返回 <code>id:-1</code>）；确认 <code>depotSyncService:220</code> 已有 <code>assertOrderNotFrozen</code></td><td><code>P0-10</code></td></tr>
+            <tr><td><code>R4-11</code></td><td><span class="badge b-p0">P0</span></td><td><code>im/imRoutes.js</code></td><td>OAuth2 换票省略 <code>state</code> 会跳过 CSRF 校验；<code>upsert</code> 可劫持他人绑定；免登绕过 2FA</td><td>强制校验非空有效 <code>state</code>（<code>400</code>）；冲突外部账号拒绝覆盖（<code>409</code>）；签发会话前接入 <code>twoFactorService.needs2fa</code></td><td><code>P0-11</code></td></tr>
+            <tr><td><code>R4-12</code></td><td><span class="badge b-p0">P0</span></td><td><code>companyController.js</code></td><td><code>PUT /api/company/profile</code> 仅剥离 <code>id/createdAt/updatedAt</code>，允许批量赋值覆写系统安全与模块配置</td><td>拦截 <code>moduleConfig/security2faEnabled/smtpPassEnc/alertConfig/onboardingStatus/usageMode</code> 等受保护字段（<code>403</code>）</td><td><code>P0-12</code></td></tr>
+            <tr><td><code>R4-13</code></td><td><span class="badge b-p0">P0</span></td><td><code>reconciliationController.js</code> / <code>batchController.js</code></td><td><code>autoMatchReconcile</code> 未限制脱敏视角仅匹配应付；<code>batchBooking</code> 提交后漏发 <code>booking.created</code></td><td>脱敏时强制限定 <code>where.direction='payable'</code>；批量订舱事务提交后逐条发射 <code>booking.created</code></td><td><code>P0-13</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>Round 4 全量门禁实测：</strong><code>extremeRound4RedTeamP0</code> <strong>13/13 PASS</strong>（全 7 套极端套件 <strong>61/61 PASS</strong>）、<code>test:unit</code> <strong>137/137 PASS</strong>、<code>test:business-loop</code> <strong>18/18 PASS</strong>、安全/引导/2FA 集成（<code>onboarding</code>/<code>securityRegression</code>/<code>twoFactor</code>）<strong>21/21 PASS</strong>、前端 Vitest <strong>43/43 PASS</strong>、<code>vite build</code> 通过、全仓 ESLint <strong>0 errors</strong>；主库 <code>freight</code> 保持 <code>Users=0 / SequelizeMeta=9 / Roles=6</code>。
+      </div>
+    </section>
+
+    <section id="acceptance">
+      <h2>12. 验收标准、残余风险与一键复跑手册</h2>
+      <pre># 在 freight-system 根目录一键执行全部极端场景回归（需本地 PG 16 已启动）
+npm run test:extreme
+
+# 常规全量门禁
+npm --prefix backend run test:unit
+npm --prefix frontend test
+npm --prefix frontend run build
+npm run lint</pre>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">已达成的验收标准（Definition of Done）</div>
+          <ul>
+            <li>全部 4 套后端极端套件 <strong>28/28 通过</strong>、104/104 单元回归通过、前端 43/43 Vitest 通过。</li>
+            <li>全仓 ESLint <strong>0 错误</strong>，<code>vite build</code> 生产构建通过。</li>
+            <li>实机浏览器巡检覆盖 5 角色与 30+ 路由，无 5xx 与控制台报错，发现的 UI/体验问题已修复。</li>
+            <li>主库 <code>freight</code> 保持纯净初始态。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title">残余建议与后续演进</div>
+          <ul>
+            <li>本轮按对齐范围暂未模拟企微/钉钉/飞书真实回调重放与大额放单 TOTP 绕过，启用外部 IM 前可单独补专项套件。</li>
+            <li>历史测试 <code>securityP0/P1/P1Low</code> 中有少量依赖已移除旧端点（如 <code>/tasks/todo</code>、<code>/metrics</code>），建议后续按 v1.2 接口面清理归档。</li>
+            <li>本次前端已修复窄屏换行/溢出，若后续面向平板/小屏重度办公，建议再做一轮 <code>1024px/768px</code> 视觉回归截图。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const chips = document.querySelectorAll('#ledgerFilters .chip');
+  const rows = document.querySelectorAll('#ledgerTable tbody tr');
+  chips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      chips.forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+      const f = chip.dataset.filter;
+      rows.forEach((r) => {
+        r.style.display = f === 'all' || r.dataset.sev === f ? '' : 'none';
+      });
+    });
+  });
+
+  const navLinks = document.querySelectorAll('aside.toc nav a');
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        navLinks.forEach((a) => {
+          a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id);
+        });
+      });
+    },
+    { rootMargin: '-20% 0px -65% 0px' }
+  );
+  document.querySelectorAll('main section[id]').forEach((s) => observer.observe(s));
+</script>
+</body>
+</html>

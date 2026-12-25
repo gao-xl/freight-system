@@ -233,12 +233,42 @@
           </template>
         </el-table-column>
         <el-table-column
+          label="评分 / 合同"
+          width="150"
+        >
+          <template #default="{ row }">
+            <div style="font-size: 12px; line-height: 1.5">
+              <span v-if="row.rating">{{ '★'.repeat(row.rating) }}</span>
+              <span
+                v-else
+                class="text-muted"
+                >未评分</span
+              >
+              <div v-if="row.contractExpireAt">
+                <el-tag
+                  size="small"
+                  :type="contractTagType(row.contractExpireAt)"
+                >
+                  {{ String(row.contractExpireAt).slice(0, 10) }}
+                </el-tag>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column
           label="管理操作"
-          width="170"
+          width="215"
           fixed="right"
           align="right"
         >
           <template #default="{ row }">
+            <el-button
+              link
+              type="info"
+              size="small"
+              @click="openOverview(row)"
+              >360°</el-button
+            >
             <el-button
               link
               type="primary"
@@ -375,6 +405,31 @@
               />
             </el-form-item>
           </el-col>
+          <el-col :span="12">
+            <el-form-item label="合同到期日">
+              <el-date-picker
+                v-model="form.contractExpireAt"
+                type="date"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="合作评分(1-5)">
+              <el-rate v-model="form.rating" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="收款账户(JSON)">
+              <el-input
+                v-model="bankAccountsText"
+                type="textarea"
+                :rows="3"
+                placeholder='示例：[{"currency":"USD","bankName":"HSBC","accountNo":"123","swift":"HSBCHKHH"}]'
+              />
+            </el-form-item>
+          </el-col>
           <el-col :span="24">
             <el-form-item label="经营地址">
               <el-input
@@ -479,13 +534,97 @@
         >
       </template>
     </el-dialog>
+
+    <!-- 供应商 360° 应付概览抽屉 -->
+    <el-drawer
+      v-model="ovDrawer"
+      :title="`供应商 360° 概览 - ${ovData?.supplier?.name || ''}`"
+      size="460px"
+    >
+      <div
+        v-if="ovData"
+        style="display: flex; flex-direction: column; gap: 14px"
+      >
+        <el-descriptions
+          :column="1"
+          border
+          size="small"
+        >
+          <el-descriptions-item label="合同状态">
+            {{
+              {
+                none: '未维护到期日',
+                valid: '有效',
+                expiring_soon: '30 天内到期',
+                expired: '已过期',
+              }[ovData.contractStatus] || ovData.contractStatus
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="分币种未付应付">
+            {{
+              Object.keys(ovData.payableByCurrency || {}).length
+                ? Object.entries(ovData.payableByCurrency)
+                    .map(([c, v]) => `${c} ${v}`)
+                    .join(' / ')
+                : '无未付余额'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="应付账龄">
+            未到期 {{ ovData.aging?.current || 0 }} / 1-30天 {{ ovData.aging?.d1_30 || 0 }} /
+            31-60天 {{ ovData.aging?.d31_60 || 0 }} / 61天+ {{ ovData.aging?.d61Plus || 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item label="关联客户互抵">
+            <span v-if="ovData.linkedCustomer">
+              {{ ovData.linkedCustomer.name }}（应收：{{
+                Object.entries(ovData.linkedReceivableByCurrency || {})
+                  .map(([c, v]) => `${c} ${v}`)
+                  .join(' / ') || '0'
+              }}）
+            </span>
+            <span v-else>未关联同主体客户</span>
+          </el-descriptions-item>
+        </el-descriptions>
+        <div>
+          <h4 style="margin: 0 0 8px">常用收款账户 (SWIFT / 银行账号)</h4>
+          <el-table
+            :data="ovData.bankAccounts || []"
+            size="small"
+            border
+          >
+            <el-table-column
+              prop="currency"
+              label="币种"
+              width="70"
+            />
+            <el-table-column
+              prop="bankName"
+              label="开户行"
+            />
+            <el-table-column
+              prop="accountNo"
+              label="账号"
+            />
+            <el-table-column
+              prop="swift"
+              label="SWIFT"
+              width="105"
+            />
+          </el-table>
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { supplierAPI, supplierImportAPI, supplierImportTemplateAPI } from '@/api';
+import {
+  supplierAPI,
+  supplierOverviewAPI,
+  supplierImportAPI,
+  supplierImportTemplateAPI,
+} from '@/api';
 import { SUPPLIER_CATEGORY, dictText } from '@/utils/dicts';
 import { useImport } from '@/composables/useImport';
 
@@ -496,7 +635,21 @@ const total = ref(0);
 const query = reactive({ page: 1, pageSize: 10, keyword: '', category: '', status: '' });
 const dialogVisible = ref(false);
 const form = ref({});
+const bankAccountsText = ref('');
+const ovDrawer = ref(false);
+const ovData = ref(null);
 const multiple = ref([]);
+
+function contractTagType(d) {
+  const days = Math.ceil((new Date(d).getTime() - Date.now()) / (24 * 3600 * 1000));
+  if (days < 0) return 'danger';
+  if (days <= 30) return 'warning';
+  return 'success';
+}
+async function openOverview(row) {
+  ovData.value = await supplierOverviewAPI(row.id);
+  ovDrawer.value = true;
+}
 
 // 顶部轻量 KPI 统计
 const topStats = computed(() => {
@@ -565,16 +718,33 @@ async function load(page) {
 }
 
 function openDialog(row) {
-  form.value = row ? { ...row } : { category: 'carrier', status: 'active' };
+  form.value = row ? { ...row } : { category: 'carrier', status: 'active', rating: 3 };
+  bankAccountsText.value =
+    row && Array.isArray(row.bankAccounts) && row.bankAccounts.length
+      ? JSON.stringify(row.bankAccounts, null, 2)
+      : '';
   dialogVisible.value = true;
 }
 
 async function save() {
   if (!form.value.name) return ElMessage.warning('请填写供应商名称');
+  let bankAccounts = form.value.bankAccounts || null;
+  if (bankAccountsText.value.trim()) {
+    try {
+      const parsed = JSON.parse(bankAccountsText.value);
+      if (!Array.isArray(parsed)) return ElMessage.warning('收款账户必须是 JSON 数组');
+      bankAccounts = parsed;
+    } catch {
+      return ElMessage.warning('收款账户 JSON 格式无效');
+    }
+  } else {
+    bankAccounts = null;
+  }
   saving.value = true;
   try {
-    if (form.value.id) await supplierAPI.update(form.value.id, form.value);
-    else await supplierAPI.create(form.value);
+    const payload = { ...form.value, bankAccounts };
+    if (payload.id) await supplierAPI.update(payload.id, payload);
+    else await supplierAPI.create(payload);
     ElMessage.success('供应商档案保存成功');
     dialogVisible.value = false;
     load();

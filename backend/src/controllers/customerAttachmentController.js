@@ -105,7 +105,13 @@ const download = asyncHandler(async (req, res) => {
   if (!customer) return fail(res, '客户不存在或无权访问', 1, 404);
   const filePath = resolveUploadPath(att);
   if (!filePath || !fs.existsSync(filePath)) return fail(res, '文件不存在或不完整', 1, 404);
-  res.download(filePath, att.originalName || `attachment-${att.id}`);
+  const fileName = att.originalName || `attachment-${att.id}`;
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+  );
+  res.download(filePath, fileName);
 });
 
 // 删除：DELETE /customers/attachments/:id

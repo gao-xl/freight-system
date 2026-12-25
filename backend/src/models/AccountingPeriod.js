@@ -19,7 +19,13 @@ const AccountingPeriod = sequelize.define(
     received: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
     paid: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
     balance: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
-    profit: { type: DataTypes.DECIMAL(11, 2), defaultValue: 0 },
+    profit: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
+    currencySnapshot: { type: DataTypes.JSONB, allowNull: true }, // 分币种汇总快照
+    cashReceived: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 }, // 当期实收现金流
+    cashPaid: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 }, // 当期实付现金流
+    // 开启信息
+    openedBy: { type: DataTypes.INTEGER, allowNull: true },
+    openedAt: { type: DataTypes.DATE, allowNull: true },
     // 结账信息
     closedBy: { type: DataTypes.INTEGER },
     closedAt: { type: DataTypes.DATE },
@@ -32,6 +38,8 @@ const AccountingPeriod = sequelize.define(
     unlockedBy: { type: DataTypes.INTEGER },
     unlockedAt: { type: DataTypes.DATE },
     unlockReason: { type: DataTypes.TEXT },
+    reopenCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   },
   { timestamps: true, indexes: [{ fields: ['periodCode'] }, { fields: ['year', 'month'] }] }
 );

@@ -23,6 +23,7 @@ const env = {
   DB_USER: process.env.TEST_DB_USER || 'freight',
   DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   PORT,
+  INTRANET_SKIP_LOGIN_2FA: 'false',
   PORT_SVC_URL: '',
   CUSTOMS_SVC_URL: '',
   FINANCE_SVC_URL: '',
@@ -226,8 +227,15 @@ describe('S4 二次认证', () => {
     const nodemailer = require('nodemailer');
     const { CompanyProfile } = require('../src/models');
     const svc = require('../src/services/twoFactorService');
-    mock.method(CompanyProfile, 'findOne', async () => ({ smtpHost: 'smtp.example.com', smtpPort: 465, smtpUser: 'u', smtpPassEnc: '' }));
-    mock.method(nodemailer, 'createTransport', () => ({ sendMail: async () => ({ messageId: 'ok' }) }));
+    mock.method(CompanyProfile, 'findOne', async () => ({
+      smtpHost: 'smtp.example.com',
+      smtpPort: 465,
+      smtpUser: 'u',
+      smtpPassEnc: '',
+    }));
+    mock.method(nodemailer, 'createTransport', () => ({
+      sendMail: async () => ({ messageId: 'ok' }),
+    }));
     const user = { id: 99999, email: '2fa@example.com' };
     const first = await svc.sendEmailCode(user, { purpose: '登录' });
     assert.equal(first.sent, true);

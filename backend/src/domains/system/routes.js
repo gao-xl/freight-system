@@ -1,5 +1,6 @@
 'use strict';
 
+const path = require('path');
 const multer = require('multer');
 const os = require('os');
 const router = require('express').Router();
@@ -10,6 +11,7 @@ const {
   requireReauthIfEnabled,
 } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
+const { enforceUploadedFileMagic } = require('../../utils/fileMagic');
 const S = require('../../validation/schemas');
 
 const dashboard = require('../../controllers/dashboardController');
@@ -21,6 +23,9 @@ const searchCtrl = require('../../controllers/searchController');
 const numberSegment = require('../../controllers/numberSegmentController');
 const onboarding = require('../../controllers/onboardingController');
 const backupCtrl = require('../../controllers/backupController');
+const uiConfigCtrl = require('../../controllers/uiConfigController');
+const workbenchCtrl = require('../../controllers/workbenchController');
+const licenseCtrl = require('../../controllers/licenseController');
 
 // 备份恢复上传：落盘到系统临时目录，仅接受 pg_dump tar 与 SQL 格式
 const RESTORE_EXT = new Set(['.tar.gz', '.sql', '.gz', '.pg']);
@@ -36,7 +41,12 @@ function restoreFileFilter(req, file, cb) {
 const restoreUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, os.tmpdir()),
-    filename: (req, file, cb) => cb(null, `freight-restore-${Date.now()}-${file.originalname}`),
+    filename: (req, file, cb) => {
+      const safeName = path
+        .basename(String((file && file.originalname) || 'backup.sql'))
+        .replace(/[^a-zA-Z0-9._-]/g, '_');
+      cb(null, `freight-restore-${Date.now()}-${safeName || 'backup.sql'}`);
+    },
   }),
   limits: { fileSize: 512 * 1024 * 1024 },
   fileFilter: restoreFileFilter,
@@ -51,6 +61,28 @@ router.get('/dashboard/metrics', guard('dashboard', 'read'), dashboard.metrics);
 router.get('/dashboard/aging', guard('dashboard', 'read'), dashboard.aging);
 router.get('/dashboard/sales-performance', guard('dashboard', 'read'), dashboard.salesPerformance);
 router.get('/dashboard/team-workload', guard('dashboard', 'read'), dashboard.teamWorkload);
+
+// v1.2 五大岗位工作台聚合接口 & 双层模块装配中心配置
+router.get('/workbench/:roleCode', authRequired, workbenchCtrl.getWorkbench);
+router.get('/system/ui-config', authRequired, uiConfigCtrl.getConfig);
+router.put(
+  '/system/ui-config/modules',
+  authRequired,
+  requirePermission('system', '*'),
+  uiConfigCtrl.updateModules
+);
+router.put(
+  '/system/ui-config/roles/:code',
+  authRequired,
+  requirePermission('system', '*'),
+  uiConfigCtrl.updateRoleConfig
+);
+router.post(
+  '/system/ui-config/reset',
+  authRequired,
+  requirePermission('system', '*'),
+  uiConfigCtrl.resetConfig
+);
 
 // 初始化与引导（init-status / setup-admin 为公开端点，由全局中间件白名单放行）
 router.get('/system/init-status', onboarding.initStatus);
@@ -68,6 +100,30 @@ router.delete(
   onboarding.removeDemoData
 );
 router.get('/onboarding/status', authRequired, onboarding.status);
+router.get(
+  '/onboarding/config',
+  authRequired,
+  requirePermission('system', '*'),
+  onboarding.getConfig
+);
+router.put(
+  '/onboarding/company',
+  authRequired,
+  requirePermission('system', '*'),
+  onboarding.saveCompany
+);
+router.put(
+  '/onboarding/finance-presets',
+  authRequired,
+  requirePermission('system', '*'),
+  onboarding.saveFinancePresets
+);
+router.post(
+  '/onboarding/complete',
+  authRequired,
+  requirePermission('system', '*'),
+  onboarding.complete
+);
 router.post(
   '/onboarding/demo-data',
   authRequired,
@@ -80,7 +136,12 @@ router.delete(
   requirePermission('system', '*'),
   onboarding.removeDemoData
 );
-router.post('/onboarding/wizard/done', authRequired, onboarding.wizardDone);
+router.post(
+  '/onboarding/wizard/done',
+  authRequired,
+  requirePermission('system', '*'),
+  onboarding.wizardDone
+);
 
 // 系统健康、默认设置、安全与备份
 router.get('/system/health', authRequired, requirePermission('system', '*'), system.health);
@@ -103,14 +164,28 @@ router.put(
   '/system/security-settings',
   authRequired,
   requirePermission('system', '*'),
+  requireReauthIfEnabled,
   system.putSecuritySettings
 );
-router.post(
-  '/system/smtp-test',
+router.get(
+  '/system/alert-config',
   authRequired,
   requirePermission('system', '*'),
-  system.smtpTest
+  system.getAlertConfig
 );
+router.put(
+  '/system/alert-config',
+  authRequired,
+  requirePermission('system', '*'),
+  system.putAlertConfig
+);
+router.post(
+  '/system/alert-config/test',
+  authRequired,
+  requirePermission('system', '*'),
+  system.testAlertConfig
+);
+router.post('/system/smtp-test', authRequired, requirePermission('system', '*'), system.smtpTest);
 router.post('/system/backup', authRequired, requirePermission('system', '*'), backupCtrl.backup);
 router.get('/system/backup/list', authRequired, requirePermission('system', '*'), backupCtrl.list);
 router.delete(
@@ -124,6 +199,7 @@ router.post(
   authRequired,
   requirePermission('system', '*'),
   restoreUpload.single('file'),
+  enforceUploadedFileMagic,
   backupCtrl.inspect
 );
 router.get(
@@ -136,7 +212,9 @@ router.post(
   '/system/restore',
   authRequired,
   requirePermission('system', '*'),
+  requireReauthIfEnabled,
   restoreUpload.single('file'),
+  enforceUploadedFileMagic,
   backupCtrl.restore
 );
 router.post('/system/client-error', system.clientError);
@@ -297,18 +375,21 @@ router.post(
   '/company-accounts',
   authRequired,
   requirePermission('system', 'company'),
+  requireReauthIfEnabled,
   company.createAccount
 );
 router.put(
   '/company-accounts/:id',
   authRequired,
   requirePermission('system', 'company'),
+  requireReauthIfEnabled,
   company.updateAccount
 );
 router.delete(
   '/company-accounts/:id',
   authRequired,
   requirePermission('system', 'company'),
+  requireReauthIfEnabled,
   company.removeAccount
 );
 router.get(
@@ -334,6 +415,33 @@ router.delete(
   authRequired,
   requirePermission('system', 'company'),
   company.removeTitle
+);
+
+// 商业授权（离线 Ed25519 License 查看 / 激活 / 恢复社区版）
+router.get('/system/license', authRequired, licenseCtrl.getStatus);
+router.post(
+  '/system/license/activate',
+  authRequired,
+  requirePermission('system', '*'),
+  licenseCtrl.activate
+);
+router.delete(
+  '/system/license',
+  authRequired,
+  requirePermission('system', '*'),
+  licenseCtrl.remove
+);
+router.get(
+  '/system/diagnostics/byok',
+  authRequired,
+  requirePermission('system', '*'),
+  system.byokDiagnostics
+);
+router.get(
+  '/system/diagnostics/bundle',
+  authRequired,
+  requirePermission('system', '*'),
+  system.supportBundle
 );
 
 module.exports = router;

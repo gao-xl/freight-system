@@ -9,7 +9,7 @@ module.exports = {
       name: { type: Sequelize.STRING(50), allowNull: false },
       description: { type: Sequelize.STRING(255) },
       isSystem: { type: Sequelize.BOOLEAN, defaultValue: false },
-      dataScope: { type: Sequelize.ENUM("all", "group", "self"), defaultValue: "all" },
+      dataScope: { type: Sequelize.ENUM('all', 'group', 'self'), defaultValue: 'all' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
@@ -28,7 +28,7 @@ module.exports = {
       code: { type: Sequelize.STRING(30), unique: true },
       description: { type: Sequelize.STRING(255) },
       ownerId: { type: Sequelize.INTEGER },
-      status: { type: Sequelize.ENUM("active", "disabled"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'disabled'), defaultValue: 'active' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
@@ -43,10 +43,10 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('PortMasters', ["enabled","sort"]);
+    await queryInterface.addIndex('PortMasters', ['enabled', 'sort']);
     await queryInterface.createTable('FlowNodes', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      bizType: { type: Sequelize.ENUM("import", "export"), allowNull: false },
+      bizType: { type: Sequelize.ENUM('import', 'export'), allowNull: false },
       nodeCode: { type: Sequelize.STRING(40), allowNull: false },
       nodeName: { type: Sequelize.STRING(50), allowNull: false },
       sort: { type: Sequelize.INTEGER, defaultValue: 0 },
@@ -57,18 +57,18 @@ module.exports = {
     });
     await queryInterface.createTable('CompanyProfiles', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      companyName: { type: Sequelize.STRING(120), allowNull: false, defaultValue: "" },
-      shortName: { type: Sequelize.STRING(60), defaultValue: "" },
-      enName: { type: Sequelize.STRING(200), defaultValue: "" },
-      legalPerson: { type: Sequelize.STRING(50), defaultValue: "" },
-      taxNo: { type: Sequelize.STRING(50), defaultValue: "" },
-      address: { type: Sequelize.STRING(255), defaultValue: "" },
-      phone: { type: Sequelize.STRING(50), defaultValue: "" },
-      fax: { type: Sequelize.STRING(50), defaultValue: "" },
-      email: { type: Sequelize.STRING(100), defaultValue: "" },
-      website: { type: Sequelize.STRING(100), defaultValue: "" },
+      companyName: { type: Sequelize.STRING(120), allowNull: false, defaultValue: '' },
+      shortName: { type: Sequelize.STRING(60), defaultValue: '' },
+      enName: { type: Sequelize.STRING(200), defaultValue: '' },
+      legalPerson: { type: Sequelize.STRING(50), defaultValue: '' },
+      taxNo: { type: Sequelize.STRING(50), defaultValue: '' },
+      address: { type: Sequelize.STRING(255), defaultValue: '' },
+      phone: { type: Sequelize.STRING(50), defaultValue: '' },
+      fax: { type: Sequelize.STRING(50), defaultValue: '' },
+      email: { type: Sequelize.STRING(100), defaultValue: '' },
+      website: { type: Sequelize.STRING(100), defaultValue: '' },
       description: { type: Sequelize.TEXT },
-      defaultCurrency: { type: Sequelize.STRING(10), allowNull: false, defaultValue: "CNY" },
+      defaultCurrency: { type: Sequelize.STRING(10), allowNull: false, defaultValue: 'CNY' },
       security2faEnabled: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
       securityEmailEnabled: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
       securityTotpEnabled: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
@@ -86,10 +86,13 @@ module.exports = {
       accountNo: { type: Sequelize.STRING(50), allowNull: false },
       bankName: { type: Sequelize.STRING(120) },
       bankBranch: { type: Sequelize.STRING(200) },
-      currency: { type: Sequelize.ENUM("CNY", "USD", "EUR", "HKD", "JPY", "OTHER"), defaultValue: "CNY" },
-      accountType: { type: Sequelize.ENUM("receive", "pay", "both"), defaultValue: "receive" },
+      currency: {
+        type: Sequelize.ENUM('CNY', 'USD', 'EUR', 'HKD', 'JPY', 'OTHER'),
+        defaultValue: 'CNY',
+      },
+      accountType: { type: Sequelize.ENUM('receive', 'pay', 'both'), defaultValue: 'receive' },
       isDefault: { type: Sequelize.BOOLEAN, defaultValue: false },
-      status: { type: Sequelize.ENUM("active", "disabled"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'disabled'), defaultValue: 'active' },
       remark: { type: Sequelize.STRING(255) },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
@@ -103,21 +106,23 @@ module.exports = {
       bankName: { type: Sequelize.STRING(120) },
       accountNo: { type: Sequelize.STRING(50) },
       isDefault: { type: Sequelize.BOOLEAN, defaultValue: false },
-      status: { type: Sequelize.ENUM("active", "disabled"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'disabled'), defaultValue: 'active' },
       remark: { type: Sequelize.STRING(255) },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
     await queryInterface.createTable('ExchangeRates', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      baseCurrency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      baseCurrency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       targetCurrency: { type: Sequelize.STRING(10) },
       rate: { type: Sequelize.DECIMAL(20, 6) },
       rateDate: { type: Sequelize.DATEONLY },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('ExchangeRates', ["baseCurrency","targetCurrency","rateDate"], { unique: true });
+    await queryInterface.addIndex('ExchangeRates', ['baseCurrency', 'targetCurrency', 'rateDate'], {
+      unique: true,
+    });
     await queryInterface.createTable('AccountingPeriods', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       periodCode: { type: Sequelize.STRING(7), allowNull: false, unique: true },
@@ -125,7 +130,7 @@ module.exports = {
       month: { type: Sequelize.INTEGER, allowNull: false },
       startDate: { type: Sequelize.DATEONLY },
       endDate: { type: Sequelize.DATEONLY },
-      status: { type: Sequelize.ENUM("open", "closed", "locked"), defaultValue: "open" },
+      status: { type: Sequelize.ENUM('open', 'closed', 'locked'), defaultValue: 'open' },
       receivable: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       payable: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       received: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
@@ -144,8 +149,8 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('AccountingPeriods', ["periodCode"]);
-    await queryInterface.addIndex('AccountingPeriods', ["year","month"]);
+    await queryInterface.addIndex('AccountingPeriods', ['periodCode']);
+    await queryInterface.addIndex('AccountingPeriods', ['year', 'month']);
     await queryInterface.createTable('NumberSegments', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       bizType: { type: Sequelize.STRING(30), allowNull: false },
@@ -160,8 +165,8 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('NumberSegments', ["bizType"]);
-    await queryInterface.addIndex('NumberSegments', ["bizType","prefix"], { unique: true });
+    await queryInterface.addIndex('NumberSegments', ['bizType']);
+    await queryInterface.addIndex('NumberSegments', ['bizType', 'prefix'], { unique: true });
     await queryInterface.createTable('DemoDataLogs', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       batchId: { type: Sequelize.STRING(64), allowNull: false, unique: true },
@@ -184,13 +189,13 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('AuditLogs', ["module"]);
-    await queryInterface.addIndex('AuditLogs', ["username"]);
-    await queryInterface.addIndex('AuditLogs', ["createdAt"]);
+    await queryInterface.addIndex('AuditLogs', ['module']);
+    await queryInterface.addIndex('AuditLogs', ['username']);
+    await queryInterface.addIndex('AuditLogs', ['createdAt']);
     await queryInterface.createTable('FeeTemplates', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       name: { type: Sequelize.STRING(100), allowNull: false },
-      items: { type: Sequelize.TEXT, allowNull: false, defaultValue: "[]" },
+      items: { type: Sequelize.TEXT, allowNull: false, defaultValue: '[]' },
       remark: { type: Sequelize.STRING(255) },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
@@ -201,12 +206,15 @@ module.exports = {
     await queryInterface.createTable('QuotationTemplates', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       name: { type: Sequelize.STRING(100), allowNull: false },
-      type: { type: Sequelize.ENUM("import", "export", "transit"), defaultValue: "export" },
-      mode: { type: Sequelize.ENUM("sea", "air", "land", "rail"), defaultValue: "sea" },
-      serviceType: { type: Sequelize.ENUM("fcl", "lcl", "charter", "express"), defaultValue: "fcl" },
+      type: { type: Sequelize.ENUM('import', 'export', 'transit'), defaultValue: 'export' },
+      mode: { type: Sequelize.ENUM('sea', 'air', 'land', 'rail'), defaultValue: 'sea' },
+      serviceType: {
+        type: Sequelize.ENUM('fcl', 'lcl', 'charter', 'express'),
+        defaultValue: 'fcl',
+      },
       originPort: { type: Sequelize.STRING(50) },
       destPort: { type: Sequelize.STRING(50) },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       items: { type: Sequelize.TEXT },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
@@ -218,19 +226,27 @@ module.exports = {
       username: { type: Sequelize.STRING(50), allowNull: false, unique: true },
       password: { type: Sequelize.STRING(255), allowNull: false },
       name: { type: Sequelize.STRING(50), allowNull: false },
-      role: { type: Sequelize.ENUM("admin", "manager", "operator", "finance", "viewer", "customer"), defaultValue: "operator" },
+      role: {
+        type: Sequelize.ENUM('admin', 'manager', 'operator', 'finance', 'viewer', 'customer'),
+        defaultValue: 'operator',
+      },
       email: { type: Sequelize.STRING(100) },
       phone: { type: Sequelize.STRING(30) },
-      status: { type: Sequelize.ENUM("active", "disabled"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'disabled'), defaultValue: 'active' },
       lastLoginAt: { type: Sequelize.DATE },
-      groupId: { type: Sequelize.INTEGER, references: { model: 'Groups', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      groupId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Groups', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       customerId: { type: Sequelize.INTEGER },
       tokenVersion: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
       mustChangePassword: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
       loginFails: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
       lockedUntil: { type: Sequelize.DATE },
       twoFactorEnabled: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
-      twoFactorType: { type: Sequelize.ENUM("totp", "email") },
+      twoFactorType: { type: Sequelize.ENUM('totp', 'email') },
       totpSecretEnc: { type: Sequelize.STRING(255) },
       totpVerifiedAt: { type: Sequelize.DATE },
       backupCodesEnc: { type: Sequelize.TEXT },
@@ -245,20 +261,23 @@ module.exports = {
       code: { type: Sequelize.STRING(30), allowNull: false, unique: true },
       name: { type: Sequelize.STRING(100), allowNull: false },
       shortName: { type: Sequelize.STRING(50) },
-      type: { type: Sequelize.ENUM("shipper", "consignee", "forwarder", "importer", "exporter", "other"), defaultValue: "shipper" },
-      level: { type: Sequelize.ENUM("A", "B", "C", "D"), defaultValue: "B" },
+      type: {
+        type: Sequelize.ENUM('shipper', 'consignee', 'forwarder', 'importer', 'exporter', 'other'),
+        defaultValue: 'shipper',
+      },
+      level: { type: Sequelize.ENUM('A', 'B', 'C', 'D'), defaultValue: 'B' },
       contact: { type: Sequelize.STRING(50) },
       phone: { type: Sequelize.STRING(30) },
       email: { type: Sequelize.STRING(100) },
       address: { type: Sequelize.STRING(255) },
       creditLimit: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
-      creditCurrency: { type: Sequelize.STRING(10), defaultValue: "CNY" },
+      creditCurrency: { type: Sequelize.STRING(10), defaultValue: 'CNY' },
       paymentTermDays: { type: Sequelize.INTEGER, defaultValue: 30 },
       paymentTerms: { type: Sequelize.INTEGER, defaultValue: 30 },
       businessScope: { type: Sequelize.STRING(255) },
       taxNo: { type: Sequelize.STRING(50) },
       remark: { type: Sequelize.TEXT },
-      status: { type: Sequelize.ENUM("active", "inactive"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'inactive'), defaultValue: 'active' },
       lastFollowAt: { type: Sequelize.DATE },
       nextFollowAt: { type: Sequelize.DATE },
       customFields: { type: Sequelize.TEXT },
@@ -270,13 +289,16 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Customers', ["status"]);
-    await queryInterface.addIndex('Customers', ["groupId"]);
+    await queryInterface.addIndex('Customers', ['status']);
+    await queryInterface.addIndex('Customers', ['groupId']);
     await queryInterface.createTable('Suppliers', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       code: { type: Sequelize.STRING(30), allowNull: false, unique: true },
       name: { type: Sequelize.STRING(100), allowNull: false },
-      category: { type: Sequelize.ENUM("carrier", "airline", "customs_broker", "truck", "warehouse", "other"), defaultValue: "carrier" },
+      category: {
+        type: Sequelize.ENUM('carrier', 'airline', 'customs_broker', 'truck', 'warehouse', 'other'),
+        defaultValue: 'carrier',
+      },
       contact: { type: Sequelize.STRING(50) },
       phone: { type: Sequelize.STRING(30) },
       email: { type: Sequelize.STRING(100) },
@@ -285,7 +307,7 @@ module.exports = {
       contractNo: { type: Sequelize.STRING(50) },
       paymentTerms: { type: Sequelize.STRING(100) },
       remark: { type: Sequelize.TEXT },
-      status: { type: Sequelize.ENUM("active", "inactive"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'inactive'), defaultValue: 'active' },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
       version: { type: Sequelize.INTEGER, defaultValue: 0 },
@@ -298,40 +320,93 @@ module.exports = {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       name: { type: Sequelize.STRING(50), allowNull: false },
       code: { type: Sequelize.STRING(30), unique: true },
-      parentId: { type: Sequelize.INTEGER, defaultValue: 0, references: { model: 'Departments', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      leaderId: { type: Sequelize.INTEGER, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      parentId: {
+        type: Sequelize.INTEGER,
+        defaultValue: 0,
+        references: { model: 'Departments', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      leaderId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Users', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       sort: { type: Sequelize.INTEGER, defaultValue: 0 },
-      status: { type: Sequelize.ENUM("active", "disabled"), defaultValue: "active" },
+      status: { type: Sequelize.ENUM('active', 'disabled'), defaultValue: 'active' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
     await queryInterface.createTable('UserRoles', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      roleId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      userId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Users', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      roleId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Roles', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
     await queryInterface.addIndex('UserRoles', ['userId', 'roleId'], { unique: true });
     await queryInterface.createTable('RolePermissions', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      roleId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Roles', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      permissionId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Permissions', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      roleId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Roles', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      permissionId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Permissions', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
     await queryInterface.addIndex('RolePermissions', ['roleId', 'permissionId'], { unique: true });
     await queryInterface.createTable('UserGroups', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      groupId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Groups', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      userId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Users', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      groupId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Groups', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
     await queryInterface.addIndex('UserGroups', ['userId', 'groupId'], { unique: true });
     await queryInterface.createTable('Sessions', {
       id: { type: Sequelize.UUID, primaryKey: true, defaultValue: Sequelize.UUIDV4 },
-      userId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      userId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Users', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       tokenHash: { type: Sequelize.STRING(64), allowNull: false },
       ver: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
       deviceLabel: { type: Sequelize.STRING(100) },
@@ -344,21 +419,51 @@ module.exports = {
     });
     await queryInterface.createTable('CustomerFollows', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      operatorId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'RESTRICT' },
-      type: { type: Sequelize.ENUM("call", "visit", "email", "wechat", "quotation", "order", "meeting", "other"), defaultValue: "call" },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      operatorId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Users', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT',
+      },
+      type: {
+        type: Sequelize.ENUM(
+          'call',
+          'visit',
+          'email',
+          'wechat',
+          'quotation',
+          'order',
+          'meeting',
+          'other'
+        ),
+        defaultValue: 'call',
+      },
       content: { type: Sequelize.TEXT, allowNull: false },
       nextFollowAt: { type: Sequelize.DATE },
-      status: { type: Sequelize.ENUM("open", "done"), defaultValue: "done" },
+      status: { type: Sequelize.ENUM('open', 'done'), defaultValue: 'done' },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('CustomerFollows', ["customerId"]);
-    await queryInterface.addIndex('CustomerFollows', ["operatorId"]);
-    await queryInterface.addIndex('CustomerFollows', ["nextFollowAt"]);
+    await queryInterface.addIndex('CustomerFollows', ['customerId']);
+    await queryInterface.addIndex('CustomerFollows', ['operatorId']);
+    await queryInterface.addIndex('CustomerFollows', ['nextFollowAt']);
     await queryInterface.createTable('Contacts', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       name: { type: Sequelize.STRING(50), allowNull: false },
       position: { type: Sequelize.STRING(50) },
       department: { type: Sequelize.STRING(50) },
@@ -367,7 +472,7 @@ module.exports = {
       email: { type: Sequelize.STRING(100) },
       wechat: { type: Sequelize.STRING(50) },
       isPrimary: { type: Sequelize.BOOLEAN, defaultValue: false },
-      language: { type: Sequelize.STRING(20), defaultValue: "cn" },
+      language: { type: Sequelize.STRING(20), defaultValue: 'cn' },
       remark: { type: Sequelize.STRING(255) },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
@@ -376,11 +481,17 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Contacts', ["customerId"]);
+    await queryInterface.addIndex('Contacts', ['customerId']);
     await queryInterface.createTable('CustomerAttachments', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      category: { type: Sequelize.STRING(30), defaultValue: "other" },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      category: { type: Sequelize.STRING(30), defaultValue: 'other' },
       title: { type: Sequelize.STRING(100) },
       filePath: { type: Sequelize.STRING(255), allowNull: false },
       originalName: { type: Sequelize.STRING(200) },
@@ -394,14 +505,23 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('CustomerAttachments', ["customerId"]);
+    await queryInterface.addIndex('CustomerAttachments', ['customerId']);
     await queryInterface.createTable('Quotations', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       quoteNo: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'RESTRICT' },
-      type: { type: Sequelize.ENUM("import", "export", "transit"), defaultValue: "export" },
-      mode: { type: Sequelize.ENUM("sea", "air", "land", "rail"), defaultValue: "sea" },
-      serviceType: { type: Sequelize.ENUM("fcl", "lcl", "charter", "express"), defaultValue: "fcl" },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT',
+      },
+      type: { type: Sequelize.ENUM('import', 'export', 'transit'), defaultValue: 'export' },
+      mode: { type: Sequelize.ENUM('sea', 'air', 'land', 'rail'), defaultValue: 'sea' },
+      serviceType: {
+        type: Sequelize.ENUM('fcl', 'lcl', 'charter', 'express'),
+        defaultValue: 'fcl',
+      },
       originPort: { type: Sequelize.STRING(50) },
       destPort: { type: Sequelize.STRING(50) },
       originPlace: { type: Sequelize.STRING(100) },
@@ -410,12 +530,15 @@ module.exports = {
       cargoWeight: { type: Sequelize.DECIMAL(12, 2) },
       cargoVolume: { type: Sequelize.DECIMAL(12, 2) },
       packageCount: { type: Sequelize.INTEGER },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       costAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       profitAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       profitRate: { type: Sequelize.DECIMAL(6, 2), defaultValue: 0 },
-      status: { type: Sequelize.ENUM("draft", "sent", "confirmed", "converted", "expired", "cancelled"), defaultValue: "draft" },
+      status: {
+        type: Sequelize.ENUM('draft', 'sent', 'confirmed', 'converted', 'expired', 'cancelled'),
+        defaultValue: 'draft',
+      },
       validUntil: { type: Sequelize.DATEONLY },
       salesId: { type: Sequelize.INTEGER },
       remark: { type: Sequelize.TEXT },
@@ -427,21 +550,44 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Quotations', ["customerId"]);
-    await queryInterface.addIndex('Quotations', ["status"]);
+    await queryInterface.addIndex('Quotations', ['customerId']);
+    await queryInterface.addIndex('Quotations', ['status']);
     await queryInterface.createTable('QuotationItems', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      quotationId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Quotations', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      quotationId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Quotations', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       name: { type: Sequelize.STRING(100), allowNull: false },
-      category: { type: Sequelize.ENUM("ocean_freight", "air_freight", "local_charge", "customs_fee", "document_fee", "warehouse_fee", "transport_fee", "other"), defaultValue: "other" },
-      direction: { type: Sequelize.ENUM("revenue", "cost"), defaultValue: "revenue" },
+      category: {
+        type: Sequelize.ENUM(
+          'ocean_freight',
+          'air_freight',
+          'local_charge',
+          'customs_fee',
+          'document_fee',
+          'warehouse_fee',
+          'transport_fee',
+          'other'
+        ),
+        defaultValue: 'other',
+      },
+      direction: { type: Sequelize.ENUM('revenue', 'cost'), defaultValue: 'revenue' },
       unit: { type: Sequelize.STRING(20) },
       quantity: { type: Sequelize.DECIMAL(12, 2), defaultValue: 1 },
       unitPrice: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       amount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       costPrice: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       sortOrder: { type: Sequelize.INTEGER, defaultValue: 0 },
       isDemo: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
       createdAt: { type: Sequelize.DATE, allowNull: false },
@@ -450,11 +596,23 @@ module.exports = {
     await queryInterface.createTable('Orders', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       orderNo: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'RESTRICT' },
-      type: { type: Sequelize.ENUM("import", "export", "transit"), defaultValue: "export" },
-      mode: { type: Sequelize.ENUM("sea", "air", "land", "rail"), defaultValue: "sea" },
-      serviceType: { type: Sequelize.ENUM("fcl", "lcl", "charter", "express"), defaultValue: "fcl" },
-      status: { type: Sequelize.ENUM("draft", "confirmed", "in_progress", "completed", "cancelled"), defaultValue: "draft" },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT',
+      },
+      type: { type: Sequelize.ENUM('import', 'export', 'transit'), defaultValue: 'export' },
+      mode: { type: Sequelize.ENUM('sea', 'air', 'land', 'rail'), defaultValue: 'sea' },
+      serviceType: {
+        type: Sequelize.ENUM('fcl', 'lcl', 'charter', 'express'),
+        defaultValue: 'fcl',
+      },
+      status: {
+        type: Sequelize.ENUM('draft', 'confirmed', 'in_progress', 'completed', 'cancelled'),
+        defaultValue: 'draft',
+      },
       originPort: { type: Sequelize.STRING(50) },
       destPort: { type: Sequelize.STRING(50) },
       originPlace: { type: Sequelize.STRING(100) },
@@ -490,11 +648,19 @@ module.exports = {
       truckCompany: { type: Sequelize.STRING(100) },
       truckPlate: { type: Sequelize.STRING(30) },
       driverPhone: { type: Sequelize.STRING(30) },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
-      quotationId: { type: Sequelize.INTEGER, references: { model: 'Quotations', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      quotationId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Quotations', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       salesId: { type: Sequelize.INTEGER },
-      releaseStatus: { type: Sequelize.ENUM("none", "pending", "approved", "delivered"), defaultValue: "none" },
+      releaseStatus: {
+        type: Sequelize.ENUM('none', 'pending', 'approved', 'delivered'),
+        defaultValue: 'none',
+      },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
       remark: { type: Sequelize.TEXT },
@@ -504,51 +670,83 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Orders', ["customerId"]);
-    await queryInterface.addIndex('Orders', ["status"]);
-    await queryInterface.addIndex('Orders', ["createdAt"]);
-    await queryInterface.addIndex('Orders', ["groupId"]);
+    await queryInterface.addIndex('Orders', ['customerId']);
+    await queryInterface.addIndex('Orders', ['status']);
+    await queryInterface.addIndex('Orders', ['createdAt']);
+    await queryInterface.addIndex('Orders', ['groupId']);
     await queryInterface.createTable('OrderNodes', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       nodeCode: { type: Sequelize.STRING(40), allowNull: false },
-      status: { type: Sequelize.ENUM("pending", "done", "blocked"), defaultValue: "pending" },
+      status: { type: Sequelize.ENUM('pending', 'done', 'blocked'), defaultValue: 'pending' },
       doneAt: { type: Sequelize.DATE },
       remark: { type: Sequelize.TEXT },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('OrderNodes', ["orderId","nodeCode"], { unique: true });
+    await queryInterface.addIndex('OrderNodes', ['orderId', 'nodeCode'], { unique: true });
     await queryInterface.createTable('OrderContainers', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       containerNo: { type: Sequelize.STRING(20), allowNull: false },
       sealNo: { type: Sequelize.STRING(20) },
-      sizeType: { type: Sequelize.ENUM("20GP", "40GP", "40HQ", "45HQ", "20RF", "40RF"), defaultValue: "40HQ" },
+      sizeType: {
+        type: Sequelize.ENUM('20GP', '40GP', '40HQ', '45HQ', '20RF', '40RF'),
+        defaultValue: '40HQ',
+      },
       cargoDesc: { type: Sequelize.STRING(255) },
       weight: { type: Sequelize.DECIMAL(12, 2) },
       tareWeight: { type: Sequelize.DECIMAL(12, 2) },
       vgmWeight: { type: Sequelize.DECIMAL(12, 2) },
       volume: { type: Sequelize.DECIMAL(12, 2) },
       packageCount: { type: Sequelize.INTEGER },
-      status: { type: Sequelize.ENUM("planned", "gate_in", "loaded", "arrived", "delivered"), defaultValue: "planned" },
+      status: {
+        type: Sequelize.ENUM('planned', 'gate_in', 'loaded', 'arrived', 'delivered'),
+        defaultValue: 'planned',
+      },
       remark: { type: Sequelize.STRING(255) },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('OrderContainers', ["orderId"]);
+    await queryInterface.addIndex('OrderContainers', ['orderId']);
     await queryInterface.createTable('Bookings', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       bookingNo: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       vesselName: { type: Sequelize.STRING(80) },
       voyageNo: { type: Sequelize.STRING(40) },
       flightNo: { type: Sequelize.STRING(40) },
       containerType: { type: Sequelize.STRING(20) },
       containerQty: { type: Sequelize.INTEGER, defaultValue: 0 },
       teu: { type: Sequelize.DECIMAL(6, 2), defaultValue: 0 },
-      status: { type: Sequelize.ENUM("new", "confirmed", "loading", "shipped", "cancelled"), defaultValue: "new" },
+      status: {
+        type: Sequelize.ENUM('new', 'confirmed', 'loading', 'shipped', 'cancelled'),
+        defaultValue: 'new',
+      },
       bookingDate: { type: Sequelize.DATEONLY },
       etd: { type: Sequelize.DATEONLY },
       eta: { type: Sequelize.DATEONLY },
@@ -563,15 +761,39 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Bookings', ["orderId"]);
-    await queryInterface.addIndex('Bookings', ["status"]);
+    await queryInterface.addIndex('Bookings', ['orderId']);
+    await queryInterface.addIndex('Bookings', ['status']);
     await queryInterface.createTable('CustomsDeclarations', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       declNo: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      type: { type: Sequelize.ENUM("export_clearance", "import_clearance", "inspection"), defaultValue: "export_clearance" },
-      status: { type: Sequelize.ENUM("prepared", "submitted", "inspecting", "released", "rejected", "closed"), defaultValue: "prepared" },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      type: {
+        type: Sequelize.ENUM('export_clearance', 'import_clearance', 'inspection'),
+        defaultValue: 'export_clearance',
+      },
+      status: {
+        type: Sequelize.ENUM(
+          'prepared',
+          'submitted',
+          'inspecting',
+          'released',
+          'rejected',
+          'closed'
+        ),
+        defaultValue: 'prepared',
+      },
       customsNo: { type: Sequelize.STRING(50) },
       hsCode: { type: Sequelize.STRING(20) },
       customsValue: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
@@ -588,22 +810,43 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('CustomsDeclarations', ["orderId"]);
-    await queryInterface.addIndex('CustomsDeclarations', ["status"]);
+    await queryInterface.addIndex('CustomsDeclarations', ['orderId']);
+    await queryInterface.addIndex('CustomsDeclarations', ['status']);
     await queryInterface.createTable('Documents', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      docType: { type: Sequelize.ENUM("bl", "packing_list", "invoice", "certificate_of_origin", "insurance", "other"), defaultValue: "bl" },
+      docType: {
+        type: Sequelize.ENUM(
+          'bl',
+          'packing_list',
+          'invoice',
+          'certificate_of_origin',
+          'insurance',
+          'other'
+        ),
+        defaultValue: 'bl',
+      },
       docNo: { type: Sequelize.STRING(50) },
-      orderId: { type: Sequelize.INTEGER, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
+      orderId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
       title: { type: Sequelize.STRING(100) },
-      status: { type: Sequelize.ENUM("draft", "issued", "sent", "received", "archived"), defaultValue: "draft" },
+      status: {
+        type: Sequelize.ENUM('draft', 'issued', 'sent', 'received', 'archived'),
+        defaultValue: 'draft',
+      },
       filePath: { type: Sequelize.STRING(255) },
       originalName: { type: Sequelize.STRING(200) },
       mimeType: { type: Sequelize.STRING(100) },
       extractedText: { type: Sequelize.TEXT },
-      extractionStatus: { type: Sequelize.ENUM("none", "pending", "done", "failed"), defaultValue: "none" },
+      extractionStatus: {
+        type: Sequelize.ENUM('none', 'pending', 'done', 'failed'),
+        defaultValue: 'none',
+      },
       aiResult: { type: Sequelize.TEXT },
-      aiStatus: { type: Sequelize.ENUM("none", "pending", "done", "failed"), defaultValue: "none" },
+      aiStatus: { type: Sequelize.ENUM('none', 'pending', 'done', 'failed'), defaultValue: 'none' },
       aiAppliedAt: { type: Sequelize.DATE },
       issuedBy: { type: Sequelize.STRING(50) },
       issueDate: { type: Sequelize.DATEONLY },
@@ -615,16 +858,28 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Documents', ["orderId"]);
+    await queryInterface.addIndex('Documents', ['orderId']);
     await queryInterface.createTable('ReleaseRecords', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      releaseType: { type: Sequelize.ENUM("original", "telex", "seaway"), defaultValue: "original" },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      releaseType: {
+        type: Sequelize.ENUM('original', 'telex', 'seaway'),
+        defaultValue: 'original',
+      },
       releaseNo: { type: Sequelize.STRING(50) },
       operatorId: { type: Sequelize.INTEGER },
       operatorName: { type: Sequelize.STRING(50) },
       applyRemark: { type: Sequelize.TEXT },
-      approvalStatus: { type: Sequelize.ENUM("pending", "approved", "rejected", "revoked"), defaultValue: "pending" },
+      approvalStatus: {
+        type: Sequelize.ENUM('pending', 'approved', 'rejected', 'revoked'),
+        defaultValue: 'pending',
+      },
       approverId: { type: Sequelize.INTEGER },
       approverName: { type: Sequelize.STRING(50) },
       approvedAt: { type: Sequelize.DATE },
@@ -636,7 +891,7 @@ module.exports = {
       revokeReason: { type: Sequelize.STRING(255) },
       deliveredBy: { type: Sequelize.INTEGER },
       deliveredAt: { type: Sequelize.DATE },
-      deliveryMethod: { type: Sequelize.ENUM("original", "telex", "seaway") },
+      deliveryMethod: { type: Sequelize.ENUM('original', 'telex', 'seaway') },
       deliveryRef: { type: Sequelize.STRING(100) },
       deliveryRemark: { type: Sequelize.STRING(255) },
       receivableBalance: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
@@ -645,14 +900,29 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('ReleaseRecords', ["orderId"]);
+    await queryInterface.addIndex('ReleaseRecords', ['orderId']);
     await queryInterface.createTable('BillOfLadings', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       blNo: { type: Sequelize.STRING(50), allowNull: false },
-      blType: { type: Sequelize.ENUM("master", "house"), allowNull: false, defaultValue: "house" },
-      orderId: { type: Sequelize.INTEGER, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      carrierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      masterBlId: { type: Sequelize.INTEGER, references: { model: 'BillOfLadings', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      blType: { type: Sequelize.ENUM('master', 'house'), allowNull: false, defaultValue: 'house' },
+      orderId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      carrierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      masterBlId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'BillOfLadings', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       vessel: { type: Sequelize.STRING(100) },
       voyage: { type: Sequelize.STRING(50) },
       containerNo: { type: Sequelize.STRING(200) },
@@ -675,7 +945,10 @@ module.exports = {
       originalCount: { type: Sequelize.INTEGER, defaultValue: 3 },
       telexRelease: { type: Sequelize.BOOLEAN, defaultValue: false },
       issueDate: { type: Sequelize.DATEONLY },
-      status: { type: Sequelize.ENUM("draft", "issued", "surrendered", "voided"), defaultValue: "draft" },
+      status: {
+        type: Sequelize.ENUM('draft', 'issued', 'surrendered', 'voided'),
+        defaultValue: 'draft',
+      },
       remark: { type: Sequelize.TEXT },
       groupId: { type: Sequelize.INTEGER },
       ownerId: { type: Sequelize.INTEGER },
@@ -684,16 +957,35 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('BillOfLadings', ["orderId"]);
-    await queryInterface.addIndex('BillOfLadings', ["blNo"]);
-    await queryInterface.addIndex('BillOfLadings', ["blType"]);
-    await queryInterface.addIndex('BillOfLadings', ["masterBlId"]);
+    await queryInterface.addIndex('BillOfLadings', ['orderId']);
+    await queryInterface.addIndex('BillOfLadings', ['blNo']);
+    await queryInterface.addIndex('BillOfLadings', ['blType']);
+    await queryInterface.addIndex('BillOfLadings', ['masterBlId']);
     await queryInterface.createTable('FinanceRecords', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
-      orderId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'CASCADE' },
-      direction: { type: Sequelize.ENUM("receivable", "payable"), allowNull: false },
-      category: { type: Sequelize.ENUM("ocean_freight", "air_freight", "local_charge", "customs_fee", "document_fee", "warehouse_fee", "transport_fee", "port_fee", "other"), defaultValue: "other" },
-      transportScope: { type: Sequelize.ENUM("domestic", "international") },
+      orderId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'CASCADE',
+      },
+      direction: { type: Sequelize.ENUM('receivable', 'payable'), allowNull: false },
+      category: {
+        type: Sequelize.ENUM(
+          'ocean_freight',
+          'air_freight',
+          'local_charge',
+          'customs_fee',
+          'document_fee',
+          'warehouse_fee',
+          'transport_fee',
+          'port_fee',
+          'other'
+        ),
+        defaultValue: 'other',
+      },
+      transportScope: { type: Sequelize.ENUM('domestic', 'international') },
       description: { type: Sequelize.STRING(255) },
       unitPrice: { type: Sequelize.DECIMAL(15, 4) },
       quantity: { type: Sequelize.DECIMAL(12, 3), defaultValue: 1 },
@@ -702,10 +994,17 @@ module.exports = {
       currency: { type: Sequelize.STRING(10), defaultValue: null },
       exchangeRate: { type: Sequelize.DECIMAL(12, 6) },
       localAmount: { type: Sequelize.DECIMAL(15, 2) },
-      feeStatus: { type: Sequelize.ENUM("draft", "confirmed", "locked"), allowNull: false, defaultValue: "draft" },
+      feeStatus: {
+        type: Sequelize.ENUM('draft', 'confirmed', 'locked'),
+        allowNull: false,
+        defaultValue: 'draft',
+      },
       confirmedBy: { type: Sequelize.INTEGER },
       confirmedAt: { type: Sequelize.DATE },
-      status: { type: Sequelize.ENUM("unpaid", "partial", "paid", "waived"), defaultValue: "unpaid" },
+      status: {
+        type: Sequelize.ENUM('unpaid', 'partial', 'paid', 'waived'),
+        defaultValue: 'unpaid',
+      },
       counterpartyId: { type: Sequelize.INTEGER },
       invoiceNo: { type: Sequelize.STRING(50) },
       paidAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
@@ -718,36 +1017,57 @@ module.exports = {
       version: { type: Sequelize.INTEGER, defaultValue: 0 },
       isDemo: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
       reverseRef: { type: Sequelize.INTEGER },
-      reverseType: { type: Sequelize.ENUM("full", "partial") },
+      reverseType: { type: Sequelize.ENUM('full', 'partial') },
       reversedAt: { type: Sequelize.DATE },
       reversedBy: { type: Sequelize.INTEGER },
       reversedReason: { type: Sequelize.STRING(255) },
-      exchangeRateMode: { type: Sequelize.ENUM("departure", "invoice", "locked"), defaultValue: "locked" },
+      exchangeRateMode: {
+        type: Sequelize.ENUM('departure', 'invoice', 'locked'),
+        defaultValue: 'locked',
+      },
       settlementRate: { type: Sequelize.DECIMAL(10, 4) },
       realizedGainLoss: { type: Sequelize.DECIMAL(15, 2) },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('FinanceRecords', ["settleMonth"]);
-    await queryInterface.addIndex('FinanceRecords', ["reverseRef"]);
-    await queryInterface.addIndex('FinanceRecords', ["orderId"]);
-    await queryInterface.addIndex('FinanceRecords', ["direction","status"]);
-    await queryInterface.addIndex('FinanceRecords', ["counterpartyId"]);
-    await queryInterface.addIndex('FinanceRecords', ["feeStatus"]);
+    await queryInterface.addIndex('FinanceRecords', ['settleMonth']);
+    await queryInterface.addIndex('FinanceRecords', ['reverseRef']);
+    await queryInterface.addIndex('FinanceRecords', ['orderId']);
+    await queryInterface.addIndex('FinanceRecords', ['direction', 'status']);
+    await queryInterface.addIndex('FinanceRecords', ['counterpartyId']);
+    await queryInterface.addIndex('FinanceRecords', ['feeStatus']);
     await queryInterface.createTable('Invoices', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       invoiceNo: { type: Sequelize.STRING(50), allowNull: false, unique: true },
-      invoiceType: { type: Sequelize.ENUM("payable", "receivable"), allowNull: false },
-      orderId: { type: Sequelize.INTEGER, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      customerId: { type: Sequelize.INTEGER, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      invoiceType: { type: Sequelize.ENUM('payable', 'receivable'), allowNull: false },
+      orderId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      customerId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       amount: { type: Sequelize.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       taxRate: { type: Sequelize.DECIMAL(5, 2), defaultValue: 0 },
       taxAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       items: { type: Sequelize.TEXT },
-      status: { type: Sequelize.ENUM("draft", "issued", "paid", "cancelled"), defaultValue: "draft" },
+      status: {
+        type: Sequelize.ENUM('draft', 'issued', 'paid', 'cancelled'),
+        defaultValue: 'draft',
+      },
       issuedAt: { type: Sequelize.DATE },
       remark: { type: Sequelize.TEXT },
       createdBy: { type: Sequelize.INTEGER },
@@ -758,22 +1078,40 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('Invoices', ["orderId"]);
-    await queryInterface.addIndex('Invoices', ["invoiceNo"]);
-    await queryInterface.addIndex('Invoices', ["status"]);
+    await queryInterface.addIndex('Invoices', ['orderId']);
+    await queryInterface.addIndex('Invoices', ['invoiceNo']);
+    await queryInterface.addIndex('Invoices', ['status']);
     await queryInterface.createTable('DebitNotes', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       debitNoteNo: { type: Sequelize.STRING(50), allowNull: false, unique: true },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      orderId: { type: Sequelize.INTEGER, references: { model: 'Orders', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      blId: { type: Sequelize.INTEGER, references: { model: 'BillOfLadings', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      orderId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Orders', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      blId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'BillOfLadings', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       amount: { type: Sequelize.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
-      currency: { type: Sequelize.STRING(10), defaultValue: "USD" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'USD' },
       taxRate: { type: Sequelize.DECIMAL(5, 2), defaultValue: 0 },
       taxAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
       items: { type: Sequelize.TEXT },
-      status: { type: Sequelize.ENUM("draft", "issued", "paid", "cancelled"), defaultValue: "draft" },
+      status: {
+        type: Sequelize.ENUM('draft', 'issued', 'paid', 'cancelled'),
+        defaultValue: 'draft',
+      },
       issuedAt: { type: Sequelize.DATE },
       remark: { type: Sequelize.TEXT },
       createdBy: { type: Sequelize.INTEGER },
@@ -784,16 +1122,27 @@ module.exports = {
       updatedAt: { type: Sequelize.DATE, allowNull: false },
       deletedAt: { type: Sequelize.DATE },
     });
-    await queryInterface.addIndex('DebitNotes', ["orderId"]);
-    await queryInterface.addIndex('DebitNotes', ["supplierId"]);
-    await queryInterface.addIndex('DebitNotes', ["blId"]);
-    await queryInterface.addIndex('DebitNotes', ["debitNoteNo"]);
+    await queryInterface.addIndex('DebitNotes', ['orderId']);
+    await queryInterface.addIndex('DebitNotes', ['supplierId']);
+    await queryInterface.addIndex('DebitNotes', ['blId']);
+    await queryInterface.addIndex('DebitNotes', ['debitNoteNo']);
     await queryInterface.createTable('PaymentReceipts', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       receiptNo: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      customerId: { type: Sequelize.INTEGER, allowNull: false, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'RESTRICT' },
-      companyAccountId: { type: Sequelize.INTEGER, references: { model: 'CompanyAccounts', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      currency: { type: Sequelize.STRING(10), allowNull: false, defaultValue: "USD" },
+      customerId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT',
+      },
+      companyAccountId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'CompanyAccounts', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      currency: { type: Sequelize.STRING(10), allowNull: false, defaultValue: 'USD' },
       totalAmount: { type: Sequelize.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
       allocatedAmount: { type: Sequelize.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
       receivedDate: { type: Sequelize.DATEONLY, allowNull: false },
@@ -804,16 +1153,26 @@ module.exports = {
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
     });
-    await queryInterface.addIndex('PaymentReceipts', ["customerId"]);
-    await queryInterface.addIndex('PaymentReceipts', ["receivedDate"]);
+    await queryInterface.addIndex('PaymentReceipts', ['customerId']);
+    await queryInterface.addIndex('PaymentReceipts', ['receivedDate']);
     await queryInterface.createTable('PaymentRecords', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true },
       code: { type: Sequelize.STRING(40), allowNull: false, unique: true },
-      direction: { type: Sequelize.ENUM("received", "paid"), allowNull: false },
-      customerId: { type: Sequelize.INTEGER, references: { model: 'Customers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
-      supplierId: { type: Sequelize.INTEGER, references: { model: 'Suppliers', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      direction: { type: Sequelize.ENUM('received', 'paid'), allowNull: false },
+      customerId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Customers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      supplierId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'Suppliers', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       amount: { type: Sequelize.DECIMAL(15, 2), allowNull: false },
-      currency: { type: Sequelize.STRING(10), defaultValue: "CNY" },
+      currency: { type: Sequelize.STRING(10), defaultValue: 'CNY' },
       paidAt: { type: Sequelize.DATEONLY },
       appliedCount: { type: Sequelize.INTEGER, defaultValue: 0 },
       appliedAmount: { type: Sequelize.DECIMAL(15, 2), defaultValue: 0 },
@@ -823,9 +1182,14 @@ module.exports = {
       version: { type: Sequelize.INTEGER, defaultValue: 0 },
       createdAt: { type: Sequelize.DATE, allowNull: false },
       updatedAt: { type: Sequelize.DATE, allowNull: false },
-      receiptId: { type: Sequelize.INTEGER, references: { model: 'PaymentReceipts', key: 'id' }, onUpdate: 'CASCADE', onDelete: 'SET NULL' },
+      receiptId: {
+        type: Sequelize.INTEGER,
+        references: { model: 'PaymentReceipts', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
     });
-    await queryInterface.addIndex('PaymentRecords', ["receiptId"]);
+    await queryInterface.addIndex('PaymentRecords', ['receiptId']);
   },
 
   async down(queryInterface) {

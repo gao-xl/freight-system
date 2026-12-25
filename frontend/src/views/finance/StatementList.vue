@@ -57,20 +57,20 @@
           class="stat-card"
           style="border-color: var(--success)"
         >
-          <div class="label">应付</div>
+          <div class="label">已收</div>
           <div
             class="value"
             style="color: var(--success)"
           >
-            {{ money(detail.payable) }}
+            {{ money(detail.received || 0) }}
           </div>
-          <div class="sub">{{ detail.month }} 当月应付</div>
+          <div class="sub">{{ detail.month }} 客户已核销金额</div>
         </div>
         <div
           class="stat-card"
           :style="{ borderColor: balanceColor }"
         >
-          <div class="label">余额</div>
+          <div class="label">未收余额</div>
           <div
             class="value"
             :style="{ color: balanceColor }"
@@ -78,9 +78,26 @@
             {{ money(detail.balance) }}
           </div>
           <div class="sub">
-            应收 - 应付{{ detail.balance >= 0 ? '（客户欠款）' : '（多付待退）' }}
+            应收 - 已收{{ detail.balance >= 0 ? '（客户欠款）' : '（贷项/待退）' }}
           </div>
         </div>
+      </div>
+
+      <div
+        v-if="(detail.byCurrency || []).length"
+        class="page-card"
+        style="margin-bottom: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center"
+      >
+        <span class="muted">分币种汇总：</span>
+        <el-tag
+          v-for="c in detail.byCurrency"
+          :key="c.currency"
+          size="small"
+          type="info"
+        >
+          {{ c.currency }} · 应收 {{ money(c.receivable) }} / 已收 {{ money(c.received) }} / 未收
+          {{ money(c.balance) }}
+        </el-tag>
       </div>
 
       <div class="page-card">
@@ -188,14 +205,14 @@
           <template #default="{ row }">{{ money(row.receivable) }}</template>
         </el-table-column>
         <el-table-column
-          label="应付"
+          label="已收"
           width="170"
           align="right"
         >
-          <template #default="{ row }">{{ money(row.payable) }}</template>
+          <template #default="{ row }">{{ money(row.received || 0) }}</template>
         </el-table-column>
         <el-table-column
-          label="余额"
+          label="未收余额"
           width="170"
           align="right"
         >
@@ -284,9 +301,7 @@ async function printStatement() {
   const from = `${m}-01`;
   const to = `${m}-${String(lastDay).padStart(2, '0')}`;
   try {
-    await openPrintDocument(() =>
-      statementPdfAPI({ customerId: query.customerId, from, to })
-    );
+    await openPrintDocument(() => statementPdfAPI({ customerId: query.customerId, from, to }));
   } catch (error) {
     if (error.message === PRINT_WINDOW_BLOCKED_MESSAGE) ElMessage.warning(error.message);
   }

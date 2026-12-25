@@ -30,7 +30,7 @@
           <el-input
             v-model="form.newPassword"
             type="password"
-            placeholder="至少 6 位"
+            placeholder="至少 8 位，含字母与数字"
             :prefix-icon="Lock"
             show-password
           />
@@ -63,9 +63,11 @@ import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Lock } from '@element-plus/icons-vue';
-import { changePasswordAPI, loginAPI } from '@/api';
+import { changePasswordAPI } from '@/api';
 import { useAuthStore } from '@/stores/auth';
 import { useOnboardingStore } from '@/stores/onboarding';
+import { safeHome } from '@/router';
+import { validatePassword } from '@/utils/passwordPolicy';
 import { track } from '@/utils/track';
 
 const router = useRouter();
@@ -82,7 +84,8 @@ onMounted(() => {
 
 async function submit() {
   if (!form.oldPassword) return ElMessage.warning('请输入原密码');
-  if (form.newPassword.length < 6) return ElMessage.warning('新密码至少 6 位');
+  const pw = validatePassword(form.newPassword);
+  if (!pw.ok) return ElMessage.warning(pw.message);
   if (form.newPassword !== form.confirm) return ElMessage.warning('两次密码不一致');
   loading.value = true;
   try {
@@ -91,8 +94,14 @@ async function submit() {
     await auth.login(auth.user.username, form.newPassword);
     track('onboarding_password_changed');
     ElMessage.success('密码已更新');
-    // 引导未完成 → 进入快速开始；已完成 → 回首页
-    router.replace(onboarding.flags.wizardFinished ? '/dashboard' : '/onboarding');
+    const isAdmin = auth.role === 'admin' || auth.hasPermission('system:*');
+    if (isAdmin) {
+      await onboarding.fetchStatus(auth.user?.id || null);
+      if (onboarding.status?.onboardingStatus === 'pending') {
+        return router.replace('/onboarding');
+      }
+    }
+    router.replace(safeHome(auth));
   } catch {
     /* 原密码错误等：接口已弹错误 */
   } finally {

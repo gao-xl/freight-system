@@ -44,6 +44,10 @@ const EVENT_TYPES = {
   'finance.updated': '财务记录更新',
   'finance.deleted': '财务记录删除',
   'finance.billed': '财务开票',
+  'finance.receipt_allocated': '水单核销完成',
+  'commission.generated': '佣金按规则生成',
+  'commission.confirmed': '佣金财务确认',
+  'commission.cancelled': '佣金作废',
   'quotation.created': '报价创建',
   'quotation.updated': '报价更新',
   'quotation.deleted': '报价删除',
@@ -58,6 +62,14 @@ const EVENT_TYPES = {
   'automation.executed': '自动化执行',
   'user.login': '用户登录',
   'email.task_created': '邮件建单任务产生',
+  'security.password_spray_blocked': '密码喷洒IP临时封禁',
+  'security.refresh_reuse_detected': '刷新令牌重放异常',
+  'security.new_ip_login': '异地新网段登录',
+  'security.bank_account_changed': '公司银行账号变更',
+  'security.alert_test': '预警通道测试',
+  'release.pending_approval': '放单待审批通知',
+  'release.auto_unlocked_by_receipt': '水单核销自动解锁放单',
+  'system.ui_config_updated': '界面模块与岗位装配更新',
 };
 
 function emit(eventName, payload) {

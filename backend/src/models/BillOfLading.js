@@ -13,7 +13,7 @@ const BillOfLading = sequelize.define(
     masterBlId: { type: DataTypes.INTEGER },
     vessel: { type: DataTypes.STRING(100) },
     voyage: { type: DataTypes.STRING(50) },
-    containerNo: { type: DataTypes.STRING(200) },
+    containerNo: { type: DataTypes.TEXT }, // 支持一票任意多柜汇总
     packageCount: { type: DataTypes.INTEGER },
     grossWeight: { type: DataTypes.DECIMAL(12, 2) },
     volume: { type: DataTypes.DECIMAL(12, 2) },

@@ -26,6 +26,7 @@ const path = require('path');
 const readline = require('readline');
 const { spawn, spawnSync } = require('child_process');
 const { extractGzip } = require('./lib/tar');
+const { isEncryptedBackupFile, decryptBackupFile } = require('./lib/backupCrypto');
 const { createBackup, humanSize, parseArgs, dbConfigFromEnv } = require('./backup');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
@@ -57,7 +58,7 @@ function listBackups(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
-    .filter((f) => /\.tar\.gz$/.test(f))
+    .filter((f) => /\.tar\.gz(\.enc)?$/.test(f))
     .map((f) => {
       const st = fs.statSync(path.join(dir, f));
       return { file: f, abs: path.join(dir, f), size: st.size, mtime: st.mtime };
@@ -208,12 +209,21 @@ async function main() {
     process.exit(1);
   }
 
-  // --- 1. 预检：解到临时目录，确认归档完整 ---
+  // --- 1. 预检：若是 .tar.gz.enc 加密归档先用 BACKUP_ENCRYPT_KEY 解密到临时文件 ---
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'freight-restore-'));
   let manifest = null;
   try {
+    let extractTarget = archive;
+    if (isEncryptedBackupFile(archive) || /\.enc$/i.test(archive)) {
+      const key = process.env.BACKUP_ENCRYPT_KEY || '';
+      if (!key)
+        throw new Error('检测到加密备份文件，请先设置 BACKUP_ENCRYPT_KEY 环境变量后再执行恢复');
+      extractTarget = path.join(stage, 'decrypted.tar.gz');
+      console.log(`[解密] 使用 AES-256-GCM 解密 ${path.basename(archive)} ...`);
+      await decryptBackupFile(archive, extractTarget, key);
+    }
     console.log(`[预检] 解析 ${path.basename(archive)} ...`);
-    const entries = await extractGzip(archive, stage);
+    const entries = await extractGzip(extractTarget, stage);
     const manifestPath = path.join(stage, 'manifest.json');
     if (fs.existsSync(manifestPath)) {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));

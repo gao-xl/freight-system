@@ -169,6 +169,16 @@
         </el-table-column>
 
         <el-table-column
+          label="申报关区"
+          width="135"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span class="text-secondary">{{ row.customsDistrict || '-' }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column
           label="HS 编码"
           width="120"
         >
@@ -379,6 +389,16 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="申报关区">
+              <FacilitySelect
+                v-model="form.customsDistrict"
+                facility-type="customs_district"
+                value-mode="codeName"
+                placeholder="如 4218 前湾港"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="HS 编码">
               <el-input
                 v-model="form.hsCode"
@@ -447,6 +467,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { customsAPI, orderAPI, supplierAPI } from '@/api';
 import { CUSTOMS_STATUS, statusOf } from '@/utils/dicts';
+import FacilitySelect from '@/components/FacilitySelect.vue';
 
 const router = useRouter();
 const loading = ref(false);

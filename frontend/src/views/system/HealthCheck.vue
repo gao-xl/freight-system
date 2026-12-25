@@ -112,6 +112,69 @@
         </div>
       </template>
     </div>
+
+    <div
+      class="health-card page-card"
+      style="margin-top: 16px"
+    >
+      <div class="health-head">
+        <div>
+          <div class="health-title">外部通道（BYOK）自检与售后诊断包</div>
+          <div class="health-sub">
+            检查数电票 / AI / IM / SMTP / 场站 / 存储 / 商业授权配置状态（绝不含任何密钥与金额）
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <el-button
+            size="small"
+            :loading="byokLoading"
+            @click="loadByok"
+            >刷新自检</el-button
+          >
+          <el-button
+            size="small"
+            type="primary"
+            :loading="downloadingBundle"
+            @click="downloadBundle"
+          >
+            导出脱敏诊断包
+          </el-button>
+        </div>
+      </div>
+      <div
+        v-for="item in byokItems"
+        :key="item.key"
+        class="health-item"
+      >
+        <div class="h-body">
+          <div class="h-item-name">
+            {{ item.name }}
+            <el-tag
+              size="small"
+              :type="
+                item.status === 'ok'
+                  ? 'success'
+                  : item.status === 'fail'
+                    ? 'danger'
+                    : item.status === 'warn'
+                      ? 'warning'
+                      : 'info'
+              "
+              style="margin-left: 8px"
+            >
+              {{ item.status.toUpperCase() }}
+            </el-tag>
+          </div>
+          <div class="h-detail">{{ item.detail }}</div>
+          <div
+            class="h-sub"
+            style="font-size: 12px; color: var(--text-muted); margin-top: 2px"
+          >
+            {{ item.guidance }}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -130,11 +193,15 @@ import {
   CircleClose,
 } from '@element-plus/icons-vue';
 import { getSystemHealth } from '@/api/onboarding';
+import { diagnosticsAPI } from '@/api/commercialFinance';
 import { track } from '@/utils/track';
 
 const checks = ref([]);
 const loading = ref(false);
 const unavailable = ref(false);
+const byokItems = ref([]);
+const byokLoading = ref(false);
+const downloadingBundle = ref(false);
 
 const ITEM_NAMES = {
   node: 'Node 版本',
@@ -186,7 +253,41 @@ async function copyFix(fix) {
   }
 }
 
-onMounted(run);
+async function loadByok() {
+  byokLoading.value = true;
+  try {
+    const res = await diagnosticsAPI.byok();
+    byokItems.value = res?.items || [];
+  } catch {
+    byokItems.value = [];
+  } finally {
+    byokLoading.value = false;
+  }
+}
+
+async function downloadBundle() {
+  downloadingBundle.value = true;
+  try {
+    const resp = await diagnosticsAPI.downloadBundle();
+    const blob = new Blob([resp.data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `logix-lite-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    ElMessage.success('脱敏售后诊断包已下载');
+  } catch {
+    ElMessage.error('诊断包导出失败');
+  } finally {
+    downloadingBundle.value = false;
+  }
+}
+
+onMounted(() => {
+  run();
+  loadByok();
+});
 </script>
 
 <style scoped>

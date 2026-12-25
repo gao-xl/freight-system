@@ -14,6 +14,11 @@ const { invalidate, hasPermission } = require('../services/permissionService');
 const { collectHealth } = require('../services/healthCheck');
 const { collectSecurity } = require('../services/securityCheck');
 const auditService = require('../core/auditService'); // A3 加固：权限变更审计留痕
+const { assertSeatAvailable } = require('../core/license/licenseService');
+const {
+  collectByokDiagnostics,
+  buildSanitizedSupportBundle,
+} = require('../services/diagnosticsService');
 
 // M4 修复：管理操作提权约束辅助函数
 // 只有「系统管理员」可授予/撤销 admin 角色或把用户设为 admin；普通持有 system:user 的运维不可提权。
@@ -62,10 +67,20 @@ const permissionList = asyncHandler(async (req, res) => {
   ok(res, perms);
 });
 
+// 脱敏用户响应，防止泄露密码哈希与 2FA 密钥/恢复码
+function sanitizeUserResponse(u) {
+  if (!u) return u;
+  const obj = typeof u.toJSON === 'function' ? u.toJSON() : { ...u };
+  delete obj.password;
+  delete obj.totpSecretEnc;
+  delete obj.backupCodesEnc;
+  return obj;
+}
+
 // 用户列表（含角色）
 const userList = asyncHandler(async (req, res) => {
   const users = await User.findAll({
-    attributes: { exclude: ['password'] },
+    attributes: { exclude: ['password', 'totpSecretEnc', 'backupCodesEnc'] },
     include: [{ model: Role, as: 'roles', attributes: ['id', 'code', 'name'] }],
     order: [['id', 'ASC']],
   });
@@ -92,6 +107,8 @@ const createUser = asyncHandler(async (req, res) => {
   }
   // C5 客户自助门户：customer 角色必须关联客户档案
   if (role === 'customer' && !customerId) return fail(res, '客户角色必须关联客户档案');
+  // 商业授权席位上限校验（社区版默认 ≤2 启用账号）
+  await assertSeatAvailable(1);
   const user = await User.create({
     username,
     name,
@@ -105,7 +122,7 @@ const createUser = asyncHandler(async (req, res) => {
   if (roleIds && roleIds.length) {
     await UserRole.bulkCreate(roleIds.map((roleId) => ({ userId: user.id, roleId })));
   }
-  ok(res, user, '用户创建成功');
+  ok(res, sanitizeUserResponse(user), '用户创建成功');
 });
 
 // 更新用户
@@ -115,15 +132,19 @@ const updateUser = asyncHandler(async (req, res) => {
   if (!user) return fail(res, '用户不存在', 1, 404);
   const { name, role, email, phone, status, password, roleIds, customerId, twoFactorEnabled } =
     req.body || {};
-  // M4 修复：提权校验——非管理员不得把用户设为 admin 或授予 admin 角色
+  // M4 修复：提权校验——非管理员不得修改管理员账号，也不得把用户设为 admin 或授予 admin 角色
   const wasAdmin = await isAdminUser(user.id);
+  const callerIsAdmin = await isAdmin(req);
+  if (wasAdmin && !callerIsAdmin) {
+    return fail(res, '仅管理员可修改管理员账号', 1, 403);
+  }
   const adminIds = await adminRoleIds();
   const targetAdminField = role === 'admin';
   const roleIdsProvided = roleIds !== undefined;
   const roleIdsGrantAdmin = roleIdsProvided
     ? roleIds.map(Number).some((id) => adminIds.includes(id))
     : null;
-  if ((targetAdminField || roleIdsGrantAdmin) && !(await isAdmin(req))) {
+  if ((targetAdminField || roleIdsGrantAdmin) && !callerIsAdmin) {
     return fail(res, '仅管理员可授予管理员权限', 1, 403);
   }
   // 本次操作若会使该用户失去 admin 权限，需确保仍有其它启用管理员
@@ -135,6 +156,10 @@ const updateUser = asyncHandler(async (req, res) => {
       const err = await ensureOtherAdmin(user.id);
       if (err) return fail(res, err.message, 1, 400);
     }
+  }
+  // 禁用账号重新启用时需校验授权席位上限
+  if (user.status !== 'active' && status === 'active') {
+    await assertSeatAvailable(1);
   }
   const patch = { name, role, email, phone, status, customerId };
   if (twoFactorEnabled !== undefined) patch.twoFactorEnabled = !!twoFactorEnabled;
@@ -156,7 +181,7 @@ const updateUser = asyncHandler(async (req, res) => {
     await user.update({ tokenVersion: (user.tokenVersion || 0) + 1 });
   }
   invalidate(user.id);
-  ok(res, user, '更新成功');
+  ok(res, sanitizeUserResponse(user), '更新成功');
 });
 
 // 删除用户
@@ -164,8 +189,9 @@ const removeUser = asyncHandler(async (req, res) => {
   const user = await User.findByPk(req.params.id);
   if (!user) return fail(res, '用户不存在', 1, 404);
   if (user.username === 'admin') return fail(res, '内置管理员不可删除');
-  // M4 修复：删除管理员前需保证仍有其它启用管理员
+  // M4 修复：非管理员不得删除管理员；删除管理员前需保证仍有其它启用管理员
   if (await isAdminUser(user.id)) {
+    if (!(await isAdmin(req))) return fail(res, '仅管理员可删除管理员账号', 1, 403);
     const err = await ensureOtherAdmin(user.id);
     if (err) return fail(res, err.message, 1, 400);
   }
@@ -179,14 +205,18 @@ const removeUser = asyncHandler(async (req, res) => {
 const assignRoles = asyncHandler(async (req, res) => {
   const user = await User.findByPk(req.params.id);
   if (!user) return fail(res, '用户不存在', 1, 404);
+  const wasAdmin = await isAdminUser(user.id);
+  const callerIsAdmin = await isAdmin(req);
+  if (wasAdmin && !callerIsAdmin) {
+    return fail(res, '仅管理员可变更管理员角色', 1, 403);
+  }
   const roleIds = (req.body?.roleIds || []).map(Number).filter(Boolean);
   const adminIds = await adminRoleIds();
   // M4 修复：非管理员不得授予 admin 角色
-  if (roleIds.some((id) => adminIds.includes(id)) && !(await isAdmin(req))) {
+  if (roleIds.some((id) => adminIds.includes(id)) && !callerIsAdmin) {
     return fail(res, '仅管理员可授予管理员角色', 1, 403);
   }
   // 移除 admin 时的最后管理员保护
-  const wasAdmin = await isAdminUser(user.id);
   const grantsAdmin = roleIds.some((id) => adminIds.includes(id));
   if (wasAdmin && !grantsAdmin) {
     const err = await ensureOtherAdmin(user.id);
@@ -335,7 +365,19 @@ const health = asyncHandler(async (req, res) => {
  *         description: 无 admin 权限
  */
 const securityCheck = asyncHandler(async (req, res) => {
-  const data = await collectSecurity();
+  const xfProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const isHttps = Boolean(req.secure || xfProto === 'https');
+  const viaProxy = Boolean(
+    req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.headers['x-forwarded-proto']
+  );
+  const data = await collectSecurity({
+    networkZone: req.networkZone || 'public',
+    isHttps,
+    viaProxy,
+  });
   ok(res, data);
 });
 
@@ -418,8 +460,15 @@ const putDefaults = asyncHandler(async (req, res) => {
 // 能力开关（登录即可）：暴露 PDF 渲染模式给前端，PDF 关闭时前端可隐藏/禁用打印按钮并给出提示
 // 前端频繁调用，返回轻量、无敏感信息
 const capabilities = (req, res) => {
-  const renderer = require('../config').pdf.renderer;
-  ok(res, { pdf: { renderer, enabled: renderer !== 'off' } });
+  const cfg = require('../config');
+  const renderer = cfg.pdf.renderer;
+  ok(res, {
+    pdf: { renderer, enabled: renderer !== 'off' },
+    teamMode: cfg.teamMode || 'single',
+    networkZone: req.networkZone || 'public',
+    intranetSkipLogin2fa: !!cfg.intranetSkipLogin2fa,
+    force2faRoles: Array.isArray(cfg.force2faRoles) ? cfg.force2faRoles : [],
+  });
 };
 
 // S4 ── 安全设置（2FA 开关 + SMTP 配置）──
@@ -508,6 +557,147 @@ const clientError = asyncHandler(async (req, res) => {
   ok(res, null);
 });
 
+// ── FCL 预警与安全告警通道配置（存于 CompanyProfile.alertConfig） ──
+const DEFAULT_ALERT_CONFIG = {
+  cutoffWindowHours: 48,
+  urgentHours: 12,
+  dailyDigestHour: 9,
+  reportDigestHour: 18,
+  largeApprovalThreshold: 50000,
+  channels: {
+    wecom: false,
+    dingtalk: false,
+    feishu: false,
+    wechatMp: false,
+    email: false,
+  },
+  webhookUrlEnc: '',
+  notifySecurityEvents: true,
+};
+
+function sanitizeAlertConfig(raw) {
+  const cfg = { ...DEFAULT_ALERT_CONFIG, ...(raw && typeof raw === 'object' ? raw : {}) };
+  cfg.channels = { ...DEFAULT_ALERT_CONFIG.channels, ...(cfg.channels || {}) };
+  return {
+    cutoffWindowHours: Number(cfg.cutoffWindowHours) || 48,
+    urgentHours: Number(cfg.urgentHours) || 12,
+    dailyDigestHour: Number(cfg.dailyDigestHour) || 9,
+    reportDigestHour: Number(cfg.reportDigestHour) || 18,
+    largeApprovalThreshold: Number(cfg.largeApprovalThreshold) || 50000,
+    channels: cfg.channels,
+    webhookConfigured: !!cfg.webhookUrlEnc,
+    notifySecurityEvents: cfg.notifySecurityEvents !== false,
+  };
+}
+
+const getAlertConfig = asyncHandler(async (req, res) => {
+  const profile = await CompanyProfile.findOne();
+  ok(res, sanitizeAlertConfig(profile && profile.alertConfig));
+});
+
+const putAlertConfig = asyncHandler(async (req, res) => {
+  const { encryptSecret } = require('../utils/crypto');
+  const { assertSafeUrl } = require('../utils/ssrf');
+  const body = req.body || {};
+  let profile = await CompanyProfile.findOne();
+  if (!profile) profile = await CompanyProfile.create({ companyName: '' });
+  const prev =
+    profile.alertConfig && typeof profile.alertConfig === 'object' ? profile.alertConfig : {};
+  const next = {
+    ...DEFAULT_ALERT_CONFIG,
+    ...prev,
+    cutoffWindowHours: Math.min(
+      Math.max(Number(body.cutoffWindowHours ?? prev.cutoffWindowHours ?? 48), 1),
+      336
+    ),
+    urgentHours: Math.min(Math.max(Number(body.urgentHours ?? prev.urgentHours ?? 12), 1), 72),
+    dailyDigestHour: Math.min(
+      Math.max(Number(body.dailyDigestHour ?? prev.dailyDigestHour ?? 9), 0),
+      23
+    ),
+    reportDigestHour: Math.min(
+      Math.max(Number(body.reportDigestHour ?? prev.reportDigestHour ?? 18), 0),
+      23
+    ),
+    largeApprovalThreshold: Math.max(
+      Number(body.largeApprovalThreshold ?? prev.largeApprovalThreshold ?? 50000),
+      0
+    ),
+    channels: {
+      ...DEFAULT_ALERT_CONFIG.channels,
+      ...(prev.channels || {}),
+      ...(body.channels && typeof body.channels === 'object' ? body.channels : {}),
+    },
+    notifySecurityEvents:
+      body.notifySecurityEvents !== undefined
+        ? !!body.notifySecurityEvents
+        : prev.notifySecurityEvents !== false,
+  };
+  if (typeof body.webhookUrl === 'string' && body.webhookUrl.trim()) {
+    const cleanUrl = body.webhookUrl.trim();
+    try {
+      await assertSafeUrl(cleanUrl);
+    } catch (e) {
+      return fail(res, `Webhook 地址未通过安全校验：${e.message}`, 1, 400);
+    }
+    next.webhookUrlEnc = encryptSecret(cleanUrl);
+  } else if (body.clearWebhook) {
+    next.webhookUrlEnc = '';
+  }
+  await profile.update({ alertConfig: next });
+  ok(res, sanitizeAlertConfig(next), '预警配置已保存');
+});
+
+const testAlertConfig = asyncHandler(async (req, res) => {
+  const { decryptSecret } = require('../utils/crypto');
+  const { assertSafeUrl } = require('../utils/ssrf');
+  const events = require('../services/eventBus');
+  const profile = await CompanyProfile.findOne();
+  const cfg = (profile && profile.alertConfig) || {};
+  const candidateUrl =
+    (typeof req.body?.webhookUrl === 'string' && req.body.webhookUrl.trim()) ||
+    (cfg.webhookUrlEnc ? decryptSecret(cfg.webhookUrlEnc) : '');
+
+  if (candidateUrl) {
+    try {
+      await assertSafeUrl(candidateUrl);
+    } catch (e) {
+      return fail(res, `Webhook 地址未通过安全校验：${e.message}`, 1, 400);
+    }
+    const resp = await fetch(candidateUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        msgtype: 'text',
+        text: { content: `[货代系统] 预警通道测试成功（${new Date().toISOString()}）` },
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) return fail(res, `Webhook 测试返回 HTTP ${resp.status}`, 1, 400);
+    return ok(res, { delivered: true, channel: 'webhook' }, 'Webhook 测试消息已发送');
+  }
+
+  events.emit('security.alert_test', {
+    operator: req.user?.name || req.user?.username,
+    time: new Date().toISOString(),
+  });
+  ok(res, { delivered: true, channel: 'im_event_bus' }, '已向已绑定协同平台触发测试预警');
+});
+
+const byokDiagnostics = asyncHandler(async (_req, res) => {
+  ok(res, await collectByokDiagnostics());
+});
+
+const supportBundle = asyncHandler(async (_req, res) => {
+  const bundle = await buildSanitizedSupportBundle();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="logix-lite-diagnostics-${new Date().toISOString().slice(0, 10)}.json"`
+  );
+  res.send(JSON.stringify(bundle, null, 2));
+});
+
 module.exports = {
   permissionList,
   userList,
@@ -523,6 +713,11 @@ module.exports = {
   capabilities,
   getSecuritySettings,
   putSecuritySettings,
+  getAlertConfig,
+  putAlertConfig,
+  testAlertConfig,
   smtpTest,
   clientError,
+  byokDiagnostics,
+  supportBundle,
 };

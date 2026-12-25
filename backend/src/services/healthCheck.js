@@ -6,6 +6,7 @@ const path = require('path');
 const net = require('net');
 const config = require('../config');
 const { sequelize } = require('../models');
+const { getDbPoolStats } = require('./runtimeMetrics');
 
 // 数据目录（逻辑数据目录，非数据库文件位置），仅内部使用，不对外输出
 function resolveDataDir() {
@@ -95,8 +96,15 @@ function checkDataDir() {
 }
 
 async function checkDb() {
+  let timer;
   try {
-    await sequelize.authenticate();
+    await Promise.race([
+      sequelize.authenticate(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DB health probe timeout')), 5000);
+        if (typeof timer.unref === 'function') timer.unref();
+      }),
+    ]);
     return { item: 'db', status: 'ok', detail: `数据库可达（${config.db.dialect}）` };
   } catch (e) {
     return {
@@ -105,7 +113,37 @@ async function checkDb() {
       detail: '数据库连接失败',
       fix: '请检查数据库服务与连接配置（DB_HOST/DB_NAME/DB_USER）',
     };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+function checkMemory() {
+  const rssMb = Math.round((process.memoryUsage().rss / 1024 / 1024) * 10) / 10;
+  const limitMb = parseInt(process.env.HEALTH_MEM_WARN_MB, 10) || 800;
+  const status = rssMb < limitMb ? 'ok' : 'warn';
+  return {
+    item: 'memory',
+    status,
+    detail: `进程常驻内存 ${rssMb} MB（告警阈值 ${limitMb} MB）`,
+    ...(status === 'ok' ? {} : { fix: '请检查内存使用或适当提升容器内存限额' }),
+  };
+}
+
+function checkDbPool() {
+  const pool = getDbPoolStats(sequelize);
+  if (!pool) {
+    return { item: 'dbPool', status: 'ok', detail: '连接池统计不可用' };
+  }
+  const max = config.db.pool?.max || 20;
+  const util = max > 0 ? pool.using / max : 0;
+  const status = pool.waiting === 0 && util < 0.85 ? 'ok' : 'warn';
+  return {
+    item: 'dbPool',
+    status,
+    detail: `连接池 using=${pool.using}/${max}, available=${pool.available}, waiting=${pool.waiting}`,
+    ...(status === 'ok' ? {} : { fix: '连接池压力较高，请排查慢查询或适当调大 DB_POOL_MAX' }),
+  };
 }
 
 async function checkMigration() {
@@ -157,6 +195,8 @@ async function collectHealth() {
     checkDataDir(),
     checkDb(),
     checkMigration(),
+    checkMemory(),
+    checkDbPool(),
   ]);
   const rank = { ok: 0, warn: 1, fail: 2 };
   let summary = 'ok';

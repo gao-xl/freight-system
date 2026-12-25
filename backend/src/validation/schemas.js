@@ -3,11 +3,12 @@
 // 均 .unknown(true) 允许额外字段，避免误伤扩展字段
 const Joi = require('joi');
 const { joiPassword } = require('../utils/passwordPolicy');
+const { MAX_AMOUNT } = require('../utils/money');
 
 const id = Joi.number().integer().positive();
 const str = (max) => Joi.string().trim().max(max).allow('', null);
 const text = Joi.string().allow('', null);
-const dec = Joi.number().allow(null);
+const dec = Joi.number().min(-MAX_AMOUNT).max(MAX_AMOUNT).allow(null);
 const date = Joi.date().allow(null);
 const dateOnly = Joi.alternatives().try(Joi.date(), Joi.date().iso()).allow(null, '');
 const enumVal = (vals) =>
@@ -54,8 +55,21 @@ const customerBase = Joi.object({
   email: Joi.string().email().max(100).allow('', null),
   address: str(255),
   creditLimit: dec,
+  creditCurrency: str(10),
+  paymentTermDays: Joi.number().integer().min(0).max(3650).allow(null),
+  paymentTerms: str(100),
+  settlementType: enumVal(['cash', 'monthly', 'credit', 'prepaid']),
+  // 与模型枚举（warn_only / block_over_limit / blacklist）对齐；none / warn 为历史取值，继续兼容
+  creditControlMode: enumVal(['warn_only', 'block_over_limit', 'blacklist', 'none', 'warn']),
+  linkedSupplierId: id.allow(null),
   businessScope: str(255),
   taxNo: str(50),
+  bankName: str(120),
+  bankAccount: str(60),
+  invoiceAddress: str(255),
+  invoicePhone: str(50),
+  invoiceEmail: Joi.string().email().max(120).allow('', null),
+  defaultVatType: enumVal(['vat_special', 'vat_normal']),
   remark: text,
   status: enumVal(['active', 'inactive']),
   lastFollowAt: date,
@@ -68,13 +82,26 @@ const customerUpdate = customerBase;
 const supplierBase = Joi.object({
   code: str(30),
   name: str(100),
-  category: enumVal(['carrier', 'airline', 'customs_broker', 'truck', 'warehouse', 'other']),
+  category: enumVal([
+    'carrier',
+    'airline',
+    'customs_broker',
+    'truck',
+    'warehouse',
+    'co_loader',
+    'overseas_agent',
+    'other',
+  ]),
   contact: str(50),
   phone: str(30),
   email: Joi.string().email().max(100).allow('', null),
   address: str(255),
   ports: str(255),
   contractNo: str(50),
+  contractExpireAt: dateOnly,
+  rating: Joi.number().integer().min(1).max(5).allow(null),
+  bankAccounts: Joi.array().items(Joi.object().unknown(true)).allow(null),
+  linkedCustomerId: id.allow(null),
   paymentTerms: str(100),
   remark: text,
   status: enumVal(['active', 'inactive']),
@@ -98,7 +125,7 @@ const orderBase = Joi.object({
   cargoWeight: Joi.number().min(0).allow(null),
   cargoVolume: Joi.number().min(0).allow(null),
   packageCount: Joi.number().integer().min(0).allow(null),
-  containerNo: str(50),
+  containerNo: text,
   carrier: str(100),
   vessel: str(100),
   voyage: str(50),
@@ -122,7 +149,9 @@ const orderBase = Joi.object({
   truckCompany: str(100),
   truckPlate: str(30),
   driverPhone: str(30),
-  terminal: str(20),
+  terminal: str(100),
+  depot: str(100),
+  customsDistrict: str(60),
   openTime: date,
   cutoffTime: date,
   currency: str(10),
@@ -148,6 +177,95 @@ const portMasterBase = Joi.object({
 const portMasterCreate = portMasterBase.keys({ name: Joi.string().trim().max(100).required() });
 const portMasterUpdate = portMasterBase;
 
+// 港口设施主数据（码头 / 场站堆场 / 关区代码）
+const portFacilityBase = Joi.object({
+  code: str(40),
+  name: str(120),
+  shortName: str(60),
+  facilityType: enumVal(['terminal', 'depot', 'customs_district']),
+  portCode: str(20),
+  platform: str(50),
+  serviceScope: str(120),
+  carriers: str(255),
+  area: str(80),
+  address: str(255),
+  customsCode: str(30),
+  contact: str(60),
+  phone: str(40),
+  enabled: Joi.boolean(),
+  sort: Joi.number().integer().min(0).max(999999),
+  remark: str(255),
+}).unknown(true);
+const portFacilityCreate = portFacilityBase.keys({
+  code: Joi.string().trim().max(40).required(),
+  name: Joi.string().trim().max(120).required(),
+  facilityType: Joi.string().valid('terminal', 'depot', 'customs_district').required(),
+});
+const portFacilityUpdate = portFacilityBase;
+
+// 场站动态对接连接器 & 引入参数
+const depotConnectorBase = Joi.object({
+  code: str(50),
+  name: str(100),
+  providerType: enumVal([
+    'mock',
+    'http_api',
+    'webhook_push',
+    'yungangtong_session',
+    'luhaitong_session',
+  ]),
+  facilityCode: str(40),
+  baseUrl: str(255),
+  endpointTemplate: str(255),
+  httpMethod: enumVal(['GET', 'POST']),
+  authType: enumVal(['none', 'bearer', 'api_key_header', 'cookie_session', 'hmac_webhook']),
+  authHeaderName: str(60),
+  apiKey: Joi.string().allow('', null).max(4000),
+  cookie: Joi.string().allow('', null).max(16000),
+  webhookSecret: Joi.string().allow('', null).max(2000),
+  fieldMapping: Joi.object().unknown(true).allow(null),
+  parserPreset: str(40),
+  allowPrivateNetwork: Joi.boolean(),
+  autoApplyWebhook: Joi.boolean(),
+  autoAdvanceNodes: Joi.boolean(),
+  enabled: Joi.boolean(),
+  remark: str(255),
+}).unknown(true);
+const depotConnectorCreate = depotConnectorBase.keys({
+  code: Joi.string().trim().max(50).required(),
+  name: Joi.string().trim().max(100).required(),
+  providerType: Joi.string()
+    .valid('mock', 'http_api', 'webhook_push', 'yungangtong_session', 'luhaitong_session')
+    .required(),
+});
+const depotConnectorUpdate = depotConnectorBase;
+
+const depotPullQuery = Joi.object({
+  connectorCode: Joi.string().trim().max(50).required(),
+  orderId: id,
+  blNo: str(80),
+  bookingNo: str(80),
+  containerNo: str(80),
+  autoApply: Joi.boolean(),
+  autoAdvanceNodes: Joi.boolean(),
+}).unknown(true);
+
+const depotPreviewText = Joi.object({
+  rawText: Joi.string().min(1).max(200000).required(),
+  parserPreset: str(40),
+  orderId: id,
+}).unknown(true);
+
+const depotApplyPayload = Joi.object({
+  items: Joi.array().items(Joi.object().unknown(true)).min(1).max(500).required(),
+  autoAdvanceNodes: Joi.boolean(),
+  allowNonStandardContainer: Joi.boolean(),
+  sourceType: enumVal(['paste', 'excel', 'csv', 'connector_pull', 'webhook']),
+  connectorCode: str(50),
+  parserPreset: str(40),
+  queryRef: str(120),
+}).unknown(true);
+
 // 订舱
 const bookingBase = Joi.object({
   bookingNo: str(40),
@@ -156,6 +274,8 @@ const bookingBase = Joi.object({
   vesselName: str(80),
   voyageNo: str(40),
   flightNo: str(40),
+  terminal: str(100),
+  depot: str(100),
   containerType: str(20),
   containerQty: Joi.number().integer().min(0).allow(null),
   teu: dec,
@@ -198,6 +318,7 @@ const customsBase = Joi.object({
   type: enumVal(['export_clearance', 'import_clearance', 'inspection']),
   status: enumVal(['prepared', 'submitted', 'inspecting', 'released', 'rejected', 'closed']),
   customsNo: str(50),
+  customsDistrict: str(60),
   hsCode: str(20),
   customsValue: dec,
   taxAmount: dec,
@@ -250,17 +371,19 @@ const financeBase = Joi.object({
     'transport_fee',
     'port_fee',
     'other',
+    'commission',
   ]),
   transportScope: enumVal(['domestic', 'international']),
   description: str(255),
   amount: dec,
-  unitPrice: Joi.number().min(0).allow(null),
-  quantity: Joi.number().min(0).allow(null),
+  unitPrice: Joi.number().min(0).max(MAX_AMOUNT).precision(4).allow(null),
+  quantity: Joi.number().min(0).max(MAX_AMOUNT).precision(3).allow(null),
   unitType: str(20),
   feeStatus: enumVal(['draft', 'confirmed', 'locked']),
   currency: str(10),
   rate: dec,
   exchangeRate: dec, // P2.4 本币折算汇率（可空；不传时由服务端按币种查询）
+  settlementRate: Joi.number().positive().max(1000000).allow(null),
   status: enumVal(['unpaid', 'partial', 'paid', 'waived']),
   counterpartyId: id,
   invoiceNo: str(50),
@@ -289,14 +412,14 @@ const userCreate = Joi.object({
   username: Joi.string().trim().min(2).max(50).required(),
   name: Joi.string().trim().max(50).required(),
   password: joiPassword(true),
-  role: enumVal(['admin', 'manager', 'operator', 'finance', 'viewer', 'customer']),
+  role: enumVal(['admin', 'manager', 'sales', 'operator', 'finance', 'viewer', 'customer']),
   email: Joi.string().email().max(100).allow('', null),
   phone: str(30),
   roleIds: Joi.array().items(id),
 }).unknown(true);
 const userUpdate = Joi.object({
   name: str(50),
-  role: enumVal(['admin', 'manager', 'operator', 'finance', 'viewer', 'customer']),
+  role: enumVal(['admin', 'manager', 'sales', 'operator', 'finance', 'viewer', 'customer']),
   email: Joi.string().email().max(100).allow('', null),
   phone: str(30),
   status: enumVal(['active', 'disabled']),
@@ -382,7 +505,7 @@ const portalSi = Joi.object({
   packageCount: Joi.number().integer().min(0).allow(null),
   cargoWeight: Joi.number().min(0).allow(null),
   cargoVolume: Joi.number().min(0).allow(null),
-  containerNo: str(50),
+  containerNo: text,
   remark: text,
 }).or(
   'shipper',
@@ -469,7 +592,7 @@ const emailTaskConfirm = Joi.object({
   cargoWeight: Joi.number().min(0).allow(null),
   cargoVolume: Joi.number().min(0).allow(null),
   packageCount: Joi.number().integer().min(0).allow(null),
-  containerNo: str(50),
+  containerNo: text,
   carrier: str(100),
   vessel: str(100),
   voyage: str(50),
@@ -493,17 +616,31 @@ const emailTaskConfirm = Joi.object({
   truckCompany: str(100),
   truckPlate: str(30),
   driverPhone: str(30),
-  terminal: str(20),
+  terminal: str(100),
+  depot: str(100),
+  customsDistrict: str(60),
   remark: text,
 }).unknown(true);
 
 // v1.0 Phase 2 新增校验：水单登记 / 跨单拆分核销 / 放单撤销 / 放单交付
+// 严格校验最多两位小数（禁止 Joi.precision() 默认静默四舍五入篡改财务金额）
+const strictMoneyPositive = Joi.number()
+  .positive()
+  .max(1e12)
+  .custom((val, helpers) => {
+    const scaled = val * 100;
+    if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
+      return helpers.message('金额最多支持 2 位小数');
+    }
+    return val;
+  });
+
 const receiptCreate = Joi.object({
   receiptNo: str(40),
   customerId: id.required(),
   companyAccountId: id.allow(null),
   currency: Joi.string().trim().uppercase().length(3).required(),
-  totalAmount: Joi.number().precision(2).positive().required(),
+  totalAmount: strictMoneyPositive.required(),
   receivedDate: dateOnly.required(),
   bankRef: str(100),
   remark: text,
@@ -511,8 +648,8 @@ const receiptCreate = Joi.object({
 
 const receiptAllocateItem = Joi.object({
   financeRecordId: id.required(),
-  amount: Joi.number().precision(2).positive().required(),
-  settlementRate: Joi.number().positive().allow(null),
+  amount: strictMoneyPositive.required(),
+  settlementRate: Joi.number().positive().max(1000000).allow(null),
 });
 
 const receiptAllocate = Joi.object({
@@ -530,6 +667,144 @@ const releaseDeliver = Joi.object({
   deliveryRemark: str(255),
 }).unknown(true);
 
+// 报价：明细金额上限与精度（防止溢出/负价/无限大入参）
+const quotationItemSchema = Joi.object({
+  name: str(100),
+  direction: enumVal(['revenue', 'cost']),
+  category: enumVal([
+    'ocean_freight',
+    'air_freight',
+    'local_charge',
+    'customs_fee',
+    'document_fee',
+    'warehouse_fee',
+    'transport_fee',
+    'port_fee',
+    'other',
+    'commission',
+  ]),
+  unitPrice: Joi.number().min(0).max(MAX_AMOUNT).precision(4).allow(null),
+  quantity: Joi.number().min(0).max(MAX_AMOUNT).precision(3).allow(null),
+  amount: Joi.number().min(0).max(MAX_AMOUNT).precision(2).allow(null),
+  currency: Joi.string().trim().uppercase().max(10).allow('', null),
+  supplierId: id.allow(null),
+  sortOrder: Joi.number().integer().min(0).max(99999),
+  remark: str(255),
+}).unknown(true);
+const quotationBase = Joi.object({
+  customerId: id,
+  type: enumVal(['export', 'import', 'transit']),
+  mode: enumVal(['sea', 'air', 'land', 'rail']),
+  serviceType: enumVal(['fcl', 'lcl', 'charter', 'express']),
+  currency: Joi.string().trim().uppercase().max(10).allow('', null),
+  items: Joi.array().items(quotationItemSchema).max(500).allow(null),
+  totalAmount: dec,
+  costAmount: dec,
+  profitAmount: dec,
+  profitRate: dec,
+  quoteNo: str(40),
+}).unknown(true);
+const quotationCreate = quotationBase.keys({ customerId: id.required() });
+const quotationUpdate = quotationBase;
+
+// 佣金/返佣模块
+const commissionDirections = ['rebate', 'payable', 'bonus']; // 应收返佣 / 应付佣金 / 销售提成
+const feeCategories = [
+  'ocean_freight',
+  'air_freight',
+  'local_charge',
+  'customs_fee',
+  'document_fee',
+  'warehouse_fee',
+  'transport_fee',
+  'port_fee',
+  'other',
+];
+const commissionRuleBase = Joi.object({
+  name: Joi.string().trim().max(100).required(),
+  direction: Joi.string()
+    .valid(...commissionDirections)
+    .required(),
+  supplierId: id.allow(null),
+  salesUserId: id.allow(null),
+  baseType: enumVal(['cost', 'revenue', 'profit']),
+  baseCategory: enumVal(feeCategories),
+  calcType: enumVal(['percent', 'fixed']),
+  rate: Joi.number().min(0).max(100).precision(4).allow(null),
+  fixedAmount: Joi.number().positive().max(MAX_AMOUNT).precision(2).allow(null),
+  currency: Joi.string().trim().uppercase().max(10).allow('', null),
+  effectiveFrom: dateOnly,
+  effectiveTo: dateOnly,
+  priority: Joi.number().integer().min(0).max(9999),
+  status: enumVal(['active', 'inactive']),
+  remark: str(255),
+}).unknown(true);
+const commissionRuleCreate = commissionRuleBase;
+const commissionRuleUpdate = commissionRuleBase.keys({
+  name: str(100),
+  direction: enumVal(commissionDirections),
+});
+
+const commissionGenerate = Joi.object({ orderId: id.required() }).unknown(true);
+const commissionCreate = Joi.object({
+  direction: Joi.string()
+    .valid(...commissionDirections)
+    .required(),
+  orderId: id.required(),
+  ruleId: id.allow(null),
+  counterpartyId: id.allow(null),
+  salesUserId: id.allow(null),
+  baseType: enumVal(['cost', 'revenue', 'profit']),
+  baseAmount: Joi.number().min(0).max(MAX_AMOUNT).precision(2),
+  currency: Joi.string().trim().uppercase().min(3).max(10).required(),
+  calcType: enumVal(['percent', 'fixed']),
+  rate: Joi.number().min(0).max(100).precision(4).allow(null),
+  amount: Joi.number().positive().max(MAX_AMOUNT).precision(2).required(),
+  remark: str(255),
+}).unknown(true);
+const commissionUpdate = Joi.object({
+  counterpartyId: id.allow(null),
+  salesUserId: id.allow(null),
+  baseAmount: Joi.number().min(0).max(MAX_AMOUNT).precision(2),
+  currency: Joi.string().trim().uppercase().min(3).max(10),
+  rate: Joi.number().min(0).max(100).precision(4).allow(null),
+  amount: Joi.number().positive().max(MAX_AMOUNT).precision(2),
+  adjustedReason: Joi.string().trim().max(255).allow('', null),
+  remark: str(255),
+  version: Joi.number().integer(),
+}).unknown(true);
+const commissionReason = Joi.object({
+  reason: Joi.string().trim().max(255).required(),
+}).unknown(true);
+const commissionReceive = Joi.object({
+  paidAt: dateOnly,
+  remark: str(255),
+}).unknown(true);
+
+const feeChangeOrderItem = Joi.object({
+  action: Joi.string().valid('add', 'increase', 'decrease', 'void').required(),
+  originalFinanceRecordId: id.allow(null),
+  direction: enumVal(['receivable', 'payable']),
+  category: str(30),
+  transportScope: enumVal(['domestic', 'international']),
+  description: str(255),
+  counterpartyId: id.allow(null),
+  currency: str(10),
+  targetAmount: Joi.number().min(0).allow(null),
+  deltaAmount: Joi.number().allow(null),
+  exchangeRate: Joi.number().positive().allow(null),
+  remark: text,
+}).unknown(true);
+
+const feeChangeOrderCreate = Joi.object({
+  orderId: id.required(),
+  targetPeriodCode: Joi.string()
+    .pattern(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .allow('', null),
+  reason: Joi.string().trim().min(1).max(1000).required(),
+  items: Joi.array().items(feeChangeOrderItem).min(1).max(50).required(),
+}).unknown(true);
+
 module.exports = {
   login,
   changePassword,
@@ -544,6 +819,13 @@ module.exports = {
   orderUpdate,
   portMasterCreate,
   portMasterUpdate,
+  portFacilityCreate,
+  portFacilityUpdate,
+  depotConnectorCreate,
+  depotConnectorUpdate,
+  depotPullQuery,
+  depotPreviewText,
+  depotApplyPayload,
   bookingCreate,
   bookingUpdate,
   freightRateCreate,
@@ -575,4 +857,14 @@ module.exports = {
   receiptAllocate,
   releaseRevoke,
   releaseDeliver,
+  commissionGenerate,
+  commissionCreate,
+  commissionUpdate,
+  commissionReason,
+  commissionReceive,
+  commissionRuleCreate,
+  commissionRuleUpdate,
+  feeChangeOrderCreate,
+  quotationCreate,
+  quotationUpdate,
 };

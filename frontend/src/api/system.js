@@ -72,6 +72,12 @@ export const securityAPI = {
   save: (data) => request.put('/system/security-settings', data),
   smtpTest: (data) => request.post('/system/smtp-test', data),
 };
+export const capabilitiesAPI = () => request.get('/system/capabilities');
+export const alertConfigAPI = {
+  get: () => request.get('/system/alert-config'),
+  save: (data) => request.put('/system/alert-config', data),
+  test: (data) => request.post('/system/alert-config/test', data || {}),
+};
 export const emailListenerAPI = {
   getSettings: () => request.get('/system/email-listener/settings'),
   saveSettings: (data) => request.put('/system/email-listener/settings', data),

@@ -32,6 +32,7 @@ router.post('/auth/refresh', validate(S.refresh), auth.refresh);
 router.post('/auth/logout', authRequired, auth.logout);
 router.post('/auth/logout-all', authRequired, auth.logoutAll);
 router.get('/auth/sessions', authRequired, auth.sessions);
+router.delete('/auth/sessions/:sid', authRequired, auth.revokeSessionById);
 router.get('/auth/me', authRequired, auth.me);
 router.post(
   '/auth/change-password',
@@ -47,7 +48,12 @@ router.post('/auth/2fa/verify', validate(S.twoFactorVerify), auth.post2faVerify)
 router.post('/auth/2fa/setup', authRequired, auth.setupTotp);
 router.post('/auth/2fa/disable', authRequired, auth.disable2fa);
 router.post('/auth/2fa/reauth/send', authRequired, auth.reauthSend);
-router.post('/auth/2fa/reauth/verify', authRequired, validate(S.twoFactorVerify), auth.reauthVerify);
+router.post(
+  '/auth/2fa/reauth/verify',
+  authRequired,
+  validate(S.twoFactorVerify),
+  auth.reauthVerify
+);
 
 // 管理员手动解锁被登录锁定冻结的账号
 router.post(

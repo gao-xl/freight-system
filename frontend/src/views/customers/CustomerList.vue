@@ -387,6 +387,14 @@
                 style="width: 100%" /></el-form-item
           ></el-col>
           <el-col :span="12"
+            ><el-form-item label="授信占用修正(元)"
+              ><el-input-number
+                v-model="form.creditLimitAdjust"
+                :step="1000"
+                style="width: 100%"
+                placeholder="过渡期老账占用手工修正" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
             ><el-form-item label="账期（天）"
               ><el-input-number
                 v-model="form.paymentTerms"
@@ -400,7 +408,48 @@
             ><el-form-item label="统一税号"
               ><el-input
                 v-model="form.taxNo"
-                placeholder="纳税人识别号" /></el-form-item
+                placeholder="纳税人识别号（15/18/20位）" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="默认数电票种"
+              ><el-select
+                v-model="form.defaultVatType"
+                style="width: 100%"
+                ><el-option
+                  label="数电专票"
+                  value="vat_special" /><el-option
+                  label="数电普票"
+                  value="vat_normal" /></el-select></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="开户银行"
+              ><el-input
+                v-model="form.bankName"
+                placeholder="购方开票开户行" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="银行账号"
+              ><el-input
+                v-model="form.bankAccount"
+                placeholder="购方开票银行账号" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="开票电话"
+              ><el-input
+                v-model="form.invoicePhone"
+                placeholder="票面联系电话" /></el-form-item
+          ></el-col>
+          <el-col :span="12"
+            ><el-form-item label="收票邮箱"
+              ><el-input
+                v-model="form.invoiceEmail"
+                placeholder="数电票自动推送邮箱" /></el-form-item
+          ></el-col>
+          <el-col :span="24"
+            ><el-form-item label="开票地址"
+              ><el-input
+                v-model="form.invoiceAddress"
+                placeholder="票面注册地址（留空默认取办公地址）" /></el-form-item
           ></el-col>
           <el-col :span="24"
             ><el-form-item label="主营货类"
@@ -620,8 +669,15 @@ async function loadStats() {
 
 function openDialog(row) {
   form.value = row
-    ? { ...row }
-    : { type: 'shipper', level: 'B', status: 'active', creditLimit: 0, paymentTerms: 30 };
+    ? { creditLimitAdjust: 0, ...row }
+    : {
+        type: 'shipper',
+        level: 'B',
+        status: 'active',
+        creditLimit: 0,
+        creditLimitAdjust: 0,
+        paymentTerms: 30,
+      };
   dialogVisible.value = true;
 }
 

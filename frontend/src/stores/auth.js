@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { loginAPI, meAPI, logoutAPI, refreshAPI } from '@/api';
 import { hasPermission as _hasPermission } from '@/utils/hasPermission';
+import { useOnboardingStore } from '@/stores/onboarding';
+import { useUiConfigStore } from '@/stores/uiConfig';
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -85,6 +87,12 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem('token');
       localStorage.removeItem('refreshToken'); // 清理历史遗留明文 refresh token
       localStorage.removeItem('user');
+      useOnboardingStore().resetSessionState();
+      try {
+        useUiConfigStore().reset();
+      } catch {
+        /* pinia 未就绪时忽略 */
+      }
     },
   },
 });

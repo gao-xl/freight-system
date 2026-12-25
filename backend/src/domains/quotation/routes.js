@@ -2,6 +2,9 @@
 
 const router = require('express').Router();
 const { authRequired, requirePermission, guard } = require('../../middleware/auth');
+const { requireModule } = require('../../middleware/moduleGuard');
+const { validate } = require('../../middleware/validate');
+const S = require('../../validation/schemas');
 const quotationController = require('../../controllers/quotationController');
 const quotationTemplate = require('../../controllers/quotationTemplateController');
 const feeTemplate = require('../../controllers/feeTemplateController');
@@ -28,36 +31,44 @@ router.get(
 router.post(
   '/quotations',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'create'),
+  validate(S.quotationCreate),
   quotationController.create
 );
 router.put(
   '/quotations/:id',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'update'),
+  validate(S.quotationUpdate),
   quotationController.update
 );
 router.delete(
   '/quotations/:id',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'delete'),
   quotationController.remove
 );
 router.post(
   '/quotations/:id/send',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'update'),
   quotationController.send
 );
 router.post(
   '/quotations/:id/confirm',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'update'),
   quotationController.confirm
 );
 router.post(
   '/quotations/:id/convert-order',
   authRequired,
+  requireModule('quotations'),
   requirePermission('quotation', 'convert'),
   quotationController.convertOrder
 );

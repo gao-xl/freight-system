@@ -2,28 +2,58 @@
 
 const { Op } = require('sequelize');
 
+const config = require('../config');
 const { getPermissions } = require('../services/permissionService');
+const { getCachedScope, setCachedScope } = require('../services/authContextCache');
 const { User, UserGroup, Group } = require('../models');
 
-// 获取用户数据权限范围 + 可访问的 groupId 集合
-// 返回 { scope: 'all'|'group'|'self', groupIds: number[] }
+// 获取用户数据权限范围 + 可访问的 groupId 集合（带 30s 进程内缓存 + 单团队 TEAM_MODE=single 简化支持）
+// 返回 { scope: 'all'|'group'|'self', groupIds: number[]|null, defaultGroupId: number|null }
 async function resolveDataScope(userId) {
-  // 读取用户全部角色，取最严格到最宽松中用户实际拥有的最高权限
-  // 简化策略：admin 视为 all；否则按角色 dataScope 取最大范围
+  const cached = getCachedScope(userId);
+  if (cached) return cached;
+
   const user = await User.findByPk(userId, {
     include: [{ model: require('../models').Role, as: 'roles' }],
   });
-  if (!user) return { scope: 'self', groupIds: [NaN] };
+  if (!user) return { scope: 'self', groupIds: [NaN], defaultGroupId: null };
   const roles = user.roles || [];
+  const defaultGroupId = user.groupId ?? null;
+
+  // 客户自助门户强隔离：在 TEAM_MODE=single 与角色遍历之前拦截，禁止越权提升为 all
+  if (user.role === 'customer') {
+    const out = {
+      scope: 'customer',
+      customerId: user.customerId || -1,
+      groupIds: [],
+      defaultGroupId: null,
+    };
+    return setCachedScope(userId, out);
+  }
+
   // 管理员角色 code=admin 或含 * 权限 → all
   const perms = await getPermissions(userId);
-  if (perms.includes('*')) return { scope: 'all', groupIds: null };
+  if (perms.includes('*')) {
+    const out = { scope: 'all', groupIds: null, defaultGroupId };
+    return setCachedScope(userId, out);
+  }
 
   let scope = 'self';
   for (const r of roles) {
     if (r.dataScope === 'all') scope = 'all';
     else if (r.dataScope === 'group' && scope !== 'all') scope = 'group';
-    // 'self' 不覆盖更大范围
+  }
+
+  // 单团队简化模式（TEAM_MODE=single）：无需折腾建小组与绑组，“本组数据(group)”自动提升为全团队透明协同(all)，
+  // 仅显式设为“仅本人数据(self)”的角色（如独立私海销售）保留本人隔离；底层 groupId 完整保留无损兼容未来切回 multi。
+  if (config.teamMode === 'single') {
+    const singleScope = roles.length === 0 ? 'all' : scope === 'group' ? 'all' : scope;
+    const out = {
+      scope: singleScope,
+      groupIds: singleScope === 'all' ? null : defaultGroupId ? [defaultGroupId] : [],
+      defaultGroupId,
+    };
+    return setCachedScope(userId, out);
   }
 
   // 计算用户所属组（含主组 + UserGroup 关联 + 作为组长的组）
@@ -34,7 +64,8 @@ async function resolveDataScope(userId) {
   const ownedGroups = await Group.findAll({ where: { ownerId: userId } });
   for (const g of ownedGroups) groupIds.add(g.id);
 
-  return { scope, groupIds: [...groupIds] };
+  const out = { scope, groupIds: [...groupIds], defaultGroupId };
+  return setCachedScope(userId, out);
 }
 
 // 用接口密钥声明的归属把数据范围继续收窄（只能收紧，不能放宽）
@@ -82,14 +113,35 @@ async function scopedWhere(req, baseWhere = {}, opts = {}) {
   const userId = req.user.id;
   const groupCol = opts.groupCol || 'groupId';
   const ownerCol = opts.ownerCol || 'ownerId';
-  const { scope, groupIds } = await getScope(req);
+  const { scope, groupIds, customerId } = await getScope(req);
   if (scope === 'all') return baseWhere;
   const cond = { ...baseWhere };
+  if (scope === 'customer') {
+    // 客户门户 fail-closed 隔离：仅放行显式绑定本人 customerId 的查询，否则返回不可能命中的条件
+    const targetCustomerId = Number(customerId) > 0 ? Number(customerId) : -1;
+    const customerCol = opts.customerCol || 'customerId';
+    if (opts.allowCustomerFilter !== false && opts.customerCol) {
+      cond[customerCol] = targetCustomerId;
+    } else {
+      cond.id = -1;
+    }
+    return cond;
+  }
   if (scope === 'group') {
-    cond[Op.and] = [
-      ...(cond[Op.and] ? (Array.isArray(cond[Op.and]) ? cond[Op.and] : [cond[Op.and]]) : []),
-      { [Op.or]: [{ [groupCol]: { [Op.in]: groupIds } }, { [groupCol]: null }] },
-    ];
+    const includeUngrouped =
+      opts.includeUngrouped === true || process.env.DATA_SCOPE_INCLUDE_UNGROUPED === 'true';
+    const groupFilter = Array.isArray(groupIds) && groupIds.length ? { [Op.in]: groupIds } : -1;
+    if (includeUngrouped) {
+      cond[Op.and] = [
+        ...(cond[Op.and] ? (Array.isArray(cond[Op.and]) ? cond[Op.and] : [cond[Op.and]]) : []),
+        { [Op.or]: [{ [groupCol]: groupFilter }, { [groupCol]: null }] },
+      ];
+    } else {
+      cond[Op.and] = [
+        ...(cond[Op.and] ? (Array.isArray(cond[Op.and]) ? cond[Op.and] : [cond[Op.and]]) : []),
+        { [groupCol]: groupFilter },
+      ];
+    }
   } else if (scope === 'self') {
     cond[ownerCol] = userId;
   }
@@ -106,9 +158,13 @@ async function scopedFindOne(req, model, where, include) {
 // L4 修复：归属的小组以服务端解析的用户所属组为准，不信任客户端传入的 groupId——
 // 避免把新建记录归属到非本组/越权小组，造成数据隔离被绕过或数据归属混乱。
 async function attachOwnership(req, body) {
-  const me = await User.findByPk(req.user.id);
-  const { scope, groupIds } = await getScope(req);
-  let groupId = me?.groupId ?? null;
+  const scopeInfo = await getScope(req);
+  const { scope, groupIds } = scopeInfo;
+  let groupId = scopeInfo.defaultGroupId ?? null;
+  if (groupId === undefined) {
+    const me = await User.findByPk(req.user.id, { attributes: ['id', 'groupId'] });
+    groupId = me?.groupId ?? null;
+  }
   if (body.groupId != null) {
     const requested = Number(body.groupId);
     // all 范围可指定任意小组；否则必须落在用户可见小组集合内，越界则回退到默认组

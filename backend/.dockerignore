@@ -23,3 +23,6 @@ tmp
 *.md
 Dockerfile
 .dockerignore
+
+# 未使用的 Tesseract OCR 语言包（约 7.32MB，不进生产镜像）
+*.traineddata

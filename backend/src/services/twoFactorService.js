@@ -10,6 +10,8 @@ const QRCode = require('qrcode');
 const config = require('../config');
 const { CompanyProfile } = require('../services/dataAccess');
 const { encryptSecret, decryptSecret } = require('../utils/crypto');
+const { TtlCache } = require('../core/ttlCache');
+const clusterSync = require('./clusterSync');
 
 async function sendSmtpEmail(to, { subject, text }) {
   const target = String(to || '').trim();
@@ -148,8 +150,38 @@ async function consumeBackupCode(user, code) {
   return true;
 }
 
-// ── 邮箱验证码（进程内存储：单实例可共享；多实例需迁 Redis，见 plan Reservation）──
-const emailStore = new Map(); // userId -> { code, expiresAt, lastSentAt, attempts }
+// ── 邮箱验证码（有界 TTL 缓存 + PG LISTEN/NOTIFY 加密同步，适配多副本）──
+const emailStore = new TtlCache({
+  defaultTtlMs: Math.max(60000, config.twoFactor.codeTtlMs || 300000),
+  maxEntries: 2000,
+});
+
+function publishEmailCodeRecord(userId, rec) {
+  try {
+    const dataEnc = encryptSecret(JSON.stringify(rec));
+    clusterSync.publish('2fa.email.set', { userId, dataEnc }).catch(() => {});
+  } catch {
+    /* fail-open */
+  }
+}
+
+clusterSync.subscribe('2fa.email.set', (payload) => {
+  if (!payload?.userId || !payload?.dataEnc) return;
+  try {
+    const raw = decryptSecret(payload.dataEnc);
+    const rec = raw ? JSON.parse(raw) : null;
+    if (!rec || !rec.expiresAt) return;
+    const remaining = rec.expiresAt - Date.now();
+    if (remaining > 0) emailStore.set(payload.userId, rec, remaining);
+  } catch {
+    /* ignore malformed payload */
+  }
+});
+
+clusterSync.subscribe('2fa.email.del', (payload) => {
+  if (payload?.userId) emailStore.delete(payload.userId);
+});
+
 function generateEmailCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
@@ -165,12 +197,14 @@ async function sendEmailCode(user, { purpose = '登录' } = {}) {
     };
   }
   const code = generateEmailCode();
-  emailStore.set(user.id, {
+  const nextRec = {
     code,
     expiresAt: now + config.twoFactor.codeTtlMs,
     lastSentAt: now,
     attempts: 0,
-  });
+  };
+  emailStore.set(user.id, nextRec, config.twoFactor.codeTtlMs);
+  publishEmailCodeRecord(user.id, nextRec);
   const result = await sendSmtpEmail(user.email, {
     subject: `【货代系统】${purpose}验证码`,
     text: `您的${purpose}验证码是：${code}\n有效期 ${Math.floor(config.twoFactor.codeTtlMs / 60000)} 分钟，请勿泄露给他人。`,
@@ -182,17 +216,21 @@ function verifyEmailCode(user, code) {
   if (!rec) return false;
   if (Date.now() > rec.expiresAt) {
     emailStore.delete(user.id);
+    clusterSync.publish('2fa.email.del', { userId: user.id }).catch(() => {});
     return false;
   }
   if (rec.attempts >= config.twoFactor.maxAttempts) {
     emailStore.delete(user.id);
+    clusterSync.publish('2fa.email.del', { userId: user.id }).catch(() => {});
     return false;
   }
   rec.attempts += 1;
   if (rec.code === String(code).trim()) {
     emailStore.delete(user.id);
+    clusterSync.publish('2fa.email.del', { userId: user.id }).catch(() => {});
     return true;
   }
+  publishEmailCodeRecord(user.id, rec);
   return false;
 }
 

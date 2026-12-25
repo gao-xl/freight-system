@@ -17,7 +17,8 @@
               size="small"
               effect="light"
             >
-              {{ ORDER_TYPE[order.type] || order.type }} · {{ SERVICE_TYPE[order.serviceType] || 'FCL' }}
+              {{ ORDER_TYPE[order.type] || order.type }} ·
+              {{ SERVICE_TYPE[order.serviceType] || 'FCL' }}
             </el-tag>
             <el-tag
               v-if="order?.status"
@@ -255,7 +256,8 @@ function fmtDate(val) {
 function cutoffTone(val) {
   if (!val) return { dateText: '未填写', hint: '待录入', tone: 'tone-muted' };
   const target = new Date(val);
-  if (Number.isNaN(target.getTime())) return { dateText: String(val), hint: '-', tone: 'tone-muted' };
+  if (Number.isNaN(target.getTime()))
+    return { dateText: String(val), hint: '-', tone: 'tone-muted' };
   const diffHours = (target.getTime() - Date.now()) / 3600000;
   const dateText = String(val).replace('T', ' ').slice(0, 16);
   if (diffHours < 0) return { dateText, hint: '已过期', tone: 'tone-danger' };
@@ -275,7 +277,9 @@ const cutoffItems = computed(() => {
     { label: '截港', ...cutoffTone(o.portCutoff) },
     {
       label: '免箱到期',
-      ...cutoffTone(o.freeTimeExpireAt ? `${String(o.freeTimeExpireAt).slice(0, 10)}T23:59:59` : null),
+      ...cutoffTone(
+        o.freeTimeExpireAt ? `${String(o.freeTimeExpireAt).slice(0, 10)}T23:59:59` : null
+      ),
     },
   ];
 });
@@ -293,7 +297,9 @@ const containerSummary = computed(() => {
 });
 
 function releaseText(s) {
-  return { none: '未申请', pending: '待审批放单', approved: '已批待交', delivered: '已交付' }[s] || s;
+  return (
+    { none: '未申请', pending: '待审批放单', approved: '已批待交', delivered: '已交付' }[s] || s
+  );
 }
 function releaseTagType(s) {
   return { pending: 'warning', approved: 'primary', delivered: 'success' }[s] || 'info';
@@ -329,7 +335,8 @@ watch(
   () => [props.modelValue, props.orderId],
   ([open, id]) => {
     if (!open || !id) return;
-    order.value = props.initialOrder && props.initialOrder.id === id ? { ...props.initialOrder } : null;
+    order.value =
+      props.initialOrder && props.initialOrder.id === id ? { ...props.initialOrder } : null;
     load();
   },
   { immediate: true }

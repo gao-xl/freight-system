@@ -8,9 +8,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { FinanceRecord, Order } = require('../src/models');
+const { AccountingPeriod, FinanceRecord, Order } = require('../src/models');
 const finance = require('../src/domains/finance/financeService');
 const periodGuard = require('../src/services/periodGuard');
+
+// hermetic 单测默认账期开放，避免未启动 PG 时 AccountingPeriod.findOne 触发真实连接
+AccountingPeriod.findOne = async () => null;
 
 // 替换模型方法，捕获调用参数并返回可预测结果
 function patchFindAll(fn) {

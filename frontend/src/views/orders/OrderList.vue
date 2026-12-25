@@ -6,6 +6,18 @@
         <p class="page-sub">海运整箱（FCL）全流程调度 · 单击行快速预览，或进入完整单票工作台</p>
       </div>
       <div class="head-actions">
+        <el-button
+          v-if="
+            !trashView &&
+            uiConfig.isModuleEnabled('ai_copilot') &&
+            aiStore.isEnabled('order_booking_extract')
+          "
+          plain
+          type="primary"
+          @click="aiBookingVisible = true"
+        >
+          AI 识托书建单
+        </el-button>
         <el-button @click="exportExcel">
           <el-icon><Download /></el-icon>导出 Excel
         </el-button>
@@ -38,6 +50,7 @@
             name="import"
           />
           <el-tab-pane
+            v-if="uiConfig.isModuleEnabled('release_lock')"
             label="待放单"
             name="pending_release"
           />
@@ -119,7 +132,11 @@
         :error="loadError"
         :empty="!loading && !loadError && !list.length"
         :empty-title="hasActiveFilter ? '未找到匹配订单' : '还没有海运订单'"
-        :empty-hint="hasActiveFilter ? '请尝试调整关键词或切换分组标签' : '点击右上角「新建订单」录入第一票 FCL 业务'"
+        :empty-hint="
+          hasActiveFilter
+            ? '请尝试调整关键词或切换分组标签'
+            : '点击右上角「新建订单」录入第一票 FCL 业务'
+        "
         @retry="load()"
       >
         <el-table
@@ -148,7 +165,9 @@
             <template #default="{ row }">
               <el-tag
                 size="small"
-                :type="row.type === 'import' ? 'warning' : row.type === 'transit' ? 'info' : 'primary'"
+                :type="
+                  row.type === 'import' ? 'warning' : row.type === 'transit' ? 'info' : 'primary'
+                "
                 effect="light"
               >
                 {{ ORDER_TYPE[row.type] || row.type }}
@@ -183,7 +202,9 @@
             label="船期 ETD"
             width="110"
           >
-            <template #default="{ row }">{{ row.etd ? String(row.etd).slice(0, 10) : '-' }}</template>
+            <template #default="{ row }">{{
+              row.etd ? String(row.etd).slice(0, 10) : '-'
+            }}</template>
           </el-table-column>
           <el-table-column
             label="状态"
@@ -306,7 +327,10 @@
       width="680px"
     >
       <el-alert
-        v-if="creditSummary && (creditSummary.isOverCredit || creditSummary.hasOverdue || creditSummary.warningMessage)"
+        v-if="
+          creditSummary &&
+          (creditSummary.isOverCredit || creditSummary.hasOverdue || creditSummary.warningMessage)
+        "
         :type="creditSummary.isOverCredit ? 'error' : 'warning'"
         show-icon
         :closable="false"
@@ -417,10 +441,22 @@
           </el-col>
           <el-col :span="8">
             <el-form-item label="船公司">
-              <el-input
+              <el-select
                 v-model="form.carrier"
+                filterable
+                allow-create
+                default-first-option
+                clearable
                 placeholder="如 COSCO / MSK"
-              />
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="c in carrierOptions"
+                  :key="c.code || c.name"
+                  :label="c.code ? `${c.name}（${c.code}）` : c.name"
+                  :value="c.name"
+                />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
@@ -569,6 +605,13 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <AiExtractDrawer
+      v-model="aiBookingVisible"
+      module-code="order_booking_extract"
+      title="AI 识托书建单 / 识 S/O"
+      @confirmed="load(1)"
+    />
   </div>
 </template>
 
@@ -579,6 +622,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   orderAPI,
   customerAPI,
+  supplierAPI,
   customerCreditSummaryAPI,
   orderDuplicateAPI,
   orderExportAPI,
@@ -590,9 +634,15 @@ import { ORDER_STATUS, ORDER_TYPE, CURRENCIES } from '@/utils/dicts';
 import AsyncStateWrapper from '@/components/AsyncStateWrapper.vue';
 import PortSelect from '@/components/PortSelect.vue';
 import OrderPreviewDrawer from '@/components/orders/OrderPreviewDrawer.vue';
+import AiExtractDrawer from '@/components/ai/AiExtractDrawer.vue';
+import { useAiConfigStore } from '@/stores/aiConfig';
+import { useUiConfigStore } from '@/stores/uiConfig';
 
 const router = useRouter();
 const route = useRoute();
+const aiStore = useAiConfigStore();
+const uiConfig = useUiConfigStore();
+const aiBookingVisible = ref(false);
 
 const loading = ref(false);
 const loadError = ref('');
@@ -621,6 +671,7 @@ const saving = ref(false);
 const formRef = ref(null);
 const form = ref({});
 const customers = ref([]);
+const carrierOptions = ref([]);
 const customerLoading = ref(false);
 const creditSummary = ref(null);
 
@@ -874,6 +925,12 @@ onMounted(async () => {
     .get()
     .then((d) => {
       if (d?.defaultCurrency) defaultCurrency.value = d.defaultCurrency;
+    })
+    .catch(() => {});
+  supplierAPI
+    .list({ page: 1, pageSize: 200, category: 'carrier', status: 'active' })
+    .then((d) => {
+      carrierOptions.value = d?.list || [];
     })
     .catch(() => {});
   if (route.query.new === '1') openDialog();

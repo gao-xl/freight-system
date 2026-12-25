@@ -7,6 +7,14 @@
       </div>
       <div class="head-actions">
         <el-button
+          v-if="auth.hasPermission('system:*')"
+          type="primary"
+          plain
+          @click="router.push('/system/modules')"
+        >
+          模块与岗位装配中心
+        </el-button>
+        <el-button
           :loading="refreshing"
           @click="refreshAll"
         >
@@ -38,7 +46,9 @@
             {{ stats.orderInProgress ?? 0 }}
             <span class="kpi-sub-val">/ {{ stats.orderTotal ?? 0 }}</span>
           </div>
-          <div class="kpi-foot">已完成 {{ stats.orderCompleted ?? 0 }} 票 · 待订舱 {{ stats.bookingWait ?? 0 }}</div>
+          <div class="kpi-foot">
+            已完成 {{ stats.orderCompleted ?? 0 }} 票 · 待订舱 {{ stats.bookingWait ?? 0 }}
+          </div>
         </div>
 
         <div
@@ -61,7 +71,8 @@
             {{ money(metric.receivableBalance ?? stats.receivableBalance ?? 0) }}
           </div>
           <div class="kpi-foot">
-            回款率 {{ metric.collectionRate ?? 0 }}% · 应付未付 {{ money(metric.payableBalance ?? stats.payableBalance ?? 0) }}
+            回款率 {{ metric.collectionRate ?? 0 }}% · 应付未付
+            {{ money(metric.payableBalance ?? stats.payableBalance ?? 0) }}
           </div>
         </div>
 
@@ -86,13 +97,24 @@
               <h2 class="panel-title">48h 截单/截港 & 免箱期预警</h2>
               <span class="panel-sub">按紧迫度排序（已过期及未来 48 小时内截止）</span>
             </div>
-            <el-tag
-              size="small"
-              :type="cutoffAlerts.length ? 'warning' : 'success'"
-              effect="light"
-            >
-              {{ cutoffAlerts.length }} 项关注
-            </el-tag>
+            <div style="display: flex; align-items: center; gap: 8px">
+              <el-button
+                v-if="aiStore.isEnabled('ops_alert_comm')"
+                size="small"
+                plain
+                type="primary"
+                @click="openOpsComm()"
+              >
+                双语催单助手
+              </el-button>
+              <el-tag
+                size="small"
+                :type="cutoffAlerts.length ? 'warning' : 'success'"
+                effect="light"
+              >
+                {{ cutoffAlerts.length }} 项关注
+              </el-tag>
+            </div>
           </div>
           <div
             v-if="cutoffAlerts.length"
@@ -247,7 +269,9 @@
             label="船期 ETD"
             width="120"
           >
-            <template #default="{ row }">{{ row.etd ? String(row.etd).slice(0, 10) : '-' }}</template>
+            <template #default="{ row }">{{
+              row.etd ? String(row.etd).slice(0, 10) : '-'
+            }}</template>
           </el-table-column>
           <el-table-column
             label="状态"
@@ -286,6 +310,67 @@
       :order-id="previewOrderId"
       :initial-order="previewOrderObj"
     />
+
+    <el-dialog
+      v-model="opsCommVisible"
+      title="双语催单通知（本地 0 Token 模板 / 按需 AI 润色）"
+      width="600px"
+    >
+      <div style="display: flex; gap: 8px; margin-bottom: 12px">
+        <el-select
+          v-model="opsCommKind"
+          style="width: 180px"
+          @change="fetchOpsComm(false)"
+        >
+          <el-option
+            label="截补料提醒 (SI)"
+            value="si_cutoff"
+          />
+          <el-option
+            label="截 VGM 提醒"
+            value="vgm_cutoff"
+          />
+          <el-option
+            label="目的港免箱期预警"
+            value="free_time"
+          />
+          <el-option
+            label="逾期应收催款"
+            value="overdue_ar"
+          />
+        </el-select>
+        <el-button @click="fetchOpsComm(false)">0 Token 本地模板</el-button>
+        <el-button
+          type="primary"
+          :loading="opsCommLoading"
+          @click="fetchOpsComm(true)"
+          >AI 定制润色</el-button
+        >
+      </div>
+      <el-input
+        v-model="opsCommResult.subjectZh"
+        placeholder="中文主题"
+        style="margin-bottom: 6px"
+      />
+      <el-input
+        v-model="opsCommResult.bodyZh"
+        type="textarea"
+        :rows="4"
+        placeholder="中文正文"
+        style="margin-bottom: 10px"
+      />
+      <el-input
+        v-model="opsCommResult.subjectEn"
+        placeholder="English Subject"
+        style="margin-bottom: 6px"
+      />
+      <el-input
+        v-model="opsCommResult.bodyEn"
+        type="textarea"
+        :rows="4"
+        placeholder="English Body"
+      />
+    </el-dialog>
   </div>
 </template>
 
@@ -306,6 +391,35 @@ import {
   releaseAPI,
 } from '@/api';
 import { useAuthStore } from '@/stores/auth';
+import { useAiConfigStore } from '@/stores/aiConfig';
+import { aiAPI } from '@/api/ai';
+const aiStore = useAiConfigStore();
+const opsCommVisible = ref(false);
+const opsCommKind = ref('si_cutoff');
+const opsCommLoading = ref(false);
+const opsCommResult = ref({ subjectZh: '', bodyZh: '', subjectEn: '', bodyEn: '' });
+async function openOpsComm() {
+  opsCommVisible.value = true;
+  await fetchOpsComm(false);
+}
+async function fetchOpsComm(polish) {
+  opsCommLoading.value = true;
+  try {
+    const first = cutoffAlerts.value?.[0]?.order || {};
+    const res = await aiAPI.opsComm({
+      kind: opsCommKind.value,
+      polish,
+      ctx: {
+        orderNo: first.orderNo,
+        blNo: first.blNo,
+        deadline: cutoffAlerts.value?.[0]?.deadline,
+      },
+    });
+    opsCommResult.value = res || { subjectZh: '', bodyZh: '', subjectEn: '', bodyEn: '' };
+  } finally {
+    opsCommLoading.value = false;
+  }
+}
 import { useTheme } from '@/composables/useTheme';
 import { ORDER_STATUS, money } from '@/utils/dicts';
 import AsyncStateWrapper from '@/components/AsyncStateWrapper.vue';
@@ -440,8 +554,17 @@ function renderCharts() {
     agingChart.setOption({
       tooltip: { trigger: 'axis' },
       grid: { left: 56, right: 20, top: 18, bottom: 28 },
-      xAxis: { type: 'category', data: cats, axisLabel: { color: textSub }, axisLine: { lineStyle: { color: borderCol } } },
-      yAxis: { type: 'value', axisLabel: { color: textSub }, splitLine: { lineStyle: { color: borderCol } } },
+      xAxis: {
+        type: 'category',
+        data: cats,
+        axisLabel: { color: textSub },
+        axisLine: { lineStyle: { color: borderCol } },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: textSub },
+        splitLine: { lineStyle: { color: borderCol } },
+      },
       series: [
         {
           type: 'bar',
@@ -473,7 +596,9 @@ async function refreshAll() {
     statusDist.value = Array.isArray(st) ? st : [];
     recent.value = Array.isArray(ro) ? ro : [];
     activeOrders.value = ol?.list || [];
-    pendingReleases.value = (Array.isArray(rl) ? rl : []).filter((r) => r.approvalStatus === 'pending');
+    pendingReleases.value = (Array.isArray(rl) ? rl : []).filter(
+      (r) => r.approvalStatus === 'pending'
+    );
     lastSyncTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false });
     await nextTick();
     renderCharts();
@@ -543,7 +668,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px 18px;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
 }
 .kpi-card.clickable {
   cursor: pointer;

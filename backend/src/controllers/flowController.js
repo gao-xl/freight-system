@@ -1,6 +1,10 @@
 const { FlowNode, OrderNode, Order } = require('../services/dataAccess');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { scopedFindOne, scopedWhere } = require('../middleware/dataScope');
+const { advanceOne, deriveCurrentStatus } = require('../services/orderService');
+const { assertOrderNotFrozen } = require('../domains/order/orderIntegrity');
+const { getActiveOrderNodes } = require('../domains/order/orderDomain');
+const { isModuleEnabled } = require('../services/uiConfigService');
 
 // 进出口默认流程模板
 const DEFAULT_FLOW = {
@@ -54,9 +58,12 @@ const listFlowNodes = asyncHandler(async (req, res) => {
 const updateFlowNode = asyncHandler(async (req, res) => {
   const node = await FlowNode.findByPk(req.params.id);
   if (!node) return fail(res, '流程节点不存在', 1, 404);
-  const body = { ...req.body };
-  delete body.id;
-  await node.update(body);
+  const src = req.body || {};
+  const patch = {};
+  for (const key of ['nodeName', 'required', 'enabled', 'sort']) {
+    if (src[key] !== undefined) patch[key] = src[key];
+  }
+  await node.update(patch);
   ok(res, node, '节点已更新');
 });
 
@@ -94,12 +101,34 @@ const orderNodes = asyncHandler(async (req, res) => {
 });
 
 // 标记订单节点完成/卡点
+//  - 状态机节点（参与订单状态推导）置为完成：与“推进节点”同源（advanceOne：事务 + 顺序防呆 + 订单状态派生），不能借此跳过前置节点
+//  - 仅存在于流程模板、不参与状态推导的节点置为完成：保留直接标记，但订单须未处于终态
+//  - 置为受阻/待处理：订单须未处于终态；回退已到达节点后重新推导订单状态，避免订单状态与节点进度脱节
 const updateOrderNode = asyncHandler(async (req, res) => {
   const { nodeCode } = req.params;
   const { status = 'done', remark } = req.body;
   if (!['done', 'blocked', 'pending'].includes(status)) return fail(res, '非法节点状态');
   const order = await scopedFindOne(req, Order, { id: req.params.id });
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+
+  const blCustomsEnabled = await isModuleEnabled('bl_customs');
+  const machineNode = getActiveOrderNodes(order.type, { blCustomsEnabled }).some(
+    (n) => n.key === nodeCode
+  );
+  if (status === 'done' && machineNode) {
+    const result = await advanceOne(order, nodeCode, req.user?.name || '');
+    if (!result.ok) return fail(res, result.message, 1, 400);
+    const inst = await OrderNode.findOne({ where: { orderId: order.id, nodeCode } });
+    if (inst && remark) await inst.update({ remark });
+    return ok(res, inst, '节点已更新');
+  }
+
+  assertOrderNotFrozen(order, '调整节点');
+  const bizType = order.type === 'import' ? 'import' : 'export';
+  await ensureFlow(bizType);
+  const known = await FlowNode.count({ where: { bizType, nodeCode } });
+  if (!known) return fail(res, `无效节点：${nodeCode}`, 1, 400);
+
   let inst = await OrderNode.findOne({ where: { orderId: order.id, nodeCode } });
   if (!inst) {
     inst = await OrderNode.create({
@@ -116,6 +145,8 @@ const updateOrderNode = asyncHandler(async (req, res) => {
       remark: remark || inst.remark,
     });
   }
+  const derived = await deriveCurrentStatus(order);
+  if (derived && derived !== order.status) await order.update({ status: derived });
   ok(res, inst, '节点已更新');
 });
 

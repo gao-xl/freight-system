@@ -85,9 +85,32 @@ describe('业务模块-表映射（backupModules）', () => {
       'Suppliers',
       'Users',
       'Invoices',
+      'CommissionRules',
+      'CommissionRecords',
+      'TaxClassificationCodes',
+      'VatProviderConfigs',
+      'VatApiClients',
+      'VatOperationLogs',
     ]) {
       assert.ok(allowed.has(t), `应允许表 ${t}`);
     }
+  });
+
+  test('allowedTables 覆盖 src/models/ 下全部持久化模型表', () => {
+    const allowed = allowedTables();
+    const modelsDir = path.resolve(__dirname, '../src/models');
+    const files = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.js') && f !== 'index.js');
+    const missing = [];
+    for (const f of files) {
+      const content = fs.readFileSync(path.join(modelsDir, f), 'utf8');
+      const explicit = content.match(/tableName:\s*['"]([^'"]+)['"]/);
+      const defined = content.match(/sequelize\.define\(\s*['"]([^'"]+)['"]/);
+      if (!explicit && !defined) continue;
+      const base = explicit ? explicit[1] : defined[1];
+      const candidates = [base, `${base}s`, base.replace(/y$/, 'ies')];
+      if (!candidates.some((c) => allowed.has(c))) missing.push(`${f}(${base})`);
+    }
+    assert.deepEqual(missing, [], `以下模型未纳入 BACKUP_MODULES 白名单: ${missing.join(', ')}`);
   });
 
   test('normalizeTables 只保留白名单表并去重', () => {

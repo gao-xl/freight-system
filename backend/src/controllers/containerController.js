@@ -5,6 +5,7 @@ const events = require('../services/eventBus');
 const { validateISO6346 } = require('../utils/containerValidator');
 const { scopedFindOne } = require('../middleware/dataScope');
 const { withTransaction } = require('../services/transaction');
+const { assertOrderNotFrozen } = require('../domains/order/orderIntegrity');
 
 const LEGACY_SIZE_MAP = { 20: '20GP', 40: '40GP', 45: '45HQ' };
 
@@ -15,7 +16,13 @@ function normalizeContainerItem(it = {}) {
   out.sizeType = LEGACY_SIZE_MAP[rawSize] || rawSize || '40HQ';
   const weight = out.weight != null && out.weight !== '' ? Number(out.weight) : null;
   const tare = out.tareWeight != null && out.tareWeight !== '' ? Number(out.tareWeight) : null;
-  if ((out.vgmWeight == null || out.vgmWeight === '') && weight != null && tare != null && !Number.isNaN(weight) && !Number.isNaN(tare)) {
+  if (
+    (out.vgmWeight == null || out.vgmWeight === '') &&
+    weight != null &&
+    tare != null &&
+    !Number.isNaN(weight) &&
+    !Number.isNaN(tare)
+  ) {
     out.vgmWeight = Number((weight + tare).toFixed(2));
   }
   return out;
@@ -23,7 +30,10 @@ function normalizeContainerItem(it = {}) {
 
 // 汇总一单多箱总重、总方数、总件数与串联箱号
 function summarizeContainers(items = []) {
-  const containerNo = items.map((i) => String(i.containerNo || '').trim()).filter(Boolean).join(',');
+  const containerNo = items
+    .map((i) => String(i.containerNo || '').trim())
+    .filter(Boolean)
+    .join(',');
   let cargoWeight = 0;
   let cargoVolume = 0;
   let packageCount = 0;
@@ -39,7 +49,11 @@ function summarizeContainers(items = []) {
       cargoVolume += Number(it.volume);
       hasVolume = true;
     }
-    if (it.packageCount != null && it.packageCount !== '' && Number.isFinite(Number(it.packageCount))) {
+    if (
+      it.packageCount != null &&
+      it.packageCount !== '' &&
+      Number.isFinite(Number(it.packageCount))
+    ) {
       packageCount += parseInt(it.packageCount, 10);
       hasPkg = true;
     }
@@ -83,16 +97,42 @@ const listByOrder = asyncHandler(async (req, res) => {
 const saveByOrder = asyncHandler(async (req, res) => {
   const order = await scopedFindOne(req, Order, { id: req.params.orderId });
   if (!order) return fail(res, '订单不存在或无权访问', 1, 404);
+  // 终态冻结：已放单/已交付/已完结/已取消的订单禁止改写箱封号/毛重
+  assertOrderNotFrozen(order, '修改箱信息');
   const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
   const items = rawItems.map(normalizeContainerItem);
-  // ISO 6346 校验
+  // ISO 6346、同单重复箱号与非负数值校验
   const invalid = [];
+  const seenContainerNos = new Set();
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    for (const [field, label] of [
+      ['weight', '毛重'],
+      ['tareWeight', '皮重'],
+      ['vgmWeight', 'VGM'],
+      ['volume', '体积'],
+      ['packageCount', '件数'],
+    ]) {
+      if (it[field] !== undefined && it[field] !== null && it[field] !== '') {
+        const num = Number(it[field]);
+        if (!Number.isFinite(num) || num < 0) {
+          return fail(res, `第${i + 1}行${label}不能为负数或无效数字`, 1, 400);
+        }
+      }
+    }
     if (it.containerNo) {
-      const result = validateISO6346(it.containerNo);
+      const normalizedNo = String(it.containerNo).trim().toUpperCase();
+      it.containerNo = normalizedNo;
+      if (seenContainerNos.has(normalizedNo)) {
+        invalid.push(
+          `第${i + 1}行箱号「${normalizedNo}」: 同订单内存在重复箱号「${normalizedNo}」`
+        );
+        continue;
+      }
+      seenContainerNos.add(normalizedNo);
+      const result = validateISO6346(normalizedNo);
       if (!result.valid) {
-        invalid.push(`第${i + 1}行箱号「${it.containerNo}」: ${result.reason}`);
+        invalid.push(`第${i + 1}行箱号「${normalizedNo}」: ${result.reason}`);
       }
     }
   }
@@ -106,7 +146,9 @@ const saveByOrder = asyncHandler(async (req, res) => {
     const resultRows = [];
     for (const it of items) {
       if (it.id && existingMap.has(it.id)) {
-        const updated = await existingMap.get(it.id).update({ ...it, orderId: order.id }, { transaction });
+        const updated = await existingMap
+          .get(it.id)
+          .update({ ...it, orderId: order.id }, { transaction });
         keepIds.push(it.id);
         resultRows.push(updated);
       } else {
@@ -136,8 +178,17 @@ const remove = asyncHandler(async (req, res) => {
   if (!item) return fail(res, '记录不存在', 1, 404);
   if (!(await assertOrderVisible(req, item.orderId)))
     return fail(res, '记录不存在或无权访问', 1, 404);
+  const ownerOrder = await scopedFindOne(req, Order, { id: item.orderId });
+  if (ownerOrder) assertOrderNotFrozen(ownerOrder, '删除箱记录');
   await item.destroy();
   ok(res, null, '删除成功');
 });
 
-module.exports = { ...base, listByOrder, saveByOrder, remove, normalizeContainerItem, summarizeContainers };
+module.exports = {
+  ...base,
+  listByOrder,
+  saveByOrder,
+  remove,
+  normalizeContainerItem,
+  summarizeContainers,
+};

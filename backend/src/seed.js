@@ -612,10 +612,34 @@ async function seed() {
 
   // 订单履约节点（OrderNode）
   const orderNodes = [
-    { orderId: 1, nodeCode: 'booked', status: 'done', doneAt: new Date('2026-08-05 09:00'), remark: '已完成订舱确认' },
-    { orderId: 1, nodeCode: 'gate_in', status: 'done', doneAt: new Date('2026-08-07 14:30'), remark: '货物已进港' },
-    { orderId: 3, nodeCode: 'loaded', status: 'done', doneAt: new Date('2026-08-08 08:00'), remark: '已装船发运' },
-    { orderId: 5, nodeCode: 'arrived', status: 'done', doneAt: new Date('2026-08-12 06:00'), remark: '船舶已到港' },
+    {
+      orderId: 1,
+      nodeCode: 'booked',
+      status: 'done',
+      doneAt: new Date('2026-08-05 09:00'),
+      remark: '已完成订舱确认',
+    },
+    {
+      orderId: 1,
+      nodeCode: 'gate_in',
+      status: 'done',
+      doneAt: new Date('2026-08-07 14:30'),
+      remark: '货物已进港',
+    },
+    {
+      orderId: 3,
+      nodeCode: 'loaded',
+      status: 'done',
+      doneAt: new Date('2026-08-08 08:00'),
+      remark: '已装船发运',
+    },
+    {
+      orderId: 5,
+      nodeCode: 'arrived',
+      status: 'done',
+      doneAt: new Date('2026-08-12 06:00'),
+      remark: '船舶已到港',
+    },
   ];
   await OrderNode.bulkCreate(orderNodes);
 

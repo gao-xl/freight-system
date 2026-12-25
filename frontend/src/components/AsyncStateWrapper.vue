@@ -1,21 +1,46 @@
 <template>
   <div class="async-state-wrapper">
-    <div v-if="loading" class="state-loading">
-      <el-skeleton :rows="skeletonRows" animated />
+    <div
+      v-if="loading"
+      class="state-loading"
+    >
+      <el-skeleton
+        :rows="skeletonRows"
+        animated
+      />
     </div>
 
-    <div v-else-if="error" class="state-card state-error">
+    <div
+      v-else-if="error"
+      class="state-card state-error"
+    >
       <el-icon class="state-icon danger"><WarningFilled /></el-icon>
       <div class="state-title">数据加载失败</div>
       <div class="state-desc">{{ errorText }}</div>
-      <el-button type="primary" plain @click="$emit('retry')">重新加载</el-button>
+      <el-button
+        type="primary"
+        plain
+        @click="$emit('retry')"
+        >重新加载</el-button
+      >
     </div>
 
-    <div v-else-if="empty" class="state-card state-empty">
+    <div
+      v-else-if="empty"
+      class="state-card state-empty"
+    >
       <el-icon class="state-icon muted"><FolderOpened /></el-icon>
       <div class="state-title">{{ emptyTitle }}</div>
-      <div v-if="emptyDesc" class="state-desc">{{ emptyDesc }}</div>
-      <div v-if="$slots['empty-action']" class="state-actions">
+      <div
+        v-if="emptyDesc"
+        class="state-desc"
+      >
+        {{ emptyDesc }}
+      </div>
+      <div
+        v-if="$slots['empty-action']"
+        class="state-actions"
+      >
         <slot name="empty-action" />
       </div>
     </div>

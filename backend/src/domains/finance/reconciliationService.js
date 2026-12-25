@@ -1,9 +1,12 @@
 'use strict';
 
+const { CUSTOMER_RECEIVABLE } = require('../../domains/finance/receivableScope'); // 客户口径应收：排除供应商返佣
+
 // 对账域服务（P0 对账功能）
 // 职责：应收/应付/单票三维对账，关联 Invoice、DebitNote、BillOfLading、FinanceRecord
 
 const { Op } = require('sequelize');
+const { round2 } = require('../../utils/money');
 const {
   FinanceRecord,
   Invoice,
@@ -14,10 +17,12 @@ const {
   BillOfLading,
 } = require('../../models');
 
+const RECONCILE_MAX_ROWS = Math.max(100, parseInt(process.env.RECONCILE_MAX_ROWS, 10) || 5000);
+
 // ===== 应收对账：Invoice ↔ House BL ↔ FinanceRecord(应收) =====
 async function reconcileReceivable(where) {
-  const fees = await FinanceRecord.findAll({
-    where: { ...where, direction: 'receivable' },
+  const rawFees = await FinanceRecord.findAll({
+    where: { ...where, ...CUSTOMER_RECEIVABLE },
     include: [
       {
         model: Order,
@@ -27,7 +32,10 @@ async function reconcileReceivable(where) {
       },
     ],
     order: [['id', 'ASC']],
+    limit: RECONCILE_MAX_ROWS + 1,
   });
+  const truncated = rawFees.length > RECONCILE_MAX_ROWS;
+  const fees = truncated ? rawFees.slice(0, RECONCILE_MAX_ROWS) : rawFees;
 
   const orderIds = [...new Set(fees.map((f) => f.orderId).filter(Boolean))];
   const invWhere = {
@@ -48,17 +56,50 @@ async function reconcileReceivable(where) {
     order: [['id', 'ASC']],
   });
 
-  return buildARReconcile(fees, invoices, hbls);
+  const res = buildARReconcile(fees, invoices, hbls);
+  return { ...res, truncated, maxRows: RECONCILE_MAX_ROWS };
+}
+
+function currencyOf(value) {
+  return (
+    String(value == null || value === '' ? 'CNY' : value)
+      .trim()
+      .toUpperCase() || 'CNY'
+  );
+}
+
+function currencyTotals(items, fields) {
+  const byCurrency = {};
+  for (const item of items) {
+    const cur = currencyOf(item.currency);
+    const bucket = byCurrency[cur] || { currency: cur };
+    for (const field of fields)
+      bucket[field] = round2((bucket[field] || 0) + Number(item[field] || 0));
+    byCurrency[cur] = bucket;
+  }
+  return byCurrency;
+}
+
+// 多币种时返回 null，避免把不同币种直接相加（前端展示“-”，明细按币种分组）
+function totalsOrNull(byCurrency, fields) {
+  if (Object.keys(byCurrency).length > 1) return null;
+  const only = Object.values(byCurrency)[0] || {};
+  const result = {};
+  for (const field of fields) result[field] = round2(only[field] || 0);
+  return result;
 }
 
 function buildARReconcile(fees, invoices, hbls) {
-  // 按订单分组
+  // 按订单 + 币种分组，禁止跨币种裸加
   const byOrder = {};
   for (const f of fees) {
     const oid = f.orderId;
-    if (!byOrder[oid])
-      byOrder[oid] = {
+    const cur = currencyOf(f.currency);
+    const key = `${oid}|${cur}`;
+    if (!byOrder[key])
+      byOrder[key] = {
         orderId: oid,
+        currency: cur,
         orderNo: f.order?.orderNo || '',
         customerName: f.order?.customer?.name || '',
         fees: [],
@@ -68,33 +109,36 @@ function buildARReconcile(fees, invoices, hbls) {
         paid: 0,
         invoiced: 0,
       };
-    byOrder[oid].fees.push(f);
-    byOrder[oid].receivable += Number(f.amount);
-    byOrder[oid].paid += Number(f.paidAmount);
+    byOrder[key].fees.push(f);
+    byOrder[key].receivable += Number(f.amount);
+    byOrder[key].paid += Number(f.paidAmount);
   }
   for (const inv of invoices) {
-    const oid = inv.orderId;
-    if (oid && byOrder[oid]) {
-      byOrder[oid].invoices.push({
-        id: inv.id,
-        invoiceNo: inv.invoiceNo,
-        amount: Number(inv.totalAmount || inv.amount),
-        status: inv.status,
-      });
-      byOrder[oid].invoiced += Number(inv.totalAmount || inv.amount);
-    }
+    const key = `${inv.orderId}|${currencyOf(inv.currency)}`;
+    // 币种不一致的发票不参与该组勾稽，避免跨币种误判“已匹配”
+    if (!inv.orderId || !byOrder[key]) continue;
+    const invNet = Number(inv.amount ?? inv.totalAmount ?? 0);
+    byOrder[key].invoices.push({
+      id: inv.id,
+      invoiceNo: inv.invoiceNo,
+      amount: invNet,
+      totalAmount: Number(inv.totalAmount ?? inv.amount ?? 0),
+      currency: currencyOf(inv.currency),
+      status: inv.status,
+    });
+    byOrder[key].invoiced = round2(byOrder[key].invoiced + invNet);
   }
   for (const bl of hbls) {
-    const oid = bl.orderId;
-    if (oid && byOrder[oid]) {
-      byOrder[oid].hbls.push({ id: bl.id, blNo: bl.blNo, status: bl.status });
+    // 提单本身无金额币种：挂到该订单的全部币种分组上
+    for (const g of Object.values(byOrder)) {
+      if (g.orderId === bl.orderId) g.hbls.push({ id: bl.id, blNo: bl.blNo, status: bl.status });
     }
   }
 
   const items = Object.values(byOrder).map((g) => ({
     ...g,
-    balance: g.receivable - g.paid,
-    invoiceGap: g.receivable - g.invoiced,
+    balance: round2(g.receivable - g.paid),
+    invoiceGap: round2(g.receivable - g.invoiced),
     hasBl: g.hbls.length > 0,
     feeCount: g.fees.length,
     invoiceCount: g.invoices.length,
@@ -102,18 +146,20 @@ function buildARReconcile(fees, invoices, hbls) {
     matched: g.receivable <= g.invoiced + 0.01 && g.receivable > 0,
   }));
 
-  const totalReceivable = items.reduce((s, i) => s + i.receivable, 0);
-  const totalPaid = items.reduce((s, i) => s + i.paid, 0);
-  const totalInvoiced = items.reduce((s, i) => s + i.invoiced, 0);
+  const fields = ['receivable', 'paid', 'invoiced', 'balance', 'invoiceGap'];
+  const byCurrency = currencyTotals(items, fields);
+  const total = totalsOrNull(byCurrency, fields);
   const unmatchedItems = items.filter((i) => !i.matched);
 
   return {
     generatedAt: new Date().toISOString(),
-    totalReceivable: Number(totalReceivable.toFixed(2)),
-    totalPaid: Number(totalPaid.toFixed(2)),
-    totalInvoiced: Number(totalInvoiced.toFixed(2)),
-    balance: Number((totalReceivable - totalPaid).toFixed(2)),
-    invoiceGap: Number((totalReceivable - totalInvoiced).toFixed(2)),
+    totalReceivable: total ? total.receivable : null,
+    totalPaid: total ? total.paid : null,
+    totalInvoiced: total ? total.invoiced : null,
+    balance: total ? total.balance : null,
+    invoiceGap: total ? total.invoiceGap : null,
+    multiCurrency: Object.keys(byCurrency).length > 1,
+    byCurrency,
     matchedCount: items.length - unmatchedItems.length,
     unmatchedCount: unmatchedItems.length,
     items,
@@ -123,11 +169,14 @@ function buildARReconcile(fees, invoices, hbls) {
 
 // ===== 应付对账：DebitNote ↔ Master BL ↔ FinanceRecord(应付) =====
 async function reconcilePayable(where) {
-  const fees = await FinanceRecord.findAll({
+  const rawFees = await FinanceRecord.findAll({
     where: { ...where, direction: 'payable' },
     include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo'] }],
     order: [['id', 'ASC']],
+    limit: RECONCILE_MAX_ROWS + 1,
   });
+  const truncated = rawFees.length > RECONCILE_MAX_ROWS;
+  const fees = truncated ? rawFees.slice(0, RECONCILE_MAX_ROWS) : rawFees;
 
   const orderIds = [...new Set(fees.map((f) => f.orderId).filter(Boolean))];
   const dnWhere = {
@@ -155,19 +204,20 @@ async function reconcilePayable(where) {
     order: [['id', 'ASC']],
   });
 
-  return buildAPReconcile(fees, debitNotes, mbls);
+  const res = buildAPReconcile(fees, debitNotes, mbls);
+  return { ...res, truncated, maxRows: RECONCILE_MAX_ROWS };
 }
 
 function buildAPReconcile(fees, debitNotes, mbls) {
-  // 按供应商分组
+  // 按供应商 + 币种分组，禁止跨币种裸加
   const bySupplier = {};
-  for (const f of fees) {
-    const sid = f.counterpartyId || 0;
-    const key = `supplier_${sid}`;
-    if (!bySupplier[key])
+  const groupFor = (sid, cur, supplierName = '') => {
+    const key = `supplier_${sid}|${cur}`;
+    if (!bySupplier[key]) {
       bySupplier[key] = {
         supplierId: sid,
-        supplierName: '',
+        currency: cur,
+        supplierName,
         fees: [],
         debitNotes: [],
         mbls: [],
@@ -175,55 +225,41 @@ function buildAPReconcile(fees, debitNotes, mbls) {
         paid: 0,
         debited: 0,
       };
-    bySupplier[key].fees.push(f);
-    bySupplier[key].payable += Number(f.amount);
-    bySupplier[key].paid += Number(f.paidAmount);
+    }
+    return bySupplier[key];
+  };
+  for (const f of fees) {
+    const g = groupFor(f.counterpartyId || 0, currencyOf(f.currency));
+    g.fees.push(f);
+    g.payable += Number(f.amount);
+    g.paid += Number(f.paidAmount);
   }
   for (const dn of debitNotes) {
-    const sid = dn.supplierId || 0;
-    const key = `supplier_${sid}`;
-    if (!bySupplier[key])
-      bySupplier[key] = {
-        supplierId: sid,
-        supplierName: dn.supplier?.name || '',
-        fees: [],
-        debitNotes: [],
-        mbls: [],
-        payable: 0,
-        paid: 0,
-        debited: 0,
-      };
-    bySupplier[key].supplierName = dn.supplier?.name || '';
-    bySupplier[key].debitNotes.push({
+    const g = groupFor(dn.supplierId || 0, currencyOf(dn.currency), dn.supplier?.name || '');
+    if (dn.supplier?.name) g.supplierName = dn.supplier.name;
+    g.debitNotes.push({
       id: dn.id,
       debitNoteNo: dn.debitNoteNo,
       amount: Number(dn.totalAmount || dn.amount),
+      currency: currencyOf(dn.currency),
       status: dn.status,
     });
-    bySupplier[key].debited += Number(dn.totalAmount || dn.amount);
+    g.debited += Number(dn.totalAmount || dn.amount);
   }
   for (const bl of mbls) {
-    const sid = bl.carrierId || 0;
-    const key = `supplier_${sid}`;
-    if (!bySupplier[key])
-      bySupplier[key] = {
-        supplierId: sid,
-        supplierName: bl.carrier?.name || '',
-        fees: [],
-        debitNotes: [],
-        mbls: [],
-        payable: 0,
-        paid: 0,
-        debited: 0,
-      };
-    bySupplier[key].supplierName = bl.carrier?.name || '';
-    bySupplier[key].mbls.push({ id: bl.id, blNo: bl.blNo, status: bl.status });
+    // 主单无金额币种：挂到该承运人的全部币种分组上
+    for (const g of Object.values(bySupplier)) {
+      if (g.supplierId === (bl.carrierId || 0)) {
+        if (bl.carrier?.name) g.supplierName = bl.carrier.name;
+        g.mbls.push({ id: bl.id, blNo: bl.blNo, status: bl.status });
+      }
+    }
   }
 
   const items = Object.values(bySupplier).map((g) => ({
     ...g,
-    balance: g.payable - g.paid,
-    debitGap: g.payable - g.debited,
+    balance: round2(g.payable - g.paid),
+    debitGap: round2(g.payable - g.debited),
     hasMbl: g.mbls.length > 0,
     feeCount: g.fees.length,
     debitNoteCount: g.debitNotes.length,
@@ -231,18 +267,20 @@ function buildAPReconcile(fees, debitNotes, mbls) {
     matched: g.payable <= g.debited + 0.01 && g.payable > 0,
   }));
 
-  const totalPayable = items.reduce((s, i) => s + i.payable, 0);
-  const totalPaid = items.reduce((s, i) => s + i.paid, 0);
-  const totalDebited = items.reduce((s, i) => s + i.debited, 0);
+  const fields = ['payable', 'paid', 'debited', 'balance', 'debitGap'];
+  const byCurrency = currencyTotals(items, fields);
+  const total = totalsOrNull(byCurrency, fields);
   const unmatchedItems = items.filter((i) => !i.matched);
 
   return {
     generatedAt: new Date().toISOString(),
-    totalPayable: Number(totalPayable.toFixed(2)),
-    totalPaid: Number(totalPaid.toFixed(2)),
-    totalDebited: Number(totalDebited.toFixed(2)),
-    balance: Number((totalPayable - totalPaid).toFixed(2)),
-    debitGap: Number((totalPayable - totalDebited).toFixed(2)),
+    totalPayable: total ? total.payable : null,
+    totalPaid: total ? total.paid : null,
+    totalDebited: total ? total.debited : null,
+    balance: total ? total.balance : null,
+    debitGap: total ? total.debitGap : null,
+    multiCurrency: Object.keys(byCurrency).length > 1,
+    byCurrency,
     matchedCount: items.length - unmatchedItems.length,
     unmatchedCount: unmatchedItems.length,
     items,
@@ -360,7 +398,7 @@ function buildPerShipment(fees, bls, invoices, debitNotes) {
   const items = Object.values(byOrder)
     .map((g) => {
       const margin = g.receivable - g.payable;
-      const marginRate = g.receivable ? Number(((margin / g.receivable) * 100).toFixed(2)) : 0;
+      const marginRate = g.receivable ? round2((margin / g.receivable) * 100) : 0;
       return {
         ...g,
         margin: Number(margin.toFixed(2)),
@@ -484,56 +522,57 @@ async function exportExcel(type, where) {
       i.hasDebitNote ? '是' : '否',
     ]);
   }
-  return buildXlsx(headers, data, sheetName);
+  const { exportBuffer } = require('../../services/exportService');
+  const rows = data.map((row) => Object.fromEntries(headers.map((h, idx) => [h, row[idx]])));
+  const columns = headers.map((h) => ({ header: h, key: h, width: 16 }));
+  return exportBuffer(rows, columns, sheetName);
 }
 
-function buildXlsx(headers, rows, sheetName) {
-  // 轻量 XLSX 生成，不引入额外依赖，输出最小可用 xlsx
-  const escapeXml = (s) =>
-    String(s ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  const colLetters = headers.map((_, i) => {
-    let n = i;
-    let c = '';
-    while (n >= 0) {
-      c = String.fromCharCode(65 + (n % 26)) + c;
-      n = Math.floor(n / 26) - 1;
-    }
-    return c;
-  });
-
-  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<sheetData>
-${[headers, ...rows].map((row, ri) => `<row r="${ri + 1}">${row.map((cell, ci) => `<c r="${colLetters[ci]}${ri + 1}" t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>`).join('')}</row>`).join('\n')}
-</sheetData></worksheet>`;
-
-  return Buffer.from(sheetXml, 'utf-8');
-}
-
-// ===== 自动匹配：费用 ↔ 发票/借记通知单 =====
+// ===== 自动匹配：费用 ↔ 发票/借记通知单（补齐数据隔离、锁账/锁费、同币种与防覆写）=====
 async function autoMatch(where) {
+  const { isPeriodFrozen } = require('../../services/periodGuard');
+  const { AccountingPeriod } = require('../../models');
   const fees = await FinanceRecord.findAll({
-    where: { ...where },
+    where: { ...where, invoiceNo: null },
     include: [{ model: Order, as: 'order', attributes: ['id', 'orderNo'] }],
   });
+  if (!fees.length) return { matched: 0, details: [] };
 
-  const invoices = await Invoice.findAll({
-    where: { invoiceType: 'receivable', status: 'issued' },
-  });
-  const debitNotes = await DebitNote.findAll({
-    where: { status: 'issued' },
-  });
+  const orderIds = [...new Set(fees.map((f) => f.orderId).filter(Boolean))];
+  const invWhere = {
+    invoiceType: 'receivable',
+    status: 'issued',
+    ...(where.groupId ? { groupId: where.groupId } : {}),
+    ...(orderIds.length ? { orderId: { [Op.in]: orderIds } } : {}),
+  };
+  const dnWhere = {
+    status: 'issued',
+    ...(where.groupId ? { groupId: where.groupId } : {}),
+    ...(orderIds.length ? { orderId: { [Op.in]: orderIds } } : {}),
+  };
 
-  // 按订单匹配：同一订单的应收费用 → 发票，应付费用 → 借记通知单
+  const [invoices, debitNotes, allPeriods] = await Promise.all([
+    Invoice.findAll({ where: invWhere, order: [['id', 'ASC']] }),
+    DebitNote.findAll({ where: dnWhere, order: [['id', 'ASC']] }),
+    AccountingPeriod.findAll({ attributes: ['periodCode', 'status'] }),
+  ]);
+  const frozenCodes = new Set(allPeriods.filter((p) => isPeriodFrozen(p)).map((p) => p.periodCode));
+
+  const { toLocalMonthCode } = require('../../utils/dateUtils');
   const matches = [];
   for (const fee of fees) {
+    if (fee.feeStatus === 'locked' || fee.invoiceNo) continue;
+    const rawDate = fee.settleMonth || fee.createdAt;
+    const pCode = rawDate ? toLocalMonthCode(rawDate) : '';
+    if (frozenCodes.has(pCode)) continue;
+    const feeCur = String(fee.currency || '').toUpperCase();
+
     if (fee.direction === 'receivable') {
-      const inv = invoices.find((i) => i.orderId === fee.orderId);
-      if (inv && fee.invoiceNo !== inv.invoiceNo) {
+      if (fee.category === 'commission') continue; // 供应商返佣不与客户应收发票自动勾稽
+      const inv = invoices.find(
+        (i) => i.orderId === fee.orderId && String(i.currency || '').toUpperCase() === feeCur
+      );
+      if (inv) {
         fee.invoiceNo = inv.invoiceNo;
         await fee.save();
         matches.push({
@@ -545,8 +584,10 @@ async function autoMatch(where) {
         });
       }
     } else {
-      const dn = debitNotes.find((d) => d.orderId === fee.orderId);
-      if (dn && fee.invoiceNo !== dn.debitNoteNo) {
+      const dn = debitNotes.find(
+        (d) => d.orderId === fee.orderId && String(d.currency || '').toUpperCase() === feeCur
+      );
+      if (dn) {
         fee.invoiceNo = dn.debitNoteNo;
         await fee.save();
         matches.push({

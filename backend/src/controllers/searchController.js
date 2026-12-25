@@ -5,6 +5,7 @@ const { Customer, Supplier, Order, Quotation } = require('../services/dataAccess
 const { ok, asyncHandler } = require('../utils/response');
 const { scopedWhere } = require('../middleware/dataScope');
 const { getPermissions } = require('../services/permissionService');
+const { isModuleEnabled } = require('../services/uiConfigService');
 
 // 模块级读权限判断（含通配）
 function canRead(perms, module) {
@@ -39,7 +40,7 @@ const search = asyncHandler(async (req, res) => {
   // 供应商
   if (canRead(perms, 'supplier')) {
     const where = await scopedWhere(req, {
-      [Op.or]: or(['code', 'name', 'shortName', 'contact', 'phone']),
+      [Op.or]: or(['code', 'name', 'contact', 'phone']),
     });
     result.suppliers = await Supplier.findAll({
       where,
@@ -63,8 +64,8 @@ const search = asyncHandler(async (req, res) => {
     });
   }
 
-  // 报价
-  if (canRead(perms, 'quotation')) {
+  // 报价（全局关闭 quotations 模块时不返回报价检索结果）
+  if (canRead(perms, 'quotation') && (await isModuleEnabled('quotations'))) {
     const where = await scopedWhere(req, {
       [Op.or]: or(['quoteNo', 'cargoDesc', 'originPort', 'destPort']),
     });

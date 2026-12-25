@@ -1,18 +1,35 @@
 <template>
   <div class="app-shell">
-    <aside class="sidebar" :class="{ collapsed }">
-      <div class="brand-bar" @click="router.push('/dashboard')">
+    <aside
+      class="sidebar"
+      :class="{ collapsed }"
+    >
+      <div
+        class="brand-bar"
+        @click="router.push('/dashboard')"
+      >
         <div class="brand-mark">LX</div>
-        <div v-if="!collapsed" class="brand-meta">
+        <div
+          v-if="!collapsed"
+          class="brand-meta"
+        >
           <span class="brand-name">Logix Lite</span>
           <span class="brand-sub">海运整箱工作台 v1.0</span>
         </div>
       </div>
 
       <nav class="nav-scroll">
-        <template v-for="group in visibleGroups" :key="group.label">
+        <template
+          v-for="group in visibleGroups"
+          :key="group.label"
+        >
           <div class="nav-group">
-            <div v-if="!collapsed" class="nav-group-label">{{ group.label }}</div>
+            <div
+              v-if="!collapsed"
+              class="nav-group-label"
+            >
+              {{ group.label }}
+            </div>
             <el-tooltip
               v-for="item in group.items"
               :key="item.path"
@@ -27,7 +44,11 @@
                 @click="router.push(item.path)"
               >
                 <el-icon><component :is="item.icon" /></el-icon>
-                <span v-if="!collapsed" class="nav-text">{{ item.title }}</span>
+                <span
+                  v-if="!collapsed"
+                  class="nav-text"
+                  >{{ item.title }}</span
+                >
               </button>
             </el-tooltip>
           </div>
@@ -35,6 +56,13 @@
       </nav>
 
       <div class="sidebar-footer">
+        <div
+          v-if="!collapsed && license.showWatermark"
+          class="license-watermark"
+          :title="`社区免费版：最多启用 ${license.state.maxSeats} 个席位，激活商业授权后可去除水印`"
+        >
+          Powered by {{ license.brandLabel }} · 社区版 (≤{{ license.state.maxSeats }}席位)
+        </div>
         <button
           type="button"
           class="footer-btn"
@@ -56,7 +84,49 @@
         </div>
 
         <div class="topbar-right">
-          <button type="button" class="cmd-trigger" @click="openPalette">
+          <span
+            v-if="uiConfig.isProfitMasked"
+            class="mask-badge"
+            title="当前激活岗位已启用毛利与应收卖价脱敏"
+          >
+            <el-icon><Hide /></el-icon>
+            毛利脱敏中
+          </span>
+
+          <el-select
+            v-if="uiConfig.availableRoles.length > 1"
+            :model-value="uiConfig.activeRole"
+            size="small"
+            style="width: 142px"
+            @change="onSwitchRoleView"
+          >
+            <el-option
+              v-for="r in uiConfig.availableRoles"
+              :key="r.code"
+              :label="`视角：${r.label}`"
+              :value="r.code"
+            />
+          </el-select>
+
+          <el-badge
+            v-if="uiConfig.isModuleEnabled('ai_copilot') && aiStore.isEnabled('inbox_router')"
+            :value="aiStore.pendingCount"
+            :hidden="aiStore.pendingCount <= 0"
+          >
+            <button
+              type="button"
+              class="cmd-trigger"
+              @click="aiInboxVisible = true"
+            >
+              <span>AI 投递箱</span>
+            </button>
+          </el-badge>
+
+          <button
+            type="button"
+            class="cmd-trigger"
+            @click="openPalette"
+          >
             <el-icon><Search /></el-icon>
             <span>全局搜索订单 / 客户 / 菜单</span>
             <kbd class="kbd">⌘K</kbd>
@@ -71,11 +141,19 @@
             <el-icon><component :is="isDark ? 'Sunny' : 'Moon'" /></el-icon>
           </button>
 
-          <el-dropdown trigger="click" @command="onUserCommand">
-            <button type="button" class="user-pill">
+          <el-dropdown
+            trigger="click"
+            @command="onUserCommand"
+          >
+            <button
+              type="button"
+              class="user-pill"
+            >
               <span class="avatar">{{ userInitial }}</span>
               <span class="user-meta">
-                <span class="user-name">{{ auth.user?.name || auth.user?.username || '用户' }}</span>
+                <span class="user-name">{{
+                  auth.user?.name || auth.user?.username || '用户'
+                }}</span>
                 <span class="user-role">{{ roleLabel }}</span>
               </span>
               <el-icon><ArrowDown /></el-icon>
@@ -84,12 +162,32 @@
               <el-dropdown-menu>
                 <el-dropdown-item command="security">账户与 2FA 安全</el-dropdown-item>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
-                <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+                <el-dropdown-item
+                  divided
+                  command="logout"
+                  >退出登录</el-dropdown-item
+                >
               </el-dropdown-menu>
             </template>
           </el-dropdown>
         </div>
       </header>
+
+      <div
+        v-if="license.isReadOnly || license.inGrace"
+        class="license-banner"
+      >
+        <el-alert
+          :type="license.isReadOnly ? 'error' : 'warning'"
+          :closable="false"
+          show-icon
+          :title="
+            license.isReadOnly
+              ? '商业授权已过期且超出宽限期，系统已进入只读保护模式（查询与导出不受影响），请联系管理员在【系统设置 → 商业授权】导入新授权码。'
+              : `商业授权已到期，当前处于宽限期（剩余 ${license.state.graceRemainingDays || 0} 天），请尽快续期避免进入只读保护模式。`
+          "
+        />
+      </div>
 
       <main class="content-area">
         <router-view />
@@ -120,7 +218,12 @@
           <kbd class="kbd">ESC</kbd>
         </div>
         <div class="cmd-results">
-          <div v-if="cmdLoading" class="cmd-hint">检索中...</div>
+          <div
+            v-if="cmdLoading"
+            class="cmd-hint"
+          >
+            检索中...
+          </div>
           <template v-else-if="cmdEntries.length">
             <button
               v-for="(entry, idx) in cmdEntries"
@@ -136,31 +239,58 @@
               <span class="cmd-sub">{{ entry.sub }}</span>
             </button>
           </template>
-          <div v-else class="cmd-hint">未找到匹配结果</div>
+          <div
+            v-else
+            class="cmd-hint"
+          >
+            未找到匹配结果
+          </div>
         </div>
       </div>
     </el-dialog>
 
-    <el-dialog v-model="pwdVisible" title="修改密码" width="420px">
+    <el-dialog
+      v-model="pwdVisible"
+      title="修改密码"
+      width="420px"
+    >
       <el-form label-width="90px">
         <el-form-item label="当前密码">
-          <el-input v-model="pwdForm.oldPassword" type="password" show-password />
+          <el-input
+            v-model="pwdForm.oldPassword"
+            type="password"
+            show-password
+          />
         </el-form-item>
         <el-form-item label="新密码">
-          <el-input v-model="pwdForm.newPassword" type="password" show-password />
+          <el-input
+            v-model="pwdForm.newPassword"
+            type="password"
+            show-password
+          />
         </el-form-item>
         <el-form-item label="确认新密码">
-          <el-input v-model="pwdForm.confirm" type="password" show-password />
+          <el-input
+            v-model="pwdForm.confirm"
+            type="password"
+            show-password
+          />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="pwdVisible = false">取消</el-button>
-        <el-button type="primary" :loading="pwdSaving" @click="submitPassword">保存</el-button>
+        <el-button
+          type="primary"
+          :loading="pwdSaving"
+          @click="submitPassword"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
 
     <AccountSecurityDialog ref="secRef" />
     <ReauthDialog />
+    <AiInboxDrawer v-model="aiInboxVisible" />
   </div>
 </template>
 
@@ -169,15 +299,23 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@/stores/auth';
+import { useAiConfigStore } from '@/stores/aiConfig';
+import { useUiConfigStore } from '@/stores/uiConfig';
+import { useLicenseStore } from '@/stores/license';
 import { useTheme } from '@/composables/useTheme';
 import { changePasswordAPI, globalSearchAPI } from '@/api';
 import AccountSecurityDialog from '@/components/AccountSecurityDialog.vue';
 import ReauthDialog from '@/components/ReauthDialog.vue';
+import AiInboxDrawer from '@/components/ai/AiInboxDrawer.vue';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const aiStore = useAiConfigStore();
+const uiConfig = useUiConfigStore();
+const license = useLicenseStore();
 const { isDark, toggleTheme } = useTheme();
+const aiInboxVisible = ref(false);
 
 const collapsed = ref(false);
 const secRef = ref(null);
@@ -185,49 +323,137 @@ const pwdVisible = ref(false);
 const pwdSaving = ref(false);
 const pwdForm = ref({ oldPassword: '', newPassword: '', confirm: '' });
 
-const NAV_GROUPS = [
+const roleHomePath = computed(() => uiConfig.homeRoute || '/dashboard');
+
+const NAV_GROUPS = computed(() => [
   {
     label: '工作台',
-    items: [{ path: '/dashboard', title: '经营看板', icon: 'Odometer', permission: 'dashboard:read' }],
+    items: [{ key: 'role_home', path: roleHomePath.value, title: '岗位工作台', icon: 'Odometer' }],
   },
   {
     label: '业务中心',
     items: [
-      { path: '/quotations', title: '报价管理', icon: 'PriceTag', permission: 'quotation:read' },
-      { path: '/orders', title: '海运订单', icon: 'Ship', permission: 'order:read' },
+      {
+        key: 'quotations',
+        path: '/quotations',
+        title: '报价管理',
+        icon: 'PriceTag',
+        permission: 'quotation:read',
+        module: 'quotations',
+      },
+      { key: 'orders', path: '/orders', title: '海运订单', icon: 'Ship', permission: 'order:read' },
     ],
   },
   {
     label: '客户资源',
     items: [
-      { path: '/customers', title: '客户管理', icon: 'User', permission: 'customer:read' },
-      { path: '/suppliers', title: '供应商', icon: 'OfficeBuilding', permission: 'supplier:read' },
+      {
+        key: 'customers',
+        path: '/customers',
+        title: '客户管理',
+        icon: 'User',
+        permission: 'customer:read',
+      },
+      {
+        key: 'suppliers',
+        path: '/suppliers',
+        title: '供应商',
+        icon: 'OfficeBuilding',
+        permission: 'supplier:read',
+      },
     ],
   },
   {
     label: '财务结算',
     items: [
-      { path: '/finance', title: '财务总账', icon: 'Money', permission: 'finance:read' },
-      { path: '/finance/statement', title: '对账单', icon: 'Tickets', permission: 'finance:read' },
-      { path: '/finance/invoices', title: '发票管理', icon: 'Ticket', permission: 'finance:read' },
-      { path: '/finance/profit-report', title: '毛利与账龄', icon: 'DataAnalysis', permission: 'finance:read' },
+      {
+        key: 'finance',
+        path: '/finance',
+        title: '财务总账',
+        icon: 'Money',
+        permission: 'finance:read',
+      },
+      {
+        key: 'finance_statement',
+        path: '/finance/statement',
+        title: '对账单',
+        icon: 'Tickets',
+        permission: 'finance:read',
+        module: 'advanced_finance',
+      },
+      {
+        key: 'finance_invoices',
+        path: '/finance/invoices',
+        title: '发票管理',
+        icon: 'Ticket',
+        permission: 'finance:read',
+        module: 'advanced_finance',
+      },
+      {
+        key: 'finance_profit',
+        path: '/finance/profit-report',
+        title: '毛利与账龄',
+        icon: 'DataAnalysis',
+        permission: 'finance:read',
+      },
+      {
+        key: 'finance_commission',
+        path: '/finance/commissions',
+        title: '佣金返佣',
+        icon: 'Coin',
+        permission: 'commission:read',
+      },
+      {
+        key: 'finance_settlement',
+        path: '/finance/settlement-center',
+        title: '商业结算中心',
+        icon: 'Wallet',
+        permission: 'finance:read',
+      },
     ],
   },
   {
-    label: '系统与工具',
+    label: '系统装配与设置',
     items: [
-      { path: '/import', title: '数据导入', icon: 'Upload' },
-      { path: '/system', title: '系统设置', icon: 'Setting', permission: 'system:user' },
+      {
+        key: 'admin_modules',
+        path: '/system/modules',
+        title: '模块与岗位装配',
+        icon: 'Grid',
+        permission: 'system:*',
+      },
+      { key: 'import', path: '/import', title: '数据导入', icon: 'Upload' },
+      {
+        key: 'system',
+        path: '/system',
+        title: '系统设置',
+        icon: 'Setting',
+        permission: 'system:user',
+      },
     ],
   },
-];
+]);
 
 const visibleGroups = computed(() =>
-  NAV_GROUPS.map((g) => ({
-    ...g,
-    items: g.items.filter((it) => !it.permission || auth.hasPermission(it.permission)),
-  })).filter((g) => g.items.length > 0)
+  NAV_GROUPS.value
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (it) =>
+          (!it.permission || auth.hasPermission(it.permission)) &&
+          (!it.module || uiConfig.isModuleEnabled(it.module)) &&
+          uiConfig.isMenuVisible(it.key)
+      ),
+    }))
+    .filter((g) => g.items.length > 0)
 );
+
+async function onSwitchRoleView(nextRole) {
+  await uiConfig.setActiveRole(nextRole);
+  const target = uiConfig.homeRoute || '/dashboard';
+  ElMessage.success(`已切换视角为：${roleNames[nextRole] || nextRole}`);
+  router.push(target);
+}
 
 const currentGroupLabel = computed(() => {
   for (const g of visibleGroups.value) {
@@ -244,23 +470,26 @@ function isActive(path) {
 const roleNames = {
   admin: '管理员',
   manager: '经理',
+  sales: '销售',
   operator: '操作员',
   finance: '财务',
   viewer: '只读',
 };
-const roleLabel = computed(() => roleNames[auth.role] || auth.role || '');
+const roleLabel = computed(() => roleNames[uiConfig.activeRole || auth.role] || auth.role || '');
 const userInitial = computed(() =>
-  String(auth.user?.name || auth.user?.username || 'U').slice(0, 1).toUpperCase()
+  String(auth.user?.name || auth.user?.username || 'U')
+    .slice(0, 1)
+    .toUpperCase()
 );
 
-function onUserCommand(cmd) {
+async function onUserCommand(cmd) {
   if (cmd === 'security') secRef.value?.open?.();
   else if (cmd === 'password') {
     pwdForm.value = { oldPassword: '', newPassword: '', confirm: '' };
     pwdVisible.value = true;
   } else if (cmd === 'logout') {
-    auth.logout();
-    router.push('/login');
+    await auth.logout();
+    router.replace('/login');
   }
 }
 
@@ -279,8 +508,8 @@ async function submitPassword() {
     });
     ElMessage.success('密码已修改，请重新登录');
     pwdVisible.value = false;
-    auth.logout();
-    router.push('/login');
+    await auth.logout();
+    router.replace('/login');
   } finally {
     pwdSaving.value = false;
   }
@@ -395,7 +624,12 @@ function onKeydown(e) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown));
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown);
+  uiConfig.ensureLoaded();
+  license.fetchStatus();
+  aiStore.refresh();
+});
 onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 </script>
 
@@ -410,12 +644,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 .sidebar {
   width: 236px;
   flex-shrink: 0;
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border-subtle);
+  background: var(--sidebar-navy, #0b1528);
+  border-right: 1px solid var(--sidebar-navy-border, #1d2d4a);
   display: flex;
   flex-direction: column;
   transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
   user-select: none;
+  color: var(--sidebar-navy-fg, #cbd5e1);
 }
 .sidebar.collapsed {
   width: 64px;
@@ -426,14 +661,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   display: flex;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--sidebar-navy-border, #1d2d4a);
   cursor: pointer;
 }
 .brand-mark {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--accent);
+  background: #0f52ba;
   color: #fff;
   display: grid;
   place-items: center;
@@ -449,12 +684,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 .brand-name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--sidebar-navy-fg-strong, #ffffff);
   line-height: 1.2;
 }
 .brand-sub {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--sidebar-navy-muted, #7f95b5);
 }
 .nav-scroll {
   flex: 1;
@@ -468,7 +703,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   padding: 0 10px 4px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--sidebar-navy-muted, #7f95b5);
   letter-spacing: 0.04em;
 }
 .nav-item {
@@ -479,12 +714,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   padding: 8px 10px;
   margin-bottom: 2px;
   border: none;
-  border-radius: 8px;
+  border-left: 2px solid transparent;
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-secondary);
-  font-size: 13.5px;
+  color: var(--sidebar-navy-fg, #cbd5e1);
+  font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
   text-align: left;
 }
 .sidebar.collapsed .nav-item {
@@ -492,17 +730,32 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   padding: 9px;
 }
 .nav-item:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: var(--sidebar-navy-hover, rgba(255, 255, 255, 0.07));
+  color: var(--sidebar-navy-fg-strong, #ffffff);
 }
 .nav-item.active {
-  background: var(--bg-active);
-  color: var(--accent-text);
+  background: var(--sidebar-navy-active, rgba(59, 130, 246, 0.22));
+  color: var(--sidebar-navy-fg-strong, #ffffff);
+  border-left-color: #3b82f6;
   font-weight: 600;
 }
 .sidebar-footer {
   padding: 10px 8px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--sidebar-navy-border, #1d2d4a);
+}
+.license-watermark {
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--sidebar-navy-muted, #7f95b5);
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.3;
+}
+.license-banner {
+  padding: 8px 20px 0;
+  background: var(--bg-canvas);
 }
 .footer-btn {
   width: 100%;
@@ -514,12 +767,25 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--sidebar-navy-muted, #7f95b5);
   cursor: pointer;
 }
 .footer-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: var(--sidebar-navy-hover, rgba(255, 255, 255, 0.07));
+  color: var(--sidebar-navy-fg-strong, #ffffff);
+}
+.mask-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
 }
 .main-shell {
   flex: 1;
@@ -528,14 +794,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   flex-direction: column;
 }
 .topbar {
-  height: 52px;
-  padding: 0 20px;
+  min-height: 52px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-canvas);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
 }
 .topbar-left {
   display: flex;
@@ -555,8 +822,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 }
 .topbar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 .cmd-trigger {
   display: inline-flex;

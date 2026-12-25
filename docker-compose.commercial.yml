@@ -1,0 +1,181 @@
+# Freight System / Logix Lite —— 标准商业私有化 Docker Compose 编排
+# 特点：
+#   1. 零个人服务器假设（不依赖 1Panel / Gitea / ghcr.io），自带持久化 PostgreSQL 16
+#   2. 支持离线镜像包加载或自定义国内镜像源（IMAGE_REGISTRY）
+#   3. 内置 Caddy HTTPS 可选 profile（--profile caddy）
+# 使用：
+#   cp .env.example .env && vim .env
+#   docker compose -f docker-compose.commercial.yml up -d
+
+name: freight-commercial
+
+services:
+  pg:
+    image: ${IMAGE_REGISTRY:-}postgres:16-alpine
+    container_name: freight-pg
+    restart: unless-stopped
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - db-net
+    environment:
+      POSTGRES_DB: ${DB_NAME:-freight}
+      POSTGRES_USER: ${DB_USER:-freight}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 中设置高强度 DB_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - idle_in_transaction_session_timeout=30000
+      - -c
+      - synchronous_commit=on
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-freight} -d ${DB_NAME:-freight}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: '${PG_CPU_LIMIT:-1.5}'
+          memory: '${PG_MEM_LIMIT:-1536M}'
+
+  backend:
+    image: ${IMAGE_REGISTRY:-}freight-system-backend:${IMAGE_TAG:-v2.0.0}
+    container_name: freight-backend
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      pg:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: '5432'
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/uploads:/app/uploads
+      - ./data/logs:/app/logs
+      - ./data/backups:/app/backups
+      - ./data/license:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '${BACKEND_CPU_LIMIT:-1.5}'
+          memory: '${BACKEND_MEM_LIMIT:-1024M}'
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-}freight-system-frontend:${IMAGE_TAG:-v2.0.0}
+    container_name: freight-frontend
+    restart: unless-stopped
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app-net
+    ports:
+      - '${FRONTEND_BIND_HOST:-0.0.0.0}:${FRONTEND_PORT:-8080}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '${FRONTEND_CPU_LIMIT:-0.5}'
+          memory: '${FRONTEND_MEM_LIMIT:-192M}'
+
+  ops:
+    image: ${IMAGE_REGISTRY:-}freight-system-backend:${IMAGE_TAG:-v2.0.0}
+    container_name: freight-ops
+    restart: unless-stopped
+    command: ['node', 'scripts/ops-daemon.js']
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DB_DIALECT: postgres
+      DB_HOST: pg
+      DB_PORT: '5432'
+      OPS_HEALTH_URL: http://backend:3000/api/health/ready
+      BACKUP_DIR: /app/backups
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/uploads:/app/uploads:ro
+      - ./data/backups:/app/backups
+      - ./data/logs:/app/logs
+
+  caddy:
+    profiles: ['caddy']
+    image: ${IMAGE_REGISTRY:-}caddy:2-alpine
+    container_name: freight-caddy
+    restart: unless-stopped
+    networks:
+      - app-net
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./frontend/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+
+networks:
+  app-net:
+    driver: bridge
+  db-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pg-data:
+  caddy-data:
+  caddy-config:

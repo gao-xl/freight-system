@@ -6,7 +6,20 @@ const {
   getRate,
   periodOf,
   monthRange,
+  invalidateRateCache,
 } = require('../services/rateLookupService');
+const { assertPeriodOpen } = require('../services/periodGuard');
+const { isValidPeriodCode } = require('../utils/dateUtils');
+const { isValidAmount } = require('../utils/money');
+const MAX_RATE = 1000000;
+
+function isCurrency(code) {
+  return /^[A-Z]{3}$/.test(String(code || ''));
+}
+
+function validRate(rate) {
+  return Number.isFinite(Number(rate)) && Number(rate) > 0 && Number(rate) <= MAX_RATE;
+}
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { logger } = require('../utils/logger');
 
@@ -60,10 +73,11 @@ const list = asyncHandler(async (req, res) => {
 // 手动修改汇率（PUT /exchange-rates/:id { rate }）
 const update = asyncHandler(async (req, res) => {
   const rate = Number(req.body.rate);
-  if (!Number.isFinite(rate) || rate <= 0) return fail(res, '汇率必须为正数', 1, 400);
-  const row = await ExchangeRate.findByPk(req.params.id);
+  if (!validRate(rate)) return fail(res, `汇率必须大于 0 且不超过 ${MAX_RATE}`, 1, 400);
   if (!row) return fail(res, '汇率记录不存在', 1, 404);
+  await assertPeriodOpen(periodOf(row.rateDate));
   await row.update({ rate: Number(rate.toFixed(6)) });
+  invalidateRateCache();
   logger.info(
     `[EXCHANGE] 手动修改汇率 ${row.baseCurrency}/${row.targetCurrency} → ${rate}（${row.rateDate}）`
   );
@@ -73,16 +87,20 @@ const update = asyncHandler(async (req, res) => {
 // 新增/覆盖某会计期间汇率（POST /exchange-rates { baseCurrency, targetCurrency, rate, period|rateDate }）
 // 每币种每月一条：写入前清理同月旧行，保证月内固定
 const upsert = asyncHandler(async (req, res) => {
-  const base = String(req.body.baseCurrency || 'USD')
-    .toUpperCase()
-    .slice(0, 10);
-  const target = String(req.body.targetCurrency || '')
-    .toUpperCase()
-    .slice(0, 10);
-  const rate = Number(req.body.rate);
   const period = periodOf(req.body.period || req.body.rateDate);
-  if (!target) return fail(res, '缺少目标币种', 1, 400);
-  if (!Number.isFinite(rate) || rate <= 0) return fail(res, '汇率必须为正数', 1, 400);
+  const base = String(req.body.baseCurrency || 'USD')
+    .trim()
+    .toUpperCase();
+  const target = String(req.body.targetCurrency || '')
+    .trim()
+    .toUpperCase();
+  const rate = Number(req.body.rate);
+  if (!isCurrency(base) || !isCurrency(target) || base === target) {
+    return fail(res, '币种必须为不同的三位字母代码', 1, 400);
+  }
+  if (!isValidPeriodCode(period)) return fail(res, '期间格式应为 YYYY-MM 且月份有效', 1, 400);
+  if (!validRate(rate)) return fail(res, `汇率必须大于 0 且不超过 ${MAX_RATE}`, 1, 400);
+  await assertPeriodOpen(period);
   const { start, next } = monthRange(period);
   await ExchangeRate.destroy({
     where: {
@@ -97,6 +115,7 @@ const upsert = asyncHandler(async (req, res) => {
     rate: Number(rate.toFixed(6)),
     rateDate: start,
   });
+  invalidateRateCache();
   ok(res, row, '汇率已保存');
 });
 
@@ -110,6 +129,8 @@ const convert = asyncHandler(async (req, res) => {
   const amount = Number(req.body.amount);
   const from = String(req.body.from || 'USD').toUpperCase();
   const to = String(req.body.to || 'CNY').toUpperCase();
+  if (!isCurrency(from) || !isCurrency(to)) return fail(res, '币种必须为三位字母代码', 1, 400);
+  if (!isValidAmount(amount)) return fail(res, '金额超出可处理范围', 1, 400);
   if (!Number.isFinite(amount)) return fail(res, '金额不合法', 1, 400);
   if (from === to) return ok(res, { from, to, amount: Number(amount.toFixed(2)), rate: 1 });
   const rate = await getRate(from, to, req.body?.period);

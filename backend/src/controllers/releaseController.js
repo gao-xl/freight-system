@@ -1,3 +1,4 @@
+const { CUSTOMER_RECEIVABLE } = require('../domains/finance/receivableScope'); // 客户口径应收：排除供应商返佣
 const { Order, ReleaseRecord, FinanceRecord } = require('../services/dataAccess');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { withTransaction } = require('../services/transaction');
@@ -7,6 +8,7 @@ const { assessReceivables } = require('../domains/order/releasePolicy');
 const { createReleaseService } = require('../domains/order/releaseService');
 const { getCustomerCreditSummary } = require('../services/currencyService');
 const auditService = require('../core/auditService');
+const events = require('../services/eventBus');
 const releaseService = createReleaseService({
   Order,
   ReleaseRecord,
@@ -48,6 +50,20 @@ const list = asyncHandler(async (req, res) => {
 // 申请放单：逐笔核销完成可自动批准，其余转人工核验。
 const apply = asyncHandler(async (req, res) => {
   const { record, assessment } = await releaseService.apply(req, req.body);
+  if (!assessment.autoApproved && record.approvalStatus === 'pending') {
+    events.emit('release.pending_approval', {
+      releaseId: record.id,
+      orderId: record.orderId,
+      assessment,
+    });
+    // 异步推送放单审批卡片至已启用的协同平台，失败不影响放单事务结果
+    Order.findByPk(record.orderId, { attributes: ['id', 'orderNo'] })
+      .then((order) => {
+        const imManager = require('../integrations/im/imManager');
+        return imManager.dispatchApprovalCard({ record, order, assessment });
+      })
+      .catch(() => {});
+  }
   ok(
     res,
     { ...record.toJSON(), ...assessment },
@@ -99,7 +115,7 @@ const records = asyncHandler(async (req, res) => {
     order: [['id', 'DESC']],
   });
   const rows = await FinanceRecord.findAll({
-    where: { orderId: req.params.id, direction: 'receivable' },
+    where: { orderId: req.params.id, ...CUSTOMER_RECEIVABLE },
   });
   const order = await Order.findByPk(req.params.id, {
     attributes: ['id', 'orderNo', 'customerId', 'releaseStatus'],

@@ -1,4 +1,4 @@
-// Excel 批量导入控制器（客户/供应商/订单）
+// Excel 批量导入控制器（客户/供应商/订单/港口/码头场站关区）
 // 职责：路由入口编排 —— 校验 biz -> 解析 xlsx -> 逐行校验 -> 事务写入 -> 汇总报告。
 // 具体业务规则（表头/示例/唯一性/日期校验）在 services/importBizService.js 中按类型配置。
 const { Op } = require('sequelize');
@@ -16,14 +16,14 @@ const {
   buildTemplateBuffer,
 } = require('../services/importBizService');
 
-// 动态权限中间件：按 :biz 映射到 customer/supplier/order 模块的指定权限
-// 模板下载用 read，导入写入用 create（与既有 /customers/import 等权限口径一致）
+// 动态权限中间件：按 :biz 映射到对应模块权限（支持配置 permissionAction 覆盖）
+// 模板下载用 read，导入写入用 create（港口/设施复用 system:company）
 function importGuard(action) {
   return (req, res, next) => {
     const cfg = BIZ_CONFIG[req.params.biz];
     if (!cfg)
       return res.status(400).json({ code: 1, message: `不支持的导入类型：${req.params.biz}` });
-    return requirePermission(cfg.module, action)(req, res, next);
+    return requirePermission(cfg.module, cfg.permissionAction || action)(req, res, next);
   };
 }
 
@@ -35,14 +35,14 @@ function importGuard(action) {
  *     summary: 下载 Excel 导入模板
  *     description: |
  *       按业务类型生成带中文表头与示例行的 xlsx 模板。
- *       biz 支持 customer（客户）、supplier（供应商）、order（订单）。
+ *       biz 支持 customer（客户）、supplier（供应商）、order（订单）、port（港口）、facility（码头/场站/关区）。
  *     parameters:
  *       - in: path
  *         name: biz
  *         required: true
  *         schema:
  *           type: string
- *           enum: [customer, supplier, order]
+ *           enum: [customer, supplier, order, port, facility]
  *         description: 业务类型
  *     responses:
  *       200:
@@ -87,7 +87,7 @@ const template = asyncHandler(async (req, res) => {
  *         required: true
  *         schema:
  *           type: string
- *           enum: [customer, supplier, order]
+ *           enum: [customer, supplier, order, port, facility]
  *         description: 业务类型
  *     requestBody:
  *       required: true
@@ -129,6 +129,25 @@ const template = asyncHandler(async (req, res) => {
  *       500:
  *         description: 事务失败，已整体回滚
  */
+async function loadExistingCodes(cfg, rows) {
+  const existingCodes = new Set();
+  const codeColumn = cfg.secondaryCodeColumn || (cfg.hasCode ? '编码' : null);
+  const codeField = cfg.secondaryCodeField || (cfg.hasCode ? 'code' : null);
+  if (!codeColumn || !codeField) return existingCodes;
+  const inFileCodes = [
+    ...new Set(rows.map((r) => cleanValue(pick(r, codeColumn)).toUpperCase()).filter(Boolean)),
+  ];
+  if (!inFileCodes.length) return existingCodes;
+  const found = await cfg.model.findAll({
+    where: { [codeField]: { [Op.in]: inFileCodes } },
+    attributes: [codeField],
+  });
+  found.forEach((x) => {
+    if (x[codeField]) existingCodes.add(String(x[codeField]).toUpperCase());
+  });
+  return existingCodes;
+}
+
 const importFile = asyncHandler(async (req, res) => {
   const cfg = BIZ_CONFIG[req.params.biz];
   if (!cfg) return fail(res, `不支持的导入类型：${req.params.biz}`, 1, 400);
@@ -151,21 +170,39 @@ const importFile = asyncHandler(async (req, res) => {
     groupId: me && me.groupId ? me.groupId : null,
     ownerId: req.user.id,
     seen: new Set(),
+    seenCodes: new Set(),
+    existingCodes: new Set(),
     customerMap: null,
+    blacklistedCustomers: new Set(),
   };
 
-  // 订单导入：一次性解析客户名称 -> id（避免逐行查询）
+  // 订单导入：一次性解析客户名称 -> id 与黑名单/停用状态（避免逐行查询）
   if (cfg.module === 'order') {
     const names = [...new Set(rows.map((r) => cleanValue(pick(r, '客户名称'))).filter(Boolean))];
     const found = names.length
-      ? await Customer.findAll({ where: { name: { [Op.in]: names } }, attributes: ['id', 'name'] })
+      ? await Customer.findAll({
+          where: { name: { [Op.in]: names } },
+          attributes: ['id', 'name', 'status', 'creditControlMode'],
+        })
       : [];
     ctx.customerMap = new Map(found.map((c) => [c.name, c.id]));
+    for (const c of found) {
+      if (c.status === 'inactive' || c.creditControlMode === 'blacklist') {
+        ctx.blacklistedCustomers.add(c.name);
+      }
+    }
   }
 
-  // 一次性取回库中已存在的唯一字段值集合
+  // 一次性取回库中已存在的唯一字段值集合（含港口/供应商可选编码字段去重）
   const inFileValues = [
-    ...new Set(rows.map((r) => cleanValue(pick(r, cfg.uniqueColumn))).filter(Boolean)),
+    ...new Set(
+      rows
+        .map((r) => {
+          const val = cleanValue(pick(r, cfg.uniqueColumn));
+          return cfg.uniqueField === 'code' ? val.toUpperCase() : val;
+        })
+        .filter(Boolean)
+    ),
   ];
   const existing = inFileValues.length
     ? await cfg.model.findAll({
@@ -173,7 +210,14 @@ const importFile = asyncHandler(async (req, res) => {
         attributes: [cfg.uniqueField],
       })
     : [];
-  const existingSet = new Set(existing.map((x) => String(x[cfg.uniqueField])));
+  const existingSet = new Set(
+    existing.map((x) => {
+      const val = String(x[cfg.uniqueField]);
+      return cfg.uniqueField === 'code' ? val.toUpperCase() : val;
+    })
+  );
+
+  ctx.existingCodes = await loadExistingCodes(cfg, rows);
 
   // 逐行校验：失败行记入 errors，不阻断整体
   const validRows = [];

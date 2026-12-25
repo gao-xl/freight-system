@@ -1,6 +1,27 @@
 <template>
   <div class="wizard-page">
     <div class="wizard-box">
+      <div class="wizard-topbar">
+        <span class="wizard-badge">
+          {{ isReconfigure ? '重新配置初始化参数' : 'FCL 开箱初始化向导' }}
+        </span>
+        <el-button
+          v-if="isReconfigure"
+          link
+          type="primary"
+          @click="router.push('/system')"
+          >返回系统设置</el-button
+        >
+        <el-button
+          v-else-if="canSkipAll"
+          link
+          type="info"
+          :loading="completing"
+          @click="skipAll"
+          >暂不配置，直接进入系统</el-button
+        >
+      </div>
+
       <div class="wizard-head">
         <div class="wizard-logo">
           <img
@@ -8,113 +29,87 @@
             alt="货代管理系统"
           />
         </div>
-        <h2>{{ page === 0 ? '配置你的货代系统' : currentStep.title }}</h2>
-        <p class="wizard-sub">
-          {{
-            page === 0
-              ? '从建客户到开票，一个系统跑通全部业务。约 3 分钟完成初始化。'
-              : currentStep.desc
-          }}
-        </p>
+        <h2>{{ currentStep.title || '初始化系统' }}</h2>
+        <p class="wizard-sub">{{ currentStep.desc }}</p>
       </div>
 
-      <!-- 步骤条（欢迎页不显示） -->
       <el-steps
-        v-if="page > 0"
-        :active="page - 1"
+        :active="stepIndex"
         align-center
         finish-status="success"
         class="wizard-steps"
       >
         <el-step
-          v-for="s in steps"
+          v-for="(s, idx) in steps"
           :key="s.id"
           :title="s.label"
+          :class="{ 'step-clickable': canJumpTo(idx) }"
+          @click="jumpTo(idx)"
         />
       </el-steps>
 
-      <!-- 欢迎页 -->
       <div
-        v-if="page === 0"
-        class="wizard-body welcome-body"
+        v-loading="initializing"
+        class="wizard-content"
       >
-        <div class="welcome-feature">
-          <el-icon><Ship /></el-icon><span>客户 → 报价 → 订单 → 订舱 → 报关，一条链路跑通</span>
-        </div>
-        <div class="welcome-feature">
-          <el-icon><CircleCheck /></el-icon><span>所有步骤可跳过，随时进入系统自己探索</span>
-        </div>
-        <div class="welcome-feature">
-          <el-icon><MagicStick /></el-icon><span>支持一键生成示例数据，零风险体验完整流程</span>
-        </div>
+        <WizardAdmin
+          v-if="currentStep.id === 'admin'"
+          :model="adminForm"
+        />
+        <WizardCompany
+          v-else-if="currentStep.id === 'company'"
+          :model="companyForm"
+        />
+        <WizardFinancePresets
+          v-else-if="currentStep.id === 'finance'"
+          :model="financeForm"
+          :presets="presetsMeta"
+        />
+        <WizardLaunch
+          v-else-if="currentStep.id === 'launch'"
+          :usage="usageMode"
+          :prepare="prepareMode"
+          :demo-data="demoDataMeta"
+          :loading="demoLoading"
+          :reconfigure="isReconfigure"
+          @update:usage="usageMode = $event"
+          @choose="choosePrepare"
+        />
       </div>
 
-      <WizardPassword
-        v-else-if="currentStep.id === 'password'"
-        :model="pwd"
-      />
-      <WizardCompany
-        v-else-if="currentStep.id === 'company'"
-        :model="company"
-      />
-      <WizardCurrency
-        v-else-if="currentStep.id === 'currency'"
-        :model="currency"
-      />
-      <WizardUsage
-        v-else-if="currentStep.id === 'usage'"
-        v-model="usage"
-      />
-      <WizardData
-        v-else-if="currentStep.id === 'data'"
-        v-model="prepare"
-        :loading="demoLoading"
-        @choose="choosePrepare"
-      />
-
-      <!-- 底部操作 -->
       <div class="wizard-foot">
         <el-button
-          v-if="page > 1"
+          v-if="canGoPrev"
           text
           @click="prev"
           >上一步</el-button
         >
+        <div v-else />
         <div class="wizard-foot-right">
-          <template v-if="page === 0">
-            <el-button
-              text
-              type="info"
-              @click="finish(true)"
-              >直接进入系统</el-button
-            >
-            <el-button
-              type="primary"
-              @click="page = 1"
-              >开始配置</el-button
-            >
-          </template>
-          <template v-else>
-            <el-button
-              text
-              type="info"
-              @click="skip"
-              >跳过</el-button
-            >
-            <el-button
-              v-if="currentStep.id !== 'data'"
-              type="primary"
-              :loading="saving"
-              :disabled="!canProceed"
-              @click="goNext"
-            >
-              {{
-                currentStep.id === 'password' || currentStep.id === 'company'
-                  ? '保存并继续'
-                  : '下一步'
-              }}
-            </el-button>
-          </template>
+          <el-button
+            v-if="currentStep.skippable"
+            text
+            type="info"
+            @click="skipStep"
+            >跳过此步</el-button
+          >
+          <el-button
+            v-if="currentStep.id !== 'launch'"
+            type="primary"
+            :loading="saving"
+            :disabled="!canProceed"
+            @click="goNext"
+          >
+            {{ currentStep.cta || '保存并继续' }}
+          </el-button>
+          <el-button
+            v-else
+            type="primary"
+            :loading="completing"
+            @click="finishWizard('completed', usageMode)"
+          >
+            {{ isReconfigure ? '保存并返回系统' : '完成并进入系统' }}
+          </el-button>
         </div>
       </div>
     </div>
@@ -122,198 +117,304 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Ship, CircleCheck, MagicStick } from '@element-plus/icons-vue';
-import WizardPassword from '@/components/onboarding/WizardPassword.vue';
+import WizardAdmin from '@/components/onboarding/WizardAdmin.vue';
 import WizardCompany from '@/components/onboarding/WizardCompany.vue';
-import WizardCurrency from '@/components/onboarding/WizardCurrency.vue';
-import WizardUsage from '@/components/onboarding/WizardUsage.vue';
-import WizardData from '@/components/onboarding/WizardData.vue';
-import { companyProfileAPI, changePasswordAPI, loginAPI } from '@/api';
+import WizardFinancePresets from '@/components/onboarding/WizardFinancePresets.vue';
+import WizardLaunch from '@/components/onboarding/WizardLaunch.vue';
 import {
-  getSystemDefaults,
-  saveSystemDefaults,
+  getInitStatus,
+  setupAdmin,
+  getOnboardingConfig,
+  saveOnboardingCompany,
+  saveOnboardingFinancePresets,
+  completeOnboarding,
   generateDemoData,
-  markWizardDone,
 } from '@/api/onboarding';
 import { useAuthStore } from '@/stores/auth';
 import { useOnboardingStore } from '@/stores/onboarding';
+import { safeHome } from '@/router';
+import { validatePassword } from '@/utils/passwordPolicy';
 import { track } from '@/utils/track';
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 const onboarding = useOnboardingStore();
 
-const DRAFT_KEY = 'onboarding.draft';
-const page = ref(0);
+const initializing = ref(true);
 const saving = ref(false);
+const completing = ref(false);
 const demoLoading = ref(false);
-const pwd = reactive({ oldPassword: '', newPassword: '', confirm: '' });
-const company = reactive({ companyName: '', contact: '', phone: '' });
-const currency = reactive({ defaultCurrency: 'CNY' });
-const usage = ref('personal');
-const prepare = ref('manual');
+const needsAdminStep = ref(false);
+const stepIndex = ref(0);
+
+const adminForm = reactive({
+  username: 'admin',
+  name: '',
+  password: '',
+  confirm: '',
+});
+
+const companyForm = reactive({
+  companyName: '',
+  shortName: '',
+  enName: '',
+  taxNo: '',
+  phone: '',
+  address: '',
+  email: '',
+  account: {
+    accountName: '',
+    accountNo: '',
+    bankName: '',
+    currency: 'CNY',
+  },
+});
+
+const financeForm = reactive({
+  defaultCurrency: 'CNY',
+  period: '',
+  rates: [
+    { baseCurrency: 'USD', targetCurrency: 'CNY', rate: 7.2 },
+    { baseCurrency: 'EUR', targetCurrency: 'CNY', rate: 7.8 },
+    { baseCurrency: 'HKD', targetCurrency: 'CNY', rate: 0.92 },
+  ],
+  seedPorts: true,
+  seedFeeTemplates: true,
+});
+
+const presetsMeta = ref({
+  portsCount: 0,
+  feeTemplatesCount: 0,
+  defaultPortsTotal: 14,
+  defaultFeeTemplatesTotal: 2,
+});
+const demoDataMeta = ref({ enabled: true, active: false, canGenerate: true });
+const usageMode = ref('personal');
+const prepareMode = ref('manual');
+
+const isReconfigure = computed(() => route.query.mode === 'reconfigure');
 
 const steps = computed(() => {
   const list = [];
-  if (auth.user?.mustChangePassword)
+  if (needsAdminStep.value) {
     list.push({
-      id: 'password',
-      label: '改密',
-      title: '设置管理员密码',
-      desc: '系统默认管理员账号已初始化，请设置新密码后继续。',
+      id: 'admin',
+      label: '创建管理员',
+      title: '初始化系统管理员',
+      desc: '系统首次启动，请先创建拥有全部权限的管理员账号，随后即可完成业务预设。',
+      cta: '创建并继续',
+      skippable: false,
     });
+  }
   list.push(
     {
       id: 'company',
-      label: '公司',
-      title: '公司信息',
-      desc: '公司全称会显示在报价单、对账单等单据上。',
+      label: '公司主体',
+      title: '公司主体与默认收款账号',
+      desc: '公司名称、税号与默认收款账号将直接用于报价单、提单及客户对账单。',
+      cta: '保存并继续',
+      skippable: true,
     },
     {
-      id: 'currency',
-      label: '币种',
-      title: '默认币种',
-      desc: '单据金额将按默认币种显示，可后续在设置中修改。',
+      id: 'finance',
+      label: 'FCL 预设',
+      title: '币种、当月汇率与 FCL 字典',
+      desc: '确认本位币与当月参考汇率，并一键补齐常用海运港口与 FCL 费用模板。',
+      cta: '保存并继续',
+      skippable: true,
     },
     {
-      id: 'usage',
-      label: '使用方式',
-      title: '你的使用方式',
-      desc: '选择个人使用，或与同事一起协作。',
-    },
-    {
-      id: 'data',
-      label: '数据准备',
-      title: '准备好开始了吗？',
-      desc: '空系统也可以直接开始；或先生成示例数据看看系统跑起来的样子。',
+      id: 'launch',
+      label: '模式与起步',
+      title: '协作模式与数据起步',
+      desc: '选择团队协作模式，并决定直接开始录入或一键生成 FCL 全闭环示例数据。',
+      skippable: false,
     }
   );
   return list;
 });
-const currentStep = computed(() => steps.value[page.value - 1] || {});
+
+const currentStep = computed(() => steps.value[stepIndex.value] || {});
+const canSkipAll = computed(() => auth.isLoggedIn && !needsAdminStep.value && !isReconfigure.value);
+const canGoPrev = computed(() => {
+  if (stepIndex.value <= 0) return false;
+  const prevStep = steps.value[stepIndex.value - 1];
+  return prevStep && prevStep.id !== 'admin';
+});
 
 const canProceed = computed(() => {
   const id = currentStep.value.id;
-  if (id === 'password') {
+  if (id === 'admin') {
     return (
-      pwd.newPassword.length >= 8 &&
-      /[a-zA-Z]/.test(pwd.newPassword) &&
-      /\d/.test(pwd.newPassword) &&
-      pwd.confirm === pwd.newPassword &&
-      !!pwd.oldPassword
+      adminForm.username.trim().length >= 2 &&
+      !!adminForm.name.trim() &&
+      validatePassword(adminForm.password).ok &&
+      adminForm.password === adminForm.confirm
     );
   }
-  if (id === 'company') return !!company.companyName.trim(); // AC-03：全称为空禁用下一步
+  if (id === 'company') {
+    return !!companyForm.companyName.trim();
+  }
   return true;
 });
 
-/* ---- 草稿：断网/刷新本地暂存（AC 离线） ---- */
-function persistDraft() {
-  if (page.value === 0) return;
-  localStorage.setItem(
-    DRAFT_KEY,
-    JSON.stringify({
-      page: page.value,
-      company: { ...company },
-      defaultCurrency: currency.defaultCurrency,
-      usage: usage.value,
-    })
-  );
+function canJumpTo(idx) {
+  if (!isReconfigure.value) return false;
+  return steps.value[idx]?.id !== 'admin';
 }
-watch([page, company, currency, usage], persistDraft, { deep: true });
 
-/* ---- 步骤动作 ---- */
+function jumpTo(idx) {
+  if (canJumpTo(idx)) stepIndex.value = idx;
+}
+
 function prev() {
-  if (page.value > 1) page.value -= 1;
+  if (canGoPrev.value) stepIndex.value -= 1;
 }
-function skip() {
-  // AC-02：任意步跳过 → 下一步；最后一步跳过直达系统
-  if (page.value >= steps.value.length) return finish(true);
-  page.value += 1;
+
+function skipStep() {
+  if (stepIndex.value < steps.value.length - 1) {
+    stepIndex.value += 1;
+  } else {
+    finishWizard('skipped', usageMode.value);
+  }
 }
+
+async function loadConfigSnapshot() {
+  try {
+    const cfg = await getOnboardingConfig();
+    if (!cfg) return;
+    if (cfg.profile) {
+      companyForm.companyName = cfg.profile.companyName || '';
+      companyForm.shortName = cfg.profile.shortName || '';
+      companyForm.enName = cfg.profile.enName || '';
+      companyForm.taxNo = cfg.profile.taxNo || '';
+      companyForm.phone = cfg.profile.phone || '';
+      companyForm.address = cfg.profile.address || '';
+      companyForm.email = cfg.profile.email || '';
+      financeForm.defaultCurrency = cfg.profile.defaultCurrency || 'CNY';
+      usageMode.value = cfg.profile.usageMode || 'personal';
+    }
+    if (cfg.defaultAccount) {
+      companyForm.account.accountName = cfg.defaultAccount.accountName || '';
+      companyForm.account.accountNo = cfg.defaultAccount.accountNo || '';
+      companyForm.account.bankName = cfg.defaultAccount.bankName || '';
+      companyForm.account.currency = cfg.defaultAccount.currency || 'CNY';
+    }
+    if (Array.isArray(cfg.rates) && cfg.rates.length) {
+      financeForm.rates = cfg.rates.map((r) => ({ ...r }));
+    }
+    financeForm.period = cfg.period || '';
+    if (cfg.presets) presetsMeta.value = cfg.presets;
+    if (cfg.demoData) demoDataMeta.value = cfg.demoData;
+  } catch {
+    /* 拉取回显失败不阻塞 */
+  }
+}
+
 async function goNext() {
   const id = currentStep.value.id;
-  if (id === 'password') return savePassword();
-  if (id === 'company') return saveCompany();
-  if (id === 'currency') return saveCurrency();
-  if (id === 'usage') {
-    onboarding.setUsage(usage.value);
-    page.value += 1;
-    return;
-  }
-  page.value += 1;
+  if (id === 'admin') return submitAdmin();
+  if (id === 'company') return submitCompany();
+  if (id === 'finance') return submitFinance();
 }
 
-async function savePassword() {
+async function submitAdmin() {
+  const pw = validatePassword(adminForm.password);
+  if (!pw.ok) return ElMessage.warning(pw.message);
+  if (adminForm.password !== adminForm.confirm) return ElMessage.warning('两次输入的密码不一致');
   saving.value = true;
   try {
-    await changePasswordAPI({ oldPassword: pwd.oldPassword, newPassword: pwd.newPassword });
-    // 改密成功 → token 失效 → 无缝重登续期
-    const data = await loginAPI({ username: auth.user.username, password: pwd.newPassword });
-    auth.token = data.token;
-    auth.user = data.user;
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data.user));
-    track('onboarding_password_changed');
-    ElMessage.success('密码已更新');
-    page.value += 1;
-  } catch {
-    /* 接口已弹错误 */
+    const data = await setupAdmin({
+      username: adminForm.username.trim(),
+      name: adminForm.name.trim(),
+      password: adminForm.password,
+    });
+    auth.setSession(data);
+    track('onboarding_admin_created');
+    ElMessage.success('管理员已创建，请继续完成系统初始化配置');
+    await loadConfigSnapshot();
+    stepIndex.value = 1;
+  } catch (e) {
+    ElMessage.error(e?.message || '创建管理员失败');
+    if (e?.response?.status === 409) router.replace('/login');
   } finally {
     saving.value = false;
   }
 }
 
-async function saveCompany() {
+async function submitCompany() {
+  if (!companyForm.companyName.trim()) return ElMessage.warning('请填写公司全称');
+  const acctName = companyForm.account.accountName.trim();
+  const acctNo = companyForm.account.accountNo.trim();
+  if ((acctName && !acctNo) || (!acctName && acctNo)) {
+    return ElMessage.warning('填写默认收款账号时，收款户名和银行账号需同时填写');
+  }
   saving.value = true;
   try {
-    await companyProfileAPI.save({
-      companyName: company.companyName.trim(),
-      contact: company.contact,
-      phone: company.phone,
+    await saveOnboardingCompany({
+      companyName: companyForm.companyName.trim(),
+      shortName: companyForm.shortName.trim(),
+      enName: companyForm.enName.trim(),
+      taxNo: companyForm.taxNo.trim(),
+      phone: companyForm.phone.trim(),
+      address: companyForm.address.trim(),
+      email: companyForm.email.trim(),
+      account: acctName && acctNo ? { ...companyForm.account } : undefined,
     });
     track('onboarding_company_saved');
-    page.value += 1;
-  } catch {
-    /* 失败停留本步 */
+    ElMessage.success('公司信息已保存');
+    stepIndex.value += 1;
+  } catch (e) {
+    ElMessage.error(e?.message || '保存公司信息失败');
   } finally {
     saving.value = false;
   }
 }
 
-async function saveCurrency() {
+async function submitFinance() {
   saving.value = true;
   try {
-    await saveSystemDefaults({ defaultCurrency: currency.defaultCurrency });
-    track('onboarding_currency_saved', { currency: currency.defaultCurrency });
-  } catch {
-    /* 接口未就绪：默认币种本地暂存，不阻塞 */
+    const res = await saveOnboardingFinancePresets({
+      defaultCurrency: financeForm.defaultCurrency,
+      period: financeForm.period,
+      rates: financeForm.rates.map((r) => ({
+        baseCurrency: r.baseCurrency,
+        targetCurrency: r.targetCurrency || 'CNY',
+        rate: Number(r.rate),
+      })),
+      seedPorts: financeForm.seedPorts,
+      seedFeeTemplates: financeForm.seedFeeTemplates,
+    });
+    if (res?.ports) presetsMeta.value.portsCount = res.ports.total;
+    if (res?.feeTemplates) presetsMeta.value.feeTemplatesCount = res.feeTemplates.total;
+    track('onboarding_finance_saved', { currency: financeForm.defaultCurrency });
+    ElMessage.success('财务与 FCL 基础预设已保存');
+    stepIndex.value += 1;
+  } catch (e) {
+    ElMessage.error(e?.message || '保存基础预设失败');
   } finally {
     saving.value = false;
-    page.value += 1;
   }
 }
 
 async function choosePrepare(mode) {
+  prepareMode.value = mode;
   if (mode === 'manual') {
-    track('onboarding_prepare_manual');
-    return finish(false);
+    return finishWizard('completed', usageMode.value);
   }
   if (mode === 'import') {
-    track('onboarding_prepare_import');
-    finish(false);
-    router.push('/import');
+    await finishWizard('completed', usageMode.value, '/import');
     return;
   }
-  // demo：确认后生成（AC-11/13）
   try {
     await ElMessageBox.confirm(
-      '将创建 3 个客户、3 条报价、2 票订单、1 个订舱、1 条报关、1 份运价表。正式数据不受影响，可随时一键清空。',
-      '生成示例数据？',
-      { confirmButtonText: '生成', cancelButtonText: '取消', type: 'warning' }
+      '将生成 3 客户、2 供应商、2 份 FCL 报价、2 票 FCL 进出口订单（含集装箱/提单/订舱/报关/锁费与水单/待审批放单）。正式数据不受影响，可随时在系统设置一键清空。',
+      '生成 FCL 示例数据？',
+      { confirmButtonText: '生成并进入系统', cancelButtonText: '取消', type: 'warning' }
     );
   } catch {
     return;
@@ -322,55 +423,66 @@ async function choosePrepare(mode) {
   try {
     await generateDemoData();
     track('onboarding_demo_created');
-    ElMessage.success('示例数据已生成，可到订单列表查看系统全貌。');
-    finish(false);
-  } catch {
-    ElMessage.error('示例数据生成失败，请稍后重试。');
+    ElMessage.success('FCL 示例数据已生成，可到订单管理查看完整业务闭环');
+    await finishWizard('completed', usageMode.value);
+  } catch (e) {
+    ElMessage.error(e?.message || '示例数据生成失败');
   } finally {
     demoLoading.value = false;
   }
 }
 
-function finish(skipped) {
-  if (skipped) onboarding.skipWizard();
-  else onboarding.finishWizard();
-  track(skipped ? 'onboarding_wizard_skipped' : 'onboarding_wizard_finish');
-  markWizardDone();
-  localStorage.removeItem(DRAFT_KEY);
-  router.push('/dashboard');
+async function skipAll() {
+  await finishWizard('skipped', usageMode.value);
+}
+
+async function finishWizard(status, mode, targetPath = null) {
+  completing.value = true;
+  try {
+    await completeOnboarding({ status, usageMode: mode });
+    onboarding.markStatus(status, mode, auth.user?.id || null);
+    await onboarding.fetchStatus(auth.user?.id || null);
+    track(status === 'skipped' ? 'onboarding_wizard_skipped' : 'onboarding_wizard_finish');
+    if (targetPath) {
+      router.replace(targetPath);
+    } else if (isReconfigure.value) {
+      ElMessage.success('初始化参数已更新');
+      router.replace('/system');
+    } else {
+      router.replace(safeHome(auth));
+    }
+  } catch (e) {
+    ElMessage.error(e?.message || '提交初始化状态失败');
+  } finally {
+    completing.value = false;
+  }
 }
 
 onMounted(async () => {
-  if (onboarding.flags.wizardFinished) return router.replace('/dashboard');
-  // 恢复草稿
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (d && d.page > 0 && d.page <= steps.value.length) {
-      page.value = d.page;
-      Object.assign(company, d.company || {});
-      currency.defaultCurrency = d.defaultCurrency || 'CNY';
-      usage.value = d.usage || 'personal';
+    const init = await getInitStatus();
+    if (init?.needsSetup) {
+      needsAdminStep.value = true;
+      stepIndex.value = 0;
+      return;
     }
-  } catch {
-    /* 草稿损坏忽略 */
-  }
-  // 回填已有公司信息 / 默认币种
-  try {
-    const profile = await companyProfileAPI.get();
-    if (profile?.companyName)
-      Object.assign(company, {
-        companyName: profile.companyName,
-        contact: profile.contact || '',
-        phone: profile.phone || '',
-      });
-  } catch {
-    /* 未配置 */
-  }
-  try {
-    const defaults = await getSystemDefaults();
-    if (defaults?.defaultCurrency) currency.defaultCurrency = defaults.defaultCurrency;
-  } catch {
-    /* 默认 CNY */
+    if (!auth.token) {
+      router.replace('/login');
+      return;
+    }
+    const isAdmin = auth.role === 'admin' || auth.hasPermission('system:*');
+    if (!isAdmin) {
+      router.replace(safeHome(auth));
+      return;
+    }
+    await onboarding.fetchStatus(auth.user?.id || null);
+    if (!isReconfigure.value && onboarding.status?.onboardingStatus !== 'pending') {
+      router.replace(safeHome(auth));
+      return;
+    }
+    await loadConfigSnapshot();
+  } finally {
+    initializing.value = false;
   }
 });
 </script>
@@ -386,81 +498,73 @@ onMounted(async () => {
 }
 .wizard-box {
   width: 100%;
-  max-width: 480px;
+  max-width: 680px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 32px;
-  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-xl);
+  padding: 24px 32px 28px;
+  box-shadow: var(--shadow-lg);
+}
+.wizard-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.wizard-badge {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
 }
 .wizard-head {
   text-align: center;
-  margin-bottom: 16px;
-}
-.wizard-logo {
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 .wizard-logo img {
   width: 48px;
   height: 48px;
+  margin-bottom: 8px;
 }
 .wizard-head h2 {
-  font-size: 22px;
-  font-weight: 600;
-  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 700;
   color: var(--text-main);
-  letter-spacing: -0.01em;
+  margin: 0 0 6px;
 }
 .wizard-sub {
   font-size: 13px;
   color: var(--text-sub);
   margin: 0;
-  line-height: 1.7;
+  line-height: 1.5;
 }
 .wizard-steps {
-  margin: 20px 0 8px;
+  margin-bottom: 20px;
 }
-.wizard-body {
-  min-height: 200px;
+.wizard-steps :deep(.step-clickable) {
+  cursor: pointer;
 }
-.welcome-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 20px;
-}
-.welcome-feature {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--text-main);
-}
-.welcome-feature .el-icon {
-  color: var(--brand);
-  font-size: 18px;
-  flex-shrink: 0;
+.wizard-content {
+  min-height: 260px;
 }
 .wizard-foot {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-top: 24px;
-  padding-top: 18px;
+  justify-content: space-between;
+  margin-top: 22px;
+  padding-top: 16px;
   border-top: 1px solid var(--border);
 }
 .wizard-foot-right {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 8px;
 }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .wizard-box {
-    padding: 24px 18px 20px;
-  }
-  .wizard-foot {
-    flex-wrap: wrap;
-    gap: 8px;
+    padding: 20px 18px;
   }
 }
 </style>

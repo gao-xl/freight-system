@@ -90,6 +90,33 @@ function buildPermissions() {
         `${{ user: '用户', role: '角色', permission: '权限', audit: '审计', group: '小组', company: '公司设置', finance: '发票号段' }[a]}管理`
     )
   );
+  // 佣金/返佣模块权限（approve=财务确认进入总账）
+  PERMS.push(
+    ...addPerms(
+      'commission',
+      ['create', 'read', 'update', 'delete', 'approve'],
+      (a) =>
+        `${
+          { create: '生成/新建', read: '查看', update: '调整', delete: '作废', approve: '确认' }[a]
+        }佣金`
+    )
+  );
+  // AI 替代人工服务权限
+  PERMS.push(
+    ...addPerms(
+      'ai',
+      ['use', 'manage'],
+      (a) => ({ use: '使用 AI 辅助', manage: '管理 AI 配置与开关' })[a]
+    )
+  );
+  // 业务自动化中心权限
+  PERMS.push(
+    ...addPerms(
+      'automation',
+      ['read', 'manage'],
+      (a) => ({ read: '查看自动化规则', manage: '管理自动化规则与试跑' })[a]
+    )
+  );
   // 系统运维通配：备份/恢复、健康检查、自动化运行等 admin 专属接口统一走 system:*
   PERMS.push({
     module: 'system',
@@ -116,6 +143,13 @@ function buildRoles() {
       description: '全部业务 + 审批 + 转订单',
       isSystem: true,
       dataScope: 'all',
+    },
+    {
+      code: 'sales',
+      name: '业务销售',
+      description: '客户/报价/转订单 + 本人订单只读（无审批/删单）',
+      isSystem: true,
+      dataScope: 'self',
     },
     {
       code: 'operator',
@@ -152,27 +186,45 @@ function buildRolePermissionMap(PERMS) {
       ),
       ...actionGroup('quotation', crud).concat(actionGroup('quotation', ['approve', 'convert'])),
       ...actionGroup('release', ['read', 'create', 'approve']),
+      ...actionGroup('commission', crud).concat(actionGroup('commission', ['approve'])),
       ...actionGroup('dashboard', ['read']),
+      ...actionGroup('ai', ['use']),
+      ...actionGroup('automation', ['read']),
+    ],
+    sales: [
+      ...actionGroup('customer', crud),
+      ...actionGroup('quotation', crud).concat(actionGroup('quotation', ['convert'])),
+      ...actionGroup('order', ['create', 'read']),
+      ...actionGroup('booking', ['read']),
+      ...actionGroup('commission', ['read']),
+      ...actionGroup('release', ['read']),
+      ...actionGroup('dashboard', ['read']),
+      ...actionGroup('ai', ['use']),
     ],
     operator: [
       ...allBusiness.flatMap((m) => actionGroup(m, rw)),
       ...actionGroup('finance', ['read']),
       ...actionGroup('quotation', rw),
+      ...actionGroup('commission', ['read', 'create']),
       ...actionGroup('release', ['read', 'create']), // 操作员可查看并申请放单；审批权保留给 manager
       ...actionGroup('dashboard', ['read']),
+      ...actionGroup('ai', ['use']),
     ],
     finance: [
       ...allBusiness.flatMap((m) => actionGroup(m, ['read'])),
       ...actionGroup('finance', crud).concat(
         actionGroup('finance', ['approve', 'close', 'lock', 'unlock'])
       ),
+      ...actionGroup('commission', crud).concat(actionGroup('commission', ['approve'])),
       ...actionGroup('quotation', ['read']),
       ...actionGroup('release', ['read']),
       ...actionGroup('dashboard', ['read']),
+      ...actionGroup('ai', ['use']),
     ],
     viewer: [
       ...allBusiness.flatMap((m) => actionGroup(m, ['read'])),
       ...actionGroup('finance', ['read']),
+      ...actionGroup('commission', ['read']),
       ...actionGroup('quotation', ['read']),
       ...actionGroup('release', ['read']),
       ...actionGroup('dashboard', ['read']),

@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const path = require('path');
 
 const express = require('express');
@@ -12,84 +13,187 @@ const routes = require('./routes');
 const { sequelize } = require('./models');
 const { audit } = require('./middleware/audit');
 const { authRequired, requirePermission } = require('./middleware/auth');
+const { networkZoneMiddleware } = require('./middleware/networkZone');
+const { licenseReadOnlyGuard } = require('./middleware/licenseGuard');
 const { observability } = require('./middleware/observability');
 const { logger } = require('./utils/logger');
 const { swaggerSpec } = require('./config/swagger');
 const { startDataRetention, stopDataRetention } = require('./services/dataRetention');
 const { startBackupScheduler, stopBackupScheduler } = require('./services/backupScheduler');
+const { startFclAlertScheduler, stopFclAlertScheduler } = require('./services/fclAlertScheduler');
+const {
+  startAutomationEngine,
+  stopAutomationEngine,
+} = require('./domains/automation/automationEngine');
+const { startVatSyncScheduler, stopVatSyncScheduler } = require('./domains/vat/vatSyncScheduler');
 // Onboarding 地基：启动自动迁移 + 启动自检（bootstrap）
 const { runMigrations } = require('./services/migrateRunner');
 const { ensureBootstrap } = require('./services/bootstrapService');
+const { waitForDatabase } = require('./services/dbResilience');
+const clusterSync = require('./services/clusterSync');
+const runtimeMetrics = require('./services/runtimeMetrics');
 
 const app = express();
+let server = null;
+let shuttingDown = false;
 
-// 信任一级反向代理（生产环境经 OpenResty/Nginx 转发），使限流/登录锁定能识别真实客户端 IP
-// 而非统一看到 127.0.0.1。仅信任最近一跳，避免伪造 X-Forwarded-For 绕过限流。
-app.set('trust proxy', 1);
+// 信任一级反向代理（可通过 TRUST_PROXY 环境变量调整；生产环境经 Caddy/Nginx 转发）
+const trustProxyVal = process.env.TRUST_PROXY;
+app.set(
+  'trust proxy',
+  trustProxyVal === undefined || trustProxyVal === ''
+    ? 1
+    : trustProxyVal === 'true'
+      ? true
+      : trustProxyVal === 'false'
+        ? false
+        : /^\d+$/.test(trustProxyVal)
+          ? Number(trustProxyVal)
+          : trustProxyVal
+);
+
+// 双区网络判定（必须置于解析器/限流器之前；严格剔除 Docker 桥接网段防止内网误判）
+app.use(networkZoneMiddleware);
 
 // 安全头
 app.use(helmet());
 // CORS 白名单
 if (config.corsOrigins && config.corsOrigins.length) {
-  app.use(cors({ origin: config.corsOrigins, credentials: true }));
+  app.use(
+    cors({
+      origin: config.corsOrigins,
+      credentials: true,
+      exposedHeaders: ['X-UI-Config-Version'],
+    })
+  );
 } else {
   app.use(cors({ origin: false }));
 }
 
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      if (req.originalUrl && req.originalUrl.includes('webhook')) {
+        req.rawBody = buf.toString('utf8');
+      }
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 
 // 可观测性：请求关联 ID + RED 指标 + 慢请求日志（在所有业务/鉴权之前，串联全链路）
 app.use(observability);
 
-// 全局限流
-const globalLimiter = rateLimit({
-  windowMs: config.rateLimit.windowMs,
-  max: config.rateLimit.max,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { code: 429, message: '请求过于频繁，请稍后再试' },
-});
-app.use('/api', globalLimiter);
-// 登录特殊限流
-const loginLimiter = rateLimit({
-  windowMs: config.rateLimit.windowMs,
-  max: config.rateLimit.loginMax,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { code: 429, message: '登录请求过于频繁，请稍后再试' },
-});
-app.use('/api/auth/login', loginLimiter);
+// M2/M3 修复：生产环境对监控与文档端点做鉴权，收敛公网暴露面。
+// adminOnlyInProd：开发环境放行便于本地调试；生产环境无论公网/内网均要求 admin（system:*）登录会话。
+function adminOnlyInProd(req, res, next) {
+  if (!config.isProd) return next();
+  return authRequired(req, res, () => requirePermission('system', '*')(req, res, next));
+}
 
-// 操作审计（记录写操作）
-app.use(audit);
+function safeTokenEquals(a, b) {
+  const bufA = Buffer.from(String(a || ''));
+  const bufB = Buffer.from(String(b || ''));
+  if (!bufA.length || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
-// 健康检查：探活 DB（SELECT 1，5s 超时），DB 不可用时返回 503，供 Docker healthcheck 判定
-// 容器健康。与 pg 的 pg_isready 互为补充：本端点在应用层确认连接池可用，而非仅端口可达。
-app.get('/api/health', async (req, res) => {
-  const timeout = new Promise((r) => setTimeout(() => r(false), 5000));
+function metricsAuth(req, res, next) {
+  if (config.metricsToken) {
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const custom = String(req.headers['x-metrics-token'] || '').trim();
+    if (
+      safeTokenEquals(bearer, config.metricsToken) ||
+      safeTokenEquals(custom, config.metricsToken)
+    ) {
+      return next();
+    }
+  }
+  return adminOnlyInProd(req, res, next);
+}
+
+// 存活探针：仅确认进程响应，不查库、不限流、不记审计
+app.get('/api/health/live', (req, res) => {
+  res.status(200).json({
+    status: 'alive',
+    uptimeSec: Math.round(process.uptime()),
+    time: new Date().toISOString(),
+  });
+});
+
+// 就绪探针与综合健康检查：置于全局限流与审计之前，保证高压/限流期负载均衡与 Docker 探活不受影响
+async function handleReadiness(req, res) {
+  if (shuttingDown) {
+    return res.status(503).json({
+      status: 'draining',
+      ready: false,
+      db: 'draining',
+      time: new Date().toISOString(),
+      env: config.env,
+    });
+  }
+  const dbStart = Date.now();
+  let timer;
   const dbOk = await Promise.race([
     sequelize
       .query('SELECT 1')
       .then(() => true)
       .catch(() => false),
-    timeout,
-  ]);
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), 5000);
+      if (typeof timer.unref === 'function') timer.unref();
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+  const snap = runtimeMetrics.getRuntimeSnapshot(sequelize);
   const body = {
     status: dbOk ? 'up' : 'degraded',
+    ready: dbOk,
     db: dbOk ? 'up' : 'down',
+    dbLatencyMs: Date.now() - dbStart,
+    uptimeSec: snap.uptimeSec,
+    inflight: snap.inflight,
+    memoryMb: snap.memoryMb,
+    dbPool: snap.dbPool,
     time: new Date().toISOString(),
     env: config.env,
   };
-  res.status(dbOk ? 200 : 503).json(body);
+  return res.status(dbOk ? 200 : 503).json(body);
+}
+app.get('/api/health/ready', handleReadiness);
+app.get('/api/health', handleReadiness);
+
+// Prometheus 指标抓取端点（不受 /api 全局限流影响）
+app.get('/api/metrics', metricsAuth, (req, res) => {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.send(runtimeMetrics.renderPrometheusMetrics(sequelize));
 });
 
-// M2/M3 修复：生产环境对监控与文档端点做鉴权，收敛公网暴露面。
-// adminOnlyInProd：开发环境放行便于本地调试；生产要求 admin（system:*）登录会话。
-function adminOnlyInProd(req, res, next) {
-  if (!config.isProd) return next();
-  return authRequired(req, res, () => requirePermission('system', '*')(req, res, next));
-}
+// 全局限流（内网可信区自动放宽至 10 倍）
+const globalLimiter = rateLimit({
+  windowMs: config.rateLimit.windowMs,
+  max: (req) => (req.networkZone === 'intranet' ? config.rateLimit.max * 10 : config.rateLimit.max),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { code: 429, message: '请求过于频繁，请稍后再试' },
+});
+app.use('/api', globalLimiter);
+// 登录特殊限流（内网放宽至 10 倍）
+const loginLimiter = rateLimit({
+  windowMs: config.rateLimit.windowMs,
+  max: (req) =>
+    req.networkZone === 'intranet' ? config.rateLimit.loginMax * 10 : config.rateLimit.loginMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { code: 429, message: '登录请求过于频繁，请稍后再试' },
+});
+app.use(['/api/auth/login', '/api/v1/auth/login'], loginLimiter);
+
+// 操作审计（记录写操作）
+app.use(audit);
 
 // 接口文档（Swagger UI + 原始 OpenAPI JSON）
 // 挂在 /api-docs 而非 /api/*，不占用业务命名空间，也不受 /api 全局限流影响
@@ -137,17 +241,64 @@ mountDocs();
 // 业务路由
 // 对外契约入口为版本化前缀 /api/v1（稳定性承诺：破坏性变更走新版本前缀，不破坏已接入方）；
 // 保留 /api 作为兼容别名，使内部存量前端与既有脚本无需改动即可继续使用。
-app.use('/api/v1', routes);
-app.use('/api', routes);
+app.use('/api/v1', licenseReadOnlyGuard, routes);
+app.use('/api', licenseReadOnlyGuard, routes);
 
 // 404
 app.use((req, res) => res.status(404).json({ code: 404, message: '接口不存在' }));
 
+const TRANSIENT_DB_ERROR_NAMES = new Set([
+  'SequelizeConnectionError',
+  'SequelizeConnectionRefusedError',
+  'SequelizeConnectionAcquireTimeoutError',
+  'SequelizeConnectionTimedOutError',
+  'SequelizeHostNotFoundError',
+  'SequelizeHostNotReachableError',
+  'SequelizeTimeoutError',
+]);
+const TRANSIENT_PG_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+  '08000',
+  '08003',
+  '08006',
+  '57014',
+  '40P01',
+  '40001',
+]);
+
 // 错误处理
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
   // 业务错误（带 status 的业务异常）：按业务状态码返回，不记 500
   if (err && typeof err.status === 'number' && err.status >= 400 && err.status < 500) {
     return res.status(err.status).json({ code: 1, message: err.message || '操作失败', data: null });
+  }
+  // PostgreSQL 参数语法错误（如非法整型 ID / UUID）归类为 400，避免触发 500
+  const pgCode = err?.parent?.code || err?.original?.code;
+  if (pgCode === '22P02' || pgCode === '22003') {
+    return res.status(400).json({ code: 1, message: '请求参数格式或数值范围无效', data: null });
+  }
+  // 瞬态数据库断连/连接池饱和/重启中/死锁：返回 503 + Retry-After 便于网关与客户端安全重试
+  if (
+    (err && TRANSIENT_DB_ERROR_NAMES.has(err.name)) ||
+    (pgCode && TRANSIENT_PG_CODES.has(String(pgCode)))
+  ) {
+    runtimeMetrics.recordUnhandledError('dbTransient503');
+    logger.warn('[DB-TRANSIENT] 瞬态数据库异常，返回 503', {
+      url: req.originalUrl,
+      name: err?.name,
+      pgCode,
+      message: err?.message,
+    });
+    res.setHeader('Retry-After', '3');
+    return res.status(503).json({
+      code: 503,
+      retryable: true,
+      message: '服务暂时繁忙或数据库正在恢复，请稍后重试',
+    });
   }
   logger.error('Unhandled error', { url: req.originalUrl, message: err.message, stack: err.stack });
   // 不向客户端泄露内部错误详情（SQL/路径/第三方接口信息），仅返回通用文案
@@ -155,11 +306,9 @@ app.use((err, req, res, next) => {
 });
 
 // ---- 优雅停机 ----
-// 收到 SIGTERM/SIGINT（docker stop / Ctrl+C）时：停止定时任务 → 停止接收新请求 →
-// 等待在途请求完成 → 关闭数据库连接池 → 退出。超过时限仍未完成则强制退出。
+// 收到 SIGTERM/SIGINT（docker stop / Ctrl+C）时：立即让就绪探针返回 503 → 停止定时任务与集群同步 →
+// 停止接收新请求 → 等待在途请求与在途备份完成 → 关闭数据库连接池 → 退出。
 const SHUTDOWN_TIMEOUT_MS = 15000;
-let server = null;
-let shuttingDown = false;
 
 async function closeDb() {
   try {
@@ -170,40 +319,64 @@ async function closeDb() {
   }
 }
 
-function shutdown(signal) {
+function shutdown(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info(
     `[SHUTDOWN] 收到 ${signal}，开始优雅停机（等待在途请求完成，上限 ${SHUTDOWN_TIMEOUT_MS / 1000}s）...`
   );
-  // 停止定时任务，避免停机窗口内重复触发；并等待在途备份完成，防止连接池关闭后被调用
   stopDataRetention();
-  // 停止备份守护并等待在途备份完成，避免备份写到一半连接池被关闭
+  stopFclAlertScheduler();
+  stopAutomationEngine();
+  stopVatSyncScheduler();
+  runtimeMetrics.stopEventLoopMonitor();
+  const clusterStop = clusterSync.stopClusterSync().catch(() => {});
   const backupDrain = stopBackupScheduler();
   if (!server) {
-    process.exit(0);
+    Promise.allSettled([clusterStop, backupDrain])
+      .then(() => closeDb())
+      .finally(() => process.exit(exitCode));
     return;
   }
-  // 主动断开空闲 keep-alive 连接，加速 server.close 完成
   if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
   const forceTimer = setTimeout(() => {
     logger.warn('[SHUTDOWN] 超时，强制退出（在途请求未在时限内完成）');
     closeDb().finally(() => process.exit(1));
   }, SHUTDOWN_TIMEOUT_MS);
-  forceTimer.unref(); // 不阻止进程自然退出
+  forceTimer.unref();
   server.close(async () => {
     if (forceTimer) clearTimeout(forceTimer);
-    await backupDrain;
+    await Promise.allSettled([clusterStop, backupDrain]);
     await closeDb();
     logger.info('[SHUTDOWN] 已安全退出');
-    process.exit(0);
+    process.exit(exitCode);
   });
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+process.on('SIGINT', () => shutdown('SIGINT', 0));
+process.on('unhandledRejection', (reason) => {
+  runtimeMetrics.recordUnhandledError('unhandledRejection');
+  logger.error('[PROCESS] Unhandled Promise Rejection', {
+    message: reason?.message || String(reason),
+    stack: reason?.stack,
+  });
+});
+process.on('uncaughtException', (err) => {
+  runtimeMetrics.recordUnhandledError('uncaughtException');
+  logger.error('[PROCESS] Uncaught Exception，触发优雅停机', {
+    message: err?.message || String(err),
+    stack: err?.stack,
+  });
+  shutdown('uncaughtException', 1);
+});
 
 async function start() {
+  runtimeMetrics.startEventLoopMonitor();
+  await waitForDatabase(sequelize, {
+    maxAttempts: config.env === 'test' ? 3 : config.db.bootMaxRetries,
+    baseDelayMs: config.env === 'test' ? 200 : config.db.bootRetryDelayMs,
+  });
   // Onboarding 地基：开发/测试用 sync 快速建表；生产环境禁止 sync（schema 完全由 migration 管理），
   // 避免意外的 schema 漂移/破坏。所有模型表均有对应迁移（initial + more-tables 等），migrateRunner
   // 幂等容错「already exists」，存量 sync 建的库也能原地补齐。
@@ -232,16 +405,31 @@ async function start() {
   }
   const boot = await ensureBootstrap();
   if (boot.needsSetup) {
-    logger.info('[BOOT] 系统待初始化：访问 /setup-admin 创建首个管理员');
+    logger.info('[BOOT] 系统待初始化：访问 /onboarding 创建首个管理员');
+  }
+  if (config.clusterSync && config.env !== 'test') {
+    await clusterSync.startClusterSync();
   }
   // 数据保留：每日清理过期审计日志（默认关闭，AUDIT_RETENTION_DAYS>0 启用）
   startDataRetention();
   // 备份守护：强制月度自动备份 + 超期提醒/补备（默认强制开启，BACKUP_AUTO=off 关闭）
   startBackupScheduler();
+  // 业务自动化中心（定时巡检 + 事件驱动连锁作业）
+  startAutomationEngine();
+  // FCL 截关/VGM/免箱期预警调度器已收敛至 automationEngine；仅在关闭自动化引擎或显式启用 legacy 时运行
+  if (process.env.AUTOMATION_AUTO === 'off' || process.env.FCL_ALERT_LEGACY === 'on') {
+    startFclAlertScheduler();
+  }
+  // 数电票状态同步与 OpenAPI Webhook 重试调度器
+  startVatSyncScheduler();
 
   server = app.listen(config.port, () => {
     logger.info(`[SERVER] 货运代理管理系统后端已启动: http://localhost:${config.port}`);
   });
+  // 与 Nginx keepalive_timeout(60s) 对齐，杜绝 Node 率先断连引发的间歇性 502
+  server.keepAliveTimeout = parseInt(process.env.HTTP_KEEPALIVE_TIMEOUT_MS, 10) || 65000;
+  server.headersTimeout = parseInt(process.env.HTTP_HEADERS_TIMEOUT_MS, 10) || 66000;
+  server.requestTimeout = parseInt(process.env.HTTP_REQUEST_TIMEOUT_MS, 10) || 620000;
 }
 
 start().catch((e) => {

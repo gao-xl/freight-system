@@ -1,0 +1,17 @@
+Third-Party JavaScript Libraries Bundled in Guide Assets
+=========================================================
+
+1. echarts.min.js
+   - Project: Apache ECharts (https://echarts.apache.org/)
+   - License: Apache License, Version 2.0
+   - License Text: https://www.apache.org/licenses/LICENSE-2.0
+   - Copyright: The Apache Software Foundation
+
+2. mermaid.min.js
+   - Project: Mermaid (https://mermaid.js.org/)
+   - License: MIT License
+   - License Text: https://opensource.org/licenses/MIT
+   - Copyright: Knut Sveidqvist and Mermaid contributors
+
+All bundled font license texts (SIL Open Font License 1.1) are located in
+../fonts/*-OFL.txt.

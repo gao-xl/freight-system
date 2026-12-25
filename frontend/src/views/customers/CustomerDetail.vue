@@ -116,12 +116,17 @@
             <span class="stat-badge orange">RECEIVABLE</span>
           </div>
           <div class="stat-num font-mono text-danger">
-            ¥{{ money(ov.finance.receivableBalance) }}
+            {{ ov.finance.creditCurrency || 'CNY' }} {{ money(ov.finance.receivableBalance) }}
           </div>
           <div class="stat-foot">
-            <span>累计应收 ¥{{ money(ov.finance.receivable) }}</span>
-            <span class="dot-sep">·</span>
-            <span>实收 ¥{{ money(ov.finance.received) }}</span>
+            <span v-if="ov.finance.byCurrency && Object.keys(ov.finance.byCurrency).length">
+              分币种：{{
+                Object.entries(ov.finance.byCurrency)
+                  .map(([c, v]) => `${c} ${money(v)}`)
+                  .join(' / ')
+              }}
+            </span>
+            <span v-else>当前无未清应收</span>
           </div>
         </div>
 
@@ -131,7 +136,7 @@
           :class="{ 'danger-box': ov.credit.overLimit }"
         >
           <div class="stat-top">
-            <span class="stat-lbl">授信敞口占用率</span>
+            <span class="stat-lbl">授信敞口占用率 ({{ ov.credit.creditCurrency || 'CNY' }})</span>
             <span :class="['stat-badge', ov.credit.overLimit ? 'red' : 'green']">
               {{ ov.credit.overLimit ? '已超限' : '安全授信' }}
             </span>
@@ -140,8 +145,8 @@
             class="stat-num font-mono"
             :class="ov.credit.overLimit ? 'text-danger' : 'text-primary'"
           >
-            ¥{{ money(ov.credit.used) }}
-            <span class="stat-limit">/ ¥{{ money(ov.credit.limit) }}</span>
+            {{ money(ov.credit.used) }}
+            <span class="stat-limit">/ {{ money(ov.credit.limit) }}</span>
           </div>
           <div class="credit-progress-wrap">
             <el-progress
@@ -161,16 +166,16 @@
           </div>
           <div class="stat-foot">
             <span
-              v-if="ov.credit.overLimit"
+              v-if="ov.credit.warningMessage"
               class="text-danger font-semibold"
             >
-              已超出信用上限 ¥{{ money(ov.credit.used - ov.credit.limit) }}
+              {{ ov.credit.warningMessage }}
             </span>
             <span
               v-else
               class="text-muted"
             >
-              剩余可用额度 ¥<b class="font-mono text-success">{{ money(ov.credit.remaining) }}</b>
+              剩余可用额度 <b class="font-mono text-success">{{ money(ov.credit.remaining) }}</b>
             </span>
           </div>
         </div>
@@ -347,7 +352,56 @@
               >
             </el-descriptions-item>
             <el-descriptions-item label="账期约定">
-              <span class="font-mono font-semibold">{{ detail.paymentTerms ?? 30 }}</span> 天账期
+              <span class="font-mono font-semibold">{{
+                detail.paymentTermDays ?? detail.paymentTerms ?? 30
+              }}</span>
+              天账期
+            </el-descriptions-item>
+            <el-descriptions-item label="结算方式">
+              {{
+                { cash: '现结', monthly: '月结', credit: '授信账期', prepaid: '预付' }[
+                  detail.settlementType
+                ] ||
+                detail.settlementType ||
+                '月结'
+              }}
+            </el-descriptions-item>
+            <el-descriptions-item label="信控策略">
+              <el-tag
+                size="small"
+                :type="
+                  ['block_over_limit', 'blacklist'].includes(detail.creditControlMode)
+                    ? 'danger'
+                    : detail.creditControlMode === 'warn' ||
+                        detail.creditControlMode === 'warn_only'
+                      ? 'warning'
+                      : 'info'
+                "
+              >
+                {{
+                  {
+                    none: '不拦截',
+                    warn: '仅提醒',
+                    warn_only: '仅提醒',
+                    block_over_limit: '超限/超期30天硬拦截',
+                    blacklist: '失信黑名单',
+                  }[detail.creditControlMode] || '仅提醒'
+                }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="客商互抵净额">
+              <span
+                v-if="nettingData?.linkedSupplier"
+                class="font-mono"
+              >
+                关联供应商 {{ nettingData.linkedSupplier.name }} · 净额
+                {{ nettingData.baseCurrency }} {{ money(nettingData.netInBase) }}
+              </span>
+              <span
+                v-else
+                class="text-muted"
+                >未关联同主体供应商</span
+              >
             </el-descriptions-item>
             <el-descriptions-item label="默认对接人">
               {{ detail.contact || '-' }}
@@ -360,6 +414,15 @@
             </el-descriptions-item>
             <el-descriptions-item label="统一社会信用代码 / 税号">
               <span class="font-mono text-muted">{{ detail.taxNo || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="默认数电票种">
+              {{ detail.defaultVatType === 'vat_normal' ? '数电普票' : '数电专票' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="开票银行 / 账号">
+              {{ [detail.bankName, detail.bankAccount].filter(Boolean).join(' ') || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="收票邮箱 / 开票电话">
+              {{ [detail.invoiceEmail, detail.invoicePhone].filter(Boolean).join(' · ') || '-' }}
             </el-descriptions-item>
             <el-descriptions-item label="最近一次跟进">
               <span class="font-mono">{{
@@ -390,6 +453,82 @@
               <span class="text-muted">{{ detail.remark || '无特殊管控说明' }}</span>
             </el-descriptions-item>
           </el-descriptions>
+        </el-tab-pane>
+
+        <el-tab-pane
+          :label="`提单常用收发通 (${blParties.length})`"
+          name="blParty"
+        >
+          <div class="table-topbar">
+            <div class="topbar-left">
+              <el-button
+                type="primary"
+                size="small"
+                @click="openBlPartyDialog()"
+              >
+                <el-icon><Plus /></el-icon>新增常用收发通抬头
+              </el-button>
+            </div>
+          </div>
+          <el-table
+            :data="blParties"
+            size="small"
+            stripe
+          >
+            <el-table-column
+              label="类型"
+              width="105"
+            >
+              <template #default="{ row }">
+                <el-tag size="small">{{
+                  { shipper: 'Shipper', consignee: 'Consignee', notify: 'Notify' }[row.partyType] ||
+                  row.partyType
+                }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="label"
+              label="简称"
+              width="150"
+            />
+            <el-table-column
+              prop="companyNameEn"
+              label="英文抬头"
+              min-width="200"
+            />
+            <el-table-column
+              prop="taxIdOrEori"
+              label="税号 / EORI"
+              width="140"
+            />
+            <el-table-column
+              prop="destPort"
+              label="目的港"
+              width="110"
+            />
+            <el-table-column
+              label="操作"
+              width="120"
+              fixed="right"
+            >
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openBlPartyDialog(row)"
+                  >编辑</el-button
+                >
+                <el-button
+                  link
+                  type="danger"
+                  size="small"
+                  @click="removeBlParty(row)"
+                  >删除</el-button
+                >
+              </template>
+            </el-table-column>
+          </el-table>
         </el-tab-pane>
 
         <el-tab-pane
@@ -838,6 +977,31 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item label="业务职能角色">
+          <el-select
+            v-model="contactForm.contactRoles"
+            multiple
+            placeholder="可多选职能（订舱/对账/放单/报关）"
+            style="width: 100%"
+          >
+            <el-option
+              label="订舱对接 (booking)"
+              value="booking"
+            />
+            <el-option
+              label="财务对账 (billing)"
+              value="billing"
+            />
+            <el-option
+              label="单证/放单 (release)"
+              value="release"
+            />
+            <el-option
+              label="报关清关 (customs)"
+              value="customs"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="档案备注"
           ><el-input
             v-model="contactForm.remark"
@@ -924,6 +1088,65 @@
         >
       </template>
     </el-dialog>
+
+    <!-- 提单常用收发通抬头弹窗 -->
+    <el-dialog
+      v-model="blPartyDlg"
+      :title="blPartyForm.id ? '编辑提单抬头' : '新增提单常用收发通'"
+      width="560px"
+    >
+      <el-form
+        :model="blPartyForm"
+        label-width="110px"
+      >
+        <el-form-item label="抬头类型">
+          <el-radio-group v-model="blPartyForm.partyType">
+            <el-radio value="shipper">Shipper</el-radio>
+            <el-radio value="consignee">Consignee</el-radio>
+            <el-radio value="notify">Notify</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item
+          label="识别简称"
+          required
+        >
+          <el-input
+            v-model="blPartyForm.label"
+            placeholder="如：美西主收货人"
+          />
+        </el-form-item>
+        <el-form-item
+          label="英文公司全称"
+          required
+        >
+          <el-input v-model="blPartyForm.companyNameEn" />
+        </el-form-item>
+        <el-form-item label="英文地址">
+          <el-input
+            v-model="blPartyForm.addressLines"
+            type="textarea"
+            :rows="2"
+          />
+        </el-form-item>
+        <el-form-item label="税号 / EORI">
+          <el-input v-model="blPartyForm.taxIdOrEori" />
+        </el-form-item>
+        <el-form-item label="目的港">
+          <el-input v-model="blPartyForm.destPort" />
+        </el-form-item>
+        <el-form-item label="默认抬头">
+          <el-switch v-model="blPartyForm.isDefault" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="blPartyDlg = false">取消</el-button>
+        <el-button
+          type="primary"
+          @click="saveBlParty"
+          >保存</el-button
+        >
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -946,6 +1169,11 @@ import {
   createCustomerAttachmentAPI,
   customerAttachmentDownloadAPI,
   deleteCustomerAttachmentAPI,
+  customerBlPartiesAPI,
+  createCustomerBlPartyAPI,
+  updateCustomerBlPartyAPI,
+  deleteCustomerBlPartyAPI,
+  customerNettingAPI,
 } from '@/api';
 import { CUSTOMER_TYPE, QUOTATION_STATUS, dictText, money } from '@/utils/dicts';
 import { useResponsiveColumns } from '@/composables/useResponsive';
@@ -983,6 +1211,10 @@ const route = useRoute();
 const detail = ref(null);
 const follows = ref([]);
 const contacts = ref([]);
+const blParties = ref([]);
+const blPartyDlg = ref(false);
+const blPartyForm = ref({ partyType: 'consignee', label: '', companyNameEn: '', isDefault: false });
+const nettingData = ref(null);
 const attachments = ref([]);
 const tab = ref('info');
 const saving = ref(false);
@@ -1164,7 +1396,57 @@ async function removeAttachment(row) {
 onMounted(() => {
   load();
   loadOverview();
+  loadBlParties();
+  loadNetting();
 });
+
+async function loadBlParties() {
+  try {
+    blParties.value = (await customerBlPartiesAPI(route.params.id)) || [];
+  } catch {
+    blParties.value = [];
+  }
+}
+async function loadNetting() {
+  try {
+    nettingData.value = await customerNettingAPI(route.params.id);
+  } catch {
+    nettingData.value = null;
+  }
+}
+function openBlPartyDialog(row) {
+  blPartyForm.value = row
+    ? { ...row, isDefault: !!row.isDefault }
+    : {
+        partyType: 'consignee',
+        label: '',
+        companyNameEn: '',
+        addressLines: '',
+        taxIdOrEori: '',
+        destPort: '',
+        isDefault: false,
+      };
+  blPartyDlg.value = true;
+}
+async function saveBlParty() {
+  if (!blPartyForm.value.label || !blPartyForm.value.companyNameEn) {
+    return ElMessage.warning('简称与英文抬头必填');
+  }
+  if (blPartyForm.value.id) {
+    await updateCustomerBlPartyAPI(blPartyForm.value.id, blPartyForm.value);
+  } else {
+    await createCustomerBlPartyAPI(route.params.id, blPartyForm.value);
+  }
+  ElMessage.success('提单抬头已保存');
+  blPartyDlg.value = false;
+  await loadBlParties();
+}
+async function removeBlParty(row) {
+  await ElMessageBox.confirm('确认删除该常用提单抬头？', '提示', { type: 'warning' });
+  await deleteCustomerBlPartyAPI(row.id);
+  ElMessage.success('已删除');
+  await loadBlParties();
+}
 </script>
 
 <style scoped>

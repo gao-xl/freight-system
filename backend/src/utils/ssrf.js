@@ -53,8 +53,19 @@ function hostOf(u) {
   return u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
 }
 
+function isCloudMetadataHost(host) {
+  const lower = String(host || '').toLowerCase();
+  if (lower === 'metadata.google.internal' || lower === 'metadata.goog') return true;
+  if (net.isIP(lower) === 4) {
+    const parts = lower.split('.').map(Number);
+    if (parts[0] === 169 && parts[1] === 254) return true;
+  }
+  if (lower.startsWith('::ffff:169.254.') || /^fe[89ab]/.test(lower)) return true;
+  return false;
+}
+
 // 校验出站 URL；通过返回 true，否则抛 Error
-// opts: { allowPrivate } —— allowPrivate=true 时跳过私有段拦截（用于内部白名单场景）
+// opts: { allowPrivate } —— allowPrivate=true 时跳过普通内网段拦截（用于局域网自建模型），但永久封禁云元数据地址
 async function assertSafeUrl(rawUrl, opts = {}) {
   const url = String(rawUrl || '').trim();
   if (!url) throw new Error('目标 URL 为空');
@@ -68,7 +79,24 @@ async function assertSafeUrl(rawUrl, opts = {}) {
     throw new Error('仅支持 http/https 协议');
   }
   const host = hostOf(u);
-  if (opts.allowPrivate) return true;
+  if (isCloudMetadataHost(host)) {
+    throw new Error('目标地址命中云元数据保护段，永久禁止访问');
+  }
+  if (opts.allowPrivate) {
+    if (!net.isIP(host)) {
+      try {
+        const addrs = await dns.lookup(host, { all: true, verbatim: true });
+        for (const entry of addrs || []) {
+          if (entry && isCloudMetadataHost(entry.address)) {
+            throw new Error('目标域名解析到云元数据保护段，永久禁止访问');
+          }
+        }
+      } catch (e) {
+        if (e.message && e.message.includes('云元数据')) throw e;
+      }
+    }
+    return true;
+  }
 
   if (net.isIP(host)) {
     if (isPrivate(host)) {

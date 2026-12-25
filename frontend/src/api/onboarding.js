@@ -1,21 +1,13 @@
 // Onboarding 引导系统 API 封装
-// Spec v2.1 §5（锁定）：/api/onboarding/status · /api/onboarding/demo-data ·
-//   /api/system/health · /api/system/defaults · /api/onboarding/wizard/done
-// 说明：
-//   - 这些端点常被"预取"（如状态轮询/健康探测），失败属正常等待（后端同事联调中），
-//     故使用独立静默实例，不触发全局错误 Toast，由调用方按需提示。
-//   - demo-data 新路径 404 时自动回退旧兼容别名 /system/demo-data（Spec §6 保留别名）。
-
+// 静默实例用于探测/预取端点（不弹全局错误 Toast），写操作支持按需由调用方展示明确反馈。
 import axios from 'axios';
 
-// 静默实例：仅带鉴权头，不做统一错误 Toast
 const silent = axios.create({ baseURL: '/api', timeout: 15000 });
 silent.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
-// 统一解包：{ code:0, data } 结构；业务错误/HTTP 错误原样 reject，交给调用方
 silent.interceptors.response.use(
   (response) => {
     const res = response.data;
@@ -25,16 +17,52 @@ silent.interceptors.response.use(
     }
     return res;
   },
-  (error) => Promise.reject(error)
+  (error) => {
+    const msg = error?.response?.data?.message;
+    if (msg) {
+      error.message = msg;
+    }
+    return Promise.reject(error);
+  }
 );
 
 function is404(error) {
   return error?.response?.status === 404;
 }
 
-// 空态判定权威源：GET /api/onboarding/status
+// 系统初始化状态（公开）：GET /api/system/init-status
+export function getInitStatus() {
+  return silent.get('/system/init-status');
+}
+
+// 创建首个管理员（公开，仅空库有效）：POST /api/system/setup-admin
+export function setupAdmin(data) {
+  return silent.post('/system/setup-admin', data);
+}
+
+// 空态与开箱状态权威源：GET /api/onboarding/status
 export function getOnboardingStatus() {
   return silent.get('/onboarding/status');
+}
+
+// 向导回显聚合快照（需 admin）：GET /api/onboarding/config
+export function getOnboardingConfig() {
+  return silent.get('/onboarding/config');
+}
+
+// Step 2 保存公司主体与可选默认收款银行账号：PUT /api/onboarding/company
+export function saveOnboardingCompany(data) {
+  return silent.put('/onboarding/company', data);
+}
+
+// Step 3 保存默认币种、当月汇率微调与 FCL 预设字典：PUT /api/onboarding/finance-presets
+export function saveOnboardingFinancePresets(data) {
+  return silent.put('/onboarding/finance-presets', data);
+}
+
+// Step 4 / 跳过 / 完成：POST /api/onboarding/complete
+export function completeOnboarding(data = {}) {
+  return silent.post('/onboarding/complete', data);
 }
 
 // 一键生成示例数据：优先新路径，404 回退旧别名
@@ -70,7 +98,7 @@ export function saveSystemDefaults(data) {
   return silent.put('/system/defaults', data);
 }
 
-// 标记向导完成（MVP 用 localStorage，接口预留）
-export function markWizardDone() {
-  return silent.post('/onboarding/wizard/done').catch(() => null);
+// 兼容旧导出：标记向导完成
+export function markWizardDone(data = { status: 'completed' }) {
+  return completeOnboarding(data).catch(() => null);
 }

@@ -38,6 +38,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { extractGzip } = require('./lib/tar');
+const { isEncryptedBackupFile, decryptBackupFile } = require('./lib/backupCrypto');
 const {
   createBackup,
   humanSize,
@@ -255,32 +256,63 @@ function verifyEnvSanitized(envAbs) {
 
 // ---------------------------------------------------------------- 主流程
 
+async function prepareArchiveForDrill(archive, stageDir, encryptKey) {
+  if (!isEncryptedBackupFile(archive)) {
+    return { tarPath: archive, encrypted: false, decryptedOk: null };
+  }
+  if (!encryptKey) {
+    throw new Error('备份文件已 AES-256-GCM 加密，但未提供 BACKUP_ENCRYPT_KEY 或 --encrypt-key');
+  }
+  const outPath = path.join(stageDir, 'decrypted-backup.tar.gz');
+  await decryptBackupFile(archive, outPath, encryptKey);
+  return { tarPath: outPath, encrypted: true, decryptedOk: true };
+}
+
 async function runDrill(args, positional) {
   const checks = [];
   const started = Date.now();
   const archive = resolveArchive(args, positional);
   const dir = backupDir(args);
   const rpoHours = Number(args.opts['rpo-hours'] || process.env.DRILL_RPO_HOURS || 24);
+  const encryptKey = args.opts['encrypt-key'] || process.env.BACKUP_ENCRYPT_KEY || '';
 
   console.log(`[回滚演练] 备份: ${path.basename(archive)}`);
   console.log(`[回滚演练] 工作目录: ${BACKEND_ROOT}`);
 
-  // --- 1. 归档完整性 + manifest ---
+  // --- 1. 加密归档解密（独立临时目录，避免污染文件清单比对） + 归档完整性 + manifest ---
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'freight-drill-'));
+  const decStage = isEncryptedBackupFile(archive)
+    ? fs.mkdtempSync(path.join(os.tmpdir(), 'freight-drill-dec-'))
+    : null;
   let manifest = null;
   let entries = [];
   try {
-    try {
-      entries = await extractGzip(archive, stage);
-      checks.push(
-        check(
-          '归档完整性',
-          true,
-          `tar 完整解开，${entries.filter((e) => e.type === 'file').length} 个文件`
-        )
-      );
-    } catch (e) {
-      checks.push(check('归档完整性', false, e.message, { critical: true }));
+    let tarPath = archive;
+    if (decStage) {
+      try {
+        const prep = await prepareArchiveForDrill(archive, decStage, encryptKey);
+        tarPath = prep.tarPath;
+        checks.push(check('加密归档解密', true, 'AES-256-GCM 解密成功', { critical: true }));
+      } catch (e) {
+        checks.push(check('加密归档解密', false, e.message, { critical: true }));
+        tarPath = null;
+      }
+    }
+    if (tarPath) {
+      try {
+        entries = await extractGzip(tarPath, stage);
+        checks.push(
+          check(
+            '归档完整性',
+            true,
+            `tar 完整解开，${entries.filter((e) => e.type === 'file').length} 个文件`
+          )
+        );
+      } catch (e) {
+        checks.push(check('归档完整性', false, e.message, { critical: true }));
+      }
+    } else {
+      checks.push(check('归档完整性', false, '前置解密失败，跳过解压', { critical: true }));
     }
 
     const manifestPath = path.join(stage, 'manifest.json');
@@ -421,6 +453,7 @@ async function runDrill(args, positional) {
     }
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
+    if (decStage) fs.rmSync(decStage, { recursive: true, force: true });
   }
 
   // --- 汇总 ---
@@ -518,6 +551,7 @@ if (require.main === module) {
 
 module.exports = {
   check,
+  prepareArchiveForDrill,
   runDrill,
   restoreToTemp,
   inspectPgDump,

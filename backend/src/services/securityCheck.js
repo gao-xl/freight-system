@@ -62,12 +62,11 @@ async function checkListeningExposure() {
   };
 }
 
-async function checkProxyCoverage() {
-  // 反向代理覆盖：若后端与前端同机，且存在 80/443 网关，则视作被 OpenResty/Nginx 覆盖。
-  // 后端监听 0.0.0.0 时有网关反代兜底，暴露面由网关白名单控制。
+async function checkProxyCoverage({ viaProxy = false } = {}) {
+  // 反向代理覆盖：若请求已带可信反代头，或同机存在 80/443 网关，均视作已被 Caddy/Nginx 反代接管。
   const proxy80 = await probeLocalPort(80);
   const proxy443 = await probeLocalPort(443);
-  const hasGateway = proxy80 || proxy443;
+  const hasGateway = viaProxy || proxy80 || proxy443;
   const port = serverPort();
   const exposed = port === 80 || port === 443; // 后端直接占 80/443 则不经过网关
   if (exposed) {
@@ -75,18 +74,24 @@ async function checkProxyCoverage() {
       item: 'proxy',
       status: 'warn',
       detail: '后端直接占用了对外端口，未经过反向代理',
-      fix: '建议后端监听内网端口，由 Nginx/OpenResty 反代对外',
+      fix: '建议后端监听内网端口，由 Caddy/Nginx 反代对外',
     };
   }
   if (!hasGateway) {
     return {
       item: 'proxy',
       status: 'warn',
-      detail: '未检测到 80/443 反向代理网关',
-      fix: '建议配置 Nginx/OpenResty 统一对外暴露并做 IP 白名单',
+      detail: '未检测到反向代理转发或本机 80/443 网关',
+      fix: '建议通过 Caddy（--profile caddy）或 Nginx 统一对外反代',
     };
   }
-  return { item: 'proxy', status: 'ok', detail: '存在 80/443 反向代理网关，对外暴露面由网关控制' };
+  return {
+    item: 'proxy',
+    status: 'ok',
+    detail: viaProxy
+      ? '当前请求已通过反向代理网关转发，对外暴露面由网关控制'
+      : '存在 80/443 反向代理网关，对外暴露面由网关控制',
+  };
 }
 
 async function checkDbExposure() {
@@ -205,15 +210,25 @@ async function checkForcePassword() {
   }
 }
 
-async function checkHttps() {
+async function checkHttps({ isHttps = false } = {}) {
+  const publicBaseHttps = /^https:\/\//i.test(String(config.publicBaseUrl || ''));
+  if (isHttps || publicBaseHttps) {
+    return {
+      item: 'https',
+      status: 'ok',
+      detail: isHttps
+        ? '当前会话已通过 HTTPS 加密传输（含反向代理 TLS 终止）'
+        : 'PUBLIC_BASE_URL 已配置为 HTTPS 站点地址',
+    };
+  }
   const https443 = await probeLocalPort(443);
   return https443
     ? { item: 'https', status: 'ok', detail: '检测到 443 端口服务，HTTPS 已启用或可启用' }
     : {
         item: 'https',
         status: 'warn',
-        detail: '未检测到 443 端口，当前可能仅 HTTP 明文传输',
-        fix: "建议配置 HTTPS 证书（Let's Encrypt），加密用户凭证与业务数据传输",
+        detail: '未检测到 HTTPS 转发或本机 443 端口，当前可能仅 HTTP 明文传输',
+        fix: '建议启用 Caddy 自动 HTTPS（docker compose --profile caddy up -d）或在反代层配置 TLS 证书',
       };
 }
 
@@ -252,20 +267,79 @@ async function checkAdminDefault() {
   }
 }
 
+function checkDualZone() {
+  const cidrs = Array.isArray(config.intranetCidrs) ? config.intranetCidrs : [];
+  const skip = !!config.intranetSkipLogin2fa;
+  return {
+    item: 'dualZone',
+    status: cidrs.length ? 'ok' : 'info',
+    detail: cidrs.length
+      ? `双区防护已启用（${cidrs.length} 个内网白名单网段；内网免登录2FA=${skip ? '开启' : '关闭'}；已强制剔除 Docker 桥接网段）`
+      : '未配置内网白名单，所有请求按公网严防策略处理',
+  };
+}
+
+function checkJwtTtl() {
+  const sessionService = require('./sessionService');
+  const pubMs = sessionService.exprToMs(config.jwtExpiresIn);
+  const pubMin = Math.round(pubMs / 60000);
+  if (config.isProd && pubMin > 60) {
+    return {
+      item: 'jwtTtl',
+      status: 'warn',
+      detail: `公网 Access Token 有效期为 ${pubMin} 分钟，偏长`,
+      fix: '建议生产公网环境设置 JWT_EXPIRES_IN=15m，内网可设 INTRANET_JWT_EXPIRES_IN=8h',
+    };
+  }
+  return {
+    item: 'jwtTtl',
+    status: 'ok',
+    detail: `Access Token 有效期合理（公网 ${config.jwtExpiresIn} / 内网 ${config.intranetJwtExpiresIn || config.jwtExpiresIn}）`,
+  };
+}
+
+function checkBackupEncryption() {
+  const hasKey = !!(process.env.BACKUP_ENCRYPT_KEY && process.env.BACKUP_ENCRYPT_KEY.length >= 16);
+  if (!hasKey && config.isProd) {
+    return {
+      item: 'backupEncryption',
+      status: 'warn',
+      detail: '未检测到 BACKUP_ENCRYPT_KEY，异地备份文件未启用 AES-256-GCM 客户端加密',
+      fix: '请在 .env 配置 ≥32 位随机 BACKUP_ENCRYPT_KEY 后重启 ops 容器',
+    };
+  }
+  return {
+    item: 'backupEncryption',
+    status: hasKey ? 'ok' : 'info',
+    detail: hasKey ? '备份 AES-256-GCM 加密密钥已配置' : '开发环境未启用备份加密密钥',
+  };
+}
+
 // 汇总：summary 取最差状态（任一 fail 为 fail，否则任一 warn 为 warn，全部 ok 为 ok；info 视为 ok）
-async function collectSecurity() {
-  const checks = await Promise.all([
+// 若 caller 指定 networkZone==='intranet'，则仅针对公网暴露的检查项（proxy/https/firewall）降级为 info
+async function collectSecurity({ networkZone = 'public', isHttps = false, viaProxy = false } = {}) {
+  const rawChecks = await Promise.all([
     checkListeningExposure(),
-    checkProxyCoverage(),
+    checkProxyCoverage({ viaProxy }),
     checkDbExposure(),
     checkFirewall(),
     checkJwtSecret(),
     checkLoginLock(),
     checkForcePassword(),
-    checkHttps(),
+    checkHttps({ isHttps }),
     checkDbAuth(),
     checkAdminDefault(),
+    checkDualZone(),
+    checkJwtTtl(),
+    checkBackupEncryption(),
   ]);
+  const publicOnlyItems = new Set(['proxy', 'https', 'firewall']);
+  const checks = rawChecks.map((c) => {
+    if (networkZone === 'intranet' && publicOnlyItems.has(c.item) && c.status === 'warn') {
+      return { ...c, status: 'info', detail: `${c.detail}（当前内网访问，已降级提示）` };
+    }
+    return c;
+  });
   const rank = { ok: 0, info: 0, warn: 1, fail: 2 };
   let summary = 'ok';
   let failCount = 0;
@@ -278,4 +352,4 @@ async function collectSecurity() {
   return { checks, summary, failCount, warnCount };
 }
 
-module.exports = { collectSecurity };
+module.exports = { collectSecurity, checkDualZone, checkJwtTtl, checkBackupEncryption };

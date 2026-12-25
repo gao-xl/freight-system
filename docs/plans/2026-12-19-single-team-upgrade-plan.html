@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Freight System v1.1 单团队生产级总体改造升级方案（全量汇总版）</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --brand: #2563eb;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+      --success: #15803d;
+      --success-soft: #f0fdf4;
+      --success-border: #bbf7d0;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --purple: #6d28d9;
+      --purple-soft: #f5f3ff;
+      --purple-border: #ddd6fe;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--mono); }
+    code {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      color: #1e293b;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.55;
+      margin: 10px 0;
+    }
+    pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+    }
+
+    /* Sticky Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+    }
+    .topbar-inner {
+      max-width: 1260px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topbar-brand {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-brand { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+    .badge-success { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
+
+    .toc-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      font-size: 12.5px;
+    }
+    .toc-nav a {
+      color: var(--text-secondary);
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .toc-nav a:hover {
+      background: var(--brand-soft);
+      color: var(--brand);
+      text-decoration: none;
+    }
+    .toc-nav a.highlight-link {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1260px;
+      margin: 24px auto 64px;
+      padding: 0 24px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 32px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: 24px;
+      line-height: 1.32;
+      letter-spacing: -0.01em;
+    }
+    .north-star {
+      margin: 0;
+      padding: 14px 18px;
+      background: var(--brand-soft);
+      border-left: 4px solid var(--brand);
+      border-radius: 6px;
+      color: #1e3a8a;
+      font-size: 14.5px;
+    }
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .kpi-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .kpi-box .label { font-size: 12px; color: var(--text-muted); }
+    .kpi-box .val { font-size: 16.5px; font-weight: 700; margin-top: 2px; color: var(--text); }
+    .kpi-box .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      scroll-margin-top: 72px;
+    }
+    section h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    section h3 {
+      margin: 20px 0 8px;
+      font-size: 15.5px;
+      color: var(--text);
+    }
+    p { margin: 8px 0; }
+    ul, ol { margin: 8px 0; padding-left: 20px; }
+    li { margin: 4px 0; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      background: #fff;
+    }
+    .card-alt { background: var(--surface-alt); }
+    .card h4 {
+      margin: 0 0 8px;
+      font-size: 14.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .decision-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 16px;
+    }
+    .decision-card {
+      border: 1px solid var(--warn-border);
+      background: #fffdf7;
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .decision-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .decision-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      color: #78350f;
+    }
+    .decision-rec {
+      background: var(--success-soft);
+      border: 1px solid var(--success-border);
+      color: #14532d;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .decision-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      margin-top: auto;
+    }
+
+    .table-wrap { overflow-x: auto; margin: 10px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    tr:nth-child(even) td { background: #fafcff; }
+
+    .callout {
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+    .callout-warn { background: var(--warn-soft); border-color: var(--warn-border); color: #78350f; }
+    .callout-info { background: var(--brand-soft); border-color: var(--brand-border); color: #1e3a8a; }
+    .callout-success { background: var(--success-soft); border-color: var(--success-border); color: #14532d; }
+    .callout-danger { background: var(--danger-soft); border-color: var(--danger-border); color: #7f1d1d; }
+
+    .arch-diagram {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 20px;
+      margin: 14px 0;
+    }
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.3fr 1.2fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+    .arch-node {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .arch-node.accent-blue { border-color: #3b82f6; }
+    .arch-node.accent-green { border-color: #22c55e; }
+    .arch-node.accent-amber { border-color: #f59e0b; }
+    .arch-node-title {
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .arch-node ul {
+      padding-left: 16px;
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+
+    /* UI Mockups */
+    .mockup-frame {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f8fafc;
+      margin: 14px 0;
+    }
+    .mockup-bar {
+      background: #e2e8f0;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-strong);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mockup-dots { display: flex; gap: 6px; align-items: center; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot-r { background: #ef4444; }
+    .dot-y { background: #f59e0b; }
+    .dot-g { background: #22c55e; }
+    .mockup-body { padding: 18px; background: #ffffff; }
+    .mock-tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .mock-tab {
+      padding: 7px 14px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+    }
+    .mock-tab.active {
+      color: var(--brand);
+      border-bottom-color: var(--brand);
+      font-weight: 600;
+    }
+    .mock-tab.removed {
+      color: #94a3b8;
+      text-decoration: line-through;
+      background: #fef2f2;
+      border-radius: 4px 4px 0 0;
+      font-size: 12px;
+    }
+    .mock-form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .mock-field { margin-bottom: 10px; }
+    .mock-field label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .mock-input {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    .mock-btn {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      color: var(--text);
+      margin-right: 8px;
+    }
+    .mock-btn-primary {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+    }
+    .wecom-card {
+      background: #f0f4f8;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 13px;
+    }
+    .wecom-bubble {
+      background: #fff;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    @media (max-width: 860px) {
+      .arch-grid { grid-template-columns: 1fr; }
+      section { padding: 18px; }
+      .hero { padding: 20px; }
+    }
+    @media print {
+      .topbar { position: static; }
+      body { background: #fff; }
+      section, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span>Freight System v1.1 总体升级蓝图</span>
+        <span class="badge badge-brand">5~20 人单团队</span>
+        <span class="badge badge-success">直接 HTTPS 四容器</span>
+        <span class="badge badge-danger">六层防黑客加固</span>
+        <span class="badge badge-purple">微信/企微/钉钉/飞书</span>
+      </div>
+      <nav class="toc-nav">
+        <a href="#scope">1. 战略与范围</a>
+        <a href="#decisions" class="highlight-link">2. 待拍板决策 (5)</a>
+        <a href="#sources">3. 代码取证</a>
+        <a href="#current">4. 现状八大短板</a>
+        <a href="#target">5. 直接 HTTPS 四容器架构</a>
+        <a href="#security-matrix">6. 六层防黑客矩阵</a>
+        <a href="#alternatives">7. 架构选型对比</a>
+        <a href="#workstreams">8. 五大实施工作流</a>
+        <a href="#data-model">9. 数据库与索引</a>
+        <a href="#architecture">10. 核心技术契约</a>
+        <a href="#ux">11. 界面与手机端原型</a>
+        <a href="#deploy">12. 部署与升级</a>
+        <a href="#qa">13. 压测与攻防验证</a>
+        <a href="#acceptance">14. 验收与回滚</a>
+        <a href="#handoff">15. 研发交接清单</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- HERO & NORTH STAR -->
+    <div class="hero">
+      <div class="hero-meta">
+        <span class="badge badge-brand">总体架构 · 防黑客安全 · 移动协同 · 容灾运维 全量汇总方案</span>
+        <span class="badge badge-purple">基线：Freight System v1.0 (Vue 3 + Node 22 + PostgreSQL 16)</span>
+        <span class="badge badge-success">编制日期：2026-12-19</span>
+      </div>
+      <h1>Freight System v1.1 —— 面向 5~20 人单团队的生产级改造升级总体方案</h1>
+      <p class="north-star">
+        <strong>北极星总体战略（North Star）：</strong>对齐国际/国内主流货代 ERP（CargoWise / GoFreight / 海管家）验证过的<strong>「模块化单体 + 关系型单库强事务」</strong>黄金范式，<strong>不迁移 Rust、不拆微服务、单实例不强塞 Redis、不额外堆叠复杂网关中间件、不维护 4 套重型原生小程序</strong>。围绕 <strong>5~20 人单一货代团队 + 2核4G / 4核8G 云服务器 + 直接 HTTPS 四容器编排</strong>，一次性完成五大升级：① <strong>根治连接池饥饿死锁与旁路行锁缺口，每请求减少 5 次查库</strong>；② <strong>构建从宿主机、直接 HTTPS 网关、短令牌、文件魔数到“防黑客篡改美金收款银行账号”的六层防黑客纵深体系</strong>；③ <strong>独立 <code>freight-ops</code> 守护容器实现 5 分钟宕机告警与每日 AES-256 加密异地备份（抗勒索病毒）</strong>；④ <strong>单团队权限减负与海运四截/免箱期后台自动催办</strong>；⑤ <strong>一套 <code>/m/*</code> 移动轻工作台 + 统一 <code>IMAdapter</code> 全面打通个人微信、企业微信、钉钉、飞书的远程放单审批与掌上经营毛利/账龄报表</strong>。
+      </p>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <div class="label">并发与性能水位</div>
+          <div class="val">0 死锁 / 每请求 -5 SQL</div>
+          <div class="sub">全链路事务透传 + 30s 鉴权缓存 + SQL 聚合</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">直接 HTTPS 与六层防黑客</div>
+          <div class="val">0 额外中间件 · 0 后端直暴</div>
+          <div class="sub">自动 TLS 1.3 + 强制 2FA + 收款账号防骗汇</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">四端移动审批与掌上报表</div>
+          <div class="val">微信 · 企微 · 钉钉 · 飞书</div>
+          <div class="sub">交互卡片秒批放单 + /m/* 免登看毛利/账龄</div>
+        </div>
+        <div class="kpi-box">
+          <div class="label">抗勒索异地容灾与催办</div>
+          <div class="val">AES-256 备份 + 四截晨报</div>
+          <div class="sub">独立 ops 容器探活 + S3/OSS 只写防删归档</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. SCOPE & TODAY'S ARCHITECTURAL CONCLUSIONS -->
+    <section id="scope">
+      <h2>1. 今日关键架构决断、改造范围与非目标（Strategic Conclusions &amp; Scope）</h2>
+
+      <div class="callout callout-info">
+        <strong>今日四大前置技术决断汇总：</strong><br/>
+        1. <strong>不迁移 Rust：</strong>货代 FCL 系统的并发瓶颈在 PostgreSQL 行锁与磁盘事务 IO，不在 CPU；保留 Node.js 22 可 100% 复用现有严肃财务状态机测试集、`pdfkit` 4 套中文商务单据与 `exceljs` 导入导出生态。<br/>
+        2. <strong>单 Backend 实例不加 Redis：</strong>在 5~20 人团队（峰值 &lt; 30 QPS）下，PG `FOR UPDATE` 行锁比 Redis 分布式锁更强一致，PG `Sessions` 表 + 进程内 30s TTL 短缓存比引入 Redis 双写更稳更省内存（仅未来需开双 Backend 副本零闪断发版或接重型外部 EDI 爬虫队列时再按需开启 Redis）。<br/>
+        3. <strong>死锁可根治：</strong>现有代码主干锁序良好，但必须修掉<strong>“事务内漏传 `transaction` 导致的连接池饥饿死锁”</strong>与 3 个旁路接口锁序缺口。<br/>
+        4. <strong>直接 HTTPS 无需加额外中间件层：</strong>直接由现有 `freight-frontend` 容器终结 HTTPS（独占服务器用 Caddy 2 全自动续签免费 SSL，或宿主机已有 1Panel 时直接复用其 OpenResty 反代 `127.0.0.1:8080`），容器总数保持清爽的 4 个。
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>纳入本次总体改造的六大工作流（In Scope） <span class="badge badge-success">全量覆盖</span></h4>
+          <ul>
+            <li><strong>工作流 A（并发死锁清零、性能与数据库 8 项深度优化）：</strong>全链路（含 ORM 钩子）`{ transaction }` 透传、连接池水位对齐、3 处旁路行锁补齐、30s 进程内鉴权缓存、看板 SQL 聚合、外键 `RESTRICT` + `CHECK` 防超配、`containerNo` 扩 `TEXT`、`PaymentAllocations` 水单核销穿透表、`pg_trgm` 箱号尾号秒搜索引。</li>
+            <li><strong>工作流 B（直接 HTTPS 四容器编排与加密异地容灾）：</strong>`frontend + backend + pg + ops` 四容器编排（2C4G/4C8G 参数调优）、直接 HTTPS 自动证书终结、独立 `freight-ops` 容器 5 分钟探活与每日 `AES-256-GCM` 加密备份直传 S3/OSS/COS。</li>
+            <li><strong>工作流 C（单团队减负与 FCL 四截自动催办）：</strong>`TEAM_MODE=single` 简化为“全员协同可见 / 仅本人可见”、清理 `SystemManage.vue` 失效遗留页签、新增后台 `fclAlertScheduler` 08:30 四截/免箱晨报与 12h 紧急催办。</li>
+            <li><strong>工作流 D（六层防黑客与内外网双区策略）：</strong>容器 `cap_drop: ALL` 与 `db-net` 断外网隔离；内外网双区防伪造分流（外网 15m 令牌+强制 TOTP，内网 8h 免打扰+跨区漫游补验）；上传二进制魔数校验；**改收款银行账号/全库还原强制二次复核与群红色告警**；在线设备一键踢出。</li>
+            <li><strong>工作流 E（微信 / 企微 / 钉钉 / 飞书 远程审批与掌上报表）：</strong>统一 `IMAdapter` 四平台适配（含企微“微信插件”零成本直通个人微信）、5 分钟一次性绑定码 + OAuth2 容器免登、单聊交互卡片秒批放单、Vue 3 `/m/*` 手机轻工作台看毛利/账龄/对账单 PDF。</li>
+            <li><strong>工作流 F（客商 CRM / 供应商 SRM 专业化升级）：</strong>修复客户 360° 混币种裸加与 600-SQL N+1 Bug；新增客户常用提单收发通模板库（`CustomerBlParties`）、结算类型与三级信控（超限硬拦截联动手机特批）、多职能联系人标签、沉睡断单雷达与 `pg_trgm` 撞单查重；补齐供应商本外币收款银行账户（含 SWIFT）、`co_loader/overseas_agent` 分类、供应商 360° 应付总览、协议成本费率联动与客商一体应收应付轧差对冲（AR/AP Netting）。</li>
+          </ul>
+        </div>
+        <div class="card card-alt">
+          <h4>明确不做与边界红线（Non-Goals） <span class="badge badge-danger">保持克制</span></h4>
+          <ul>
+            <li><strong>不开发 4 套独立原生小程序：</strong>一套 Vue 3 `/m/*` 响应式轻工作台 + 四平台原生交互卡片通吃四大客户端 WebView，省去 80% 跨端维护与审核负担。</li>
+            <li><strong>不额外引入 Kong / APISIX / Kafka 等重型中间件，也不在 Node `server.js` 内直接处理 SSL 证书。</strong></li>
+            <li><strong>不做公网多租户 SaaS 计费与自助注册：</strong>严禁外部陌生人注册或扫码自建账号，所有入口仅面向本团队内部授权员工。</li>
+            <li><strong>不破坏底层数据库扩展性：</strong>`TEAM_MODE=single` 保留底层 `Groups` 表与 `groupId` 字段，日后公司扩招至 50+ 人分事业部可一键无损切回多组模式。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. OPEN QUESTIONS & RECOMMENDED DECISIONS (IMMEDIATELY AFTER SCOPE) -->
+    <section id="decisions">
+      <h2>2. 开工前待确认的 5 项决策与推荐默认值（Open Questions &amp; Recommended Decisions）</h2>
+      <p style="color: var(--text-secondary); margin-top: 0;">每项决策均给出针对 5~20 人货代团队的<strong>推荐默认配置</strong>。若无特殊异议，可直接按默认方案进入编码阶段。</p>
+
+      <div class="decision-grid">
+        <div class="decision-card" style="border-color: #3b82f6; background: #f8fbff;">
+          <div class="decision-head">
+            <div class="decision-title" style="color: #1e3a8a;">Q1. 直接 HTTPS 落地方式：目标服务器是“干净独占”还是“已有 1Panel/宝塔面板”？</div>
+            <span class="badge badge-brand">HTTPS 入口</span>
+          </div>
+          <p>两种方式均<strong>不需要额外新增中间件容器</strong>，只取决于宿主机 `443` 端口当前归谁管。</p>
+          <div class="decision-rec">
+            <strong>推荐默认：</strong>若为<strong>干净独占云服务器</strong>，将 `freight-frontend` 基础镜像切换为 `caddy:2-alpine` 直接监听 `80/443` 全自动申请与续签免费 SSL 证书；若宿主机<strong>已装 1Panel</strong>，`freight-frontend` 绑 `127.0.0.1:8080`，直接复用 1Panel OpenResty 反代 + 自动证书（仓库同时提供两套即用配置）。
+          </div>
+          <div class="decision-foot">
+            <span>决策人：运维 / 技术负责人</span>
+            <span>关联章节：<a href="#target">#target</a> · <a href="#deploy">#deploy</a></span>
+          </div>
+        </div>
+
+        <div class="decision-card" style="border-color: #f87171; background: #fffafa;">
+          <div class="decision-head">
+            <div class="decision-title" style="color: #991b1b;">Q2. 内外网双区分级安全策略（内网降噪免打扰 vs 外网六层严防黑客）？</div>
+            <span class="badge badge-danger">内外网双模风控</span>
+          </div>
+          <p>办公室局域网/固定办公出口 IP 内高频录单若每次都弹 TOTP 动态码、15m 频繁换令牌或共用 NAT IP 触发防喷洒限流会严重干扰效率；而外网访问则必须零妥协防黑客，且<strong>绝不能允许黑客伪造 <code>X-Forwarded-For: 192.168.x.x</code> 冒充内网</strong>。</p>
+          <div class="decision-rec">
+            <strong>推荐默认：</strong>引入<strong>网关级真实 TCP 源地址双区识别（<code>zone = intranet | public</code>，显式配置 <code>INTRANET_CIDRS</code> 并排除 Docker 网桥 <code>172.16.0.0/12</code> 防误判）</strong>：① <strong>内网区自动降噪</strong>（登录免 2FA、8h 工作日长令牌、自适应局域网 HTTP Cookie、限流放大 10 倍且不封办公室共享 IP、开放诊断文档）；② <strong>外网区全开六层防黑客</strong>（强制 TOTP、15m 短令牌、大于 $5,000 手机放单复核），且<strong>内网免 2FA 会话一旦漫游到公网 IP 立即拦截补验 2FA</strong>。
+          </div>
+          <div class="decision-foot">
+            <span>决策人：老板 / 财务主管</span>
+            <span>关联章节：<a href="#security-matrix">#security-matrix</a> · <a href="#architecture">#architecture</a></span>
+          </div>
+        </div>
+
+        <div class="decision-card" style="border-color: #a855f7; background: #fcfaff;">
+          <div class="decision-head">
+            <div class="decision-title" style="color: #581c87;">Q3. 微信 / 企微 / 钉钉 / 飞书 首批上线调通优先级与个人微信路径？</div>
+            <span class="badge badge-purple">IM 移动协同</span>
+          </div>
+          <p>后端一次性搭好四平台统一 `IMAdapter` 接口；其中<strong>个人微信</strong>正规接入有“企业微信官方免费【微信插件】（免装企微 App 直接在个人微信收审批卡免登）”与“已认证微信服务号（¥300/年）”两条路径。</p>
+          <div class="decision-rec">
+            <strong>推荐默认：</strong>四套 Provider 代码全量内置，后台按开关启用；<strong>个人微信默认推荐走「企微微信插件」零成本免装 App 路线</strong>，首批优先按团队当前主力使用的 1~2 个平台完成实机联调。
+          </div>
+          <div class="decision-foot">
+            <span>决策人：老板 / 管理员</span>
+            <span>关联章节：<a href="#workstreams">#workstreams</a> · <a href="#ux">#ux</a></span>
+          </div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <div class="decision-title">Q4. 抗勒索异地加密备份的目标云存储？</div>
+            <span class="badge badge-warn">数据容灾</span>
+          </div>
+          <p>单台云服务器必须防“云盘损坏”与“黑客入侵后顺手删光本地备份勒索”。</p>
+          <div class="decision-rec">
+            <strong>推荐默认：</strong>`freight-ops` 每日 02:00 用 `BACKUP_ENCRYPT_KEY` 执行 `AES-256-GCM` 加密后直传<strong>标准 S3 兼容对象存储（阿里云 OSS / 腾讯云 COS / R2）</strong>，且云端 AccessKey 仅授予<strong>只写不删（PutObject Only）</strong>权限，由 Bucket 生命周期自动清理 30 天前旧包。
+          </div>
+          <div class="decision-foot">
+            <span>决策人：运维 / 管理员</span>
+            <span>关联章节：<a href="#security-matrix">#security-matrix</a> · <a href="#deploy">#deploy</a></span>
+          </div>
+        </div>
+
+        <div class="decision-card">
+          <div class="decision-head">
+            <div class="decision-title">Q5. 单团队数据可见性与日常自动播报时间？</div>
+            <span class="badge badge-warn">日常运营</span>
+          </div>
+          <p>减少 5~20 人团队内部“换人跟单看不到单”的摩擦，并把四截预警与老板关心的经营毛利从被动查变为主动推。</p>
+          <div class="decision-rec">
+            <strong>推荐默认：</strong>`TEAM_MODE=single` 默认全团队业务协同可见（保留角色级“仅本人可见”可选开关）；工作日 <strong>08:30 推送 48h 四截/免箱期预警晨报</strong>，每周一 09:00（或每日 18:00 可配）向管理层单聊推送《经营毛利与超期回款简报》。
+          </div>
+          <div class="decision-foot">
+            <span>决策人：操作主管 / 老板</span>
+            <span>关联章节：<a href="#workstreams">#workstreams</a> · <a href="#ux">#ux</a></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SOURCES REVIEWED -->
+    <section id="sources">
+      <h2>3. 仓库全链路实地取证清单（Sources Reviewed）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>审查域</th>
+              <th>实地核查文件</th>
+              <th>核心代码证据</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>并发事务与锁序</td>
+              <td><code>backend/src/core/orderLock.js</code><br/><code>backend/src/domains/finance/{receiptService,paymentController,invoiceController,financeController}.js</code><br/><code>backend/src/domains/order/releaseService.js</code><br/><code>backend/src/controllers/batchController.js</code></td>
+              <td>水单核销与放单主干已实现 <code>Order(升序) → ReleaseRecord → FinanceRecord(升序)</code> 行锁；但 <code>createInvoiceFromFees</code>(L207) 与两个批量核销接口绕过 <code>withOrdersLock</code>，两处单票 <code>FOR UPDATE</code> 漏写 <code>ORDER BY id ASC</code>。</td>
+            </tr>
+            <tr>
+              <td>连接池与账期/发号</td>
+              <td><code>backend/src/db/index.js</code><br/><code>backend/src/config/index.js</code><br/><code>backend/src/services/{periodGuard,numberingService}.js</code></td>
+              <td><code>periodGuard.js:100-120</code> 与 <code>numberingService.js:9-22</code> 在外层已持有事务连接时发起了无 <code>{ transaction }</code> 查询（单请求占 2 条连接），叠加默认 <code>DB_POOL_MAX=30 &gt; PG 普通可用连接 27</code>，构成连接池饥饿死锁。</td>
+            </tr>
+            <tr>
+              <td>鉴权、范围与看板</td>
+              <td><code>backend/src/middleware/{auth,dataScope}.js</code><br/><code>backend/src/controllers/dashboardController.js</code><br/><code>backend/migrations/0001-v1-baseline-schema.js</code></td>
+              <td>每请求串行查库 5 次；看板将 <code>FinanceRecord</code> 全表拉入内存计算；<code>Sessions</code> 表（L332）缺少 <code>tokenHash</code> 与 <code>userId</code> 索引。</td>
+            </tr>
+            <tr>
+              <td>网络、上传与加密基座</td>
+              <td><code>docker-compose.yml</code> · <code>docker-compose.prod.yml</code><br/><code>frontend/{Dockerfile,nginx.conf}</code><br/><code>backend/{Dockerfile,src/server.js}</code><br/><code>backend/src/auth/sessionIssuer.js</code><br/><code>backend/src/controllers/{documentController,backupController}.js</code><br/><code>backend/src/utils/{crypto,ssrf,passwordPolicy}.js</code></td>
+              <td>已有亮点：<code>backend/Dockerfile</code> 已用 <code>su-exec</code> 降权至非 root <code>node</code> 用户，<code>src/utils/crypto.js</code> 已有 <code>AES-256-GCM</code> 工具。<br/>现存漏洞：① <code>backend</code> 映射 <code>0.0.0.0:3000/3001</code> 穿透宿主机 UFW；② <code>sessionIssuer.js:63</code> 盲取 <code>x-forwarded-for</code> 首段可被伪造；③ <code>JWT_EXPIRES_IN</code> 默认长达 <code>12h</code>；④ <code>nginx.conf:66</code> 对 <code>/api/system/restore</code> 放开 <code>550m</code> 且静态页缺 CSP/HSTS；⑤ <code>documentController.js:61</code> 仅校验文件扩展名未校验二进制文件头魔数。</td>
+            </tr>
+            <tr>
+              <td>运维守护与前端设置</td>
+              <td><code>backend/scripts/{ops-daily,ops-healthcheck,lib/notify}.js</code><br/><code>frontend/src/{router/index.js,views/Dashboard.vue,views/system/SystemManage.vue}</code></td>
+              <td>运维脚本依赖宿主机手工 crontab 且备份未加密、未支持 S3/OSS 直传；<code>Dashboard.vue:365</code> 四截预警仅前端打开时临时计算；<code>SystemManage.vue:206-414</code> 残留 4 个已删路由的死标签页；尚无移动端 <code>/m/*</code> 视图与 IM 免登适配器。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. CURRENT GAPS -->
+    <section id="current">
+      <h2>4. 现状八大短板汇总（Consolidated Gap Matrix）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>短板类别</th>
+              <th>现状与触发机理</th>
+              <th>改造目标</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>G1</strong></td>
+              <td>连接池饥饿死锁 <span class="badge badge-danger">P0</span></td>
+              <td>事务内漏传 <code>transaction</code> 双占连接 + <code>DB_POOL_MAX</code> 顶满 PG 连接上限。</td>
+              <td>严格 1 事务 = 1 连接，PG 连接数放开至 80/120，连接池 20/30 + 15s 快速超时。</td>
+            </tr>
+            <tr>
+              <td><strong>G2</strong></td>
+              <td>旁路行锁缺口 <span class="badge badge-danger">P0</span></td>
+              <td>勾选费用开票与旧批量核销未走 <code>withOrdersLock</code> 与 <code>id ASC</code> 顺序。</td>
+              <td>全量财务/放单写接口 100% 收敛至全局单向升序锁，堵住绕过放单锁费漏洞。</td>
+            </tr>
+            <tr>
+              <td><strong>G3</strong></td>
+              <td>公网防黑客薄弱 <span class="badge badge-danger">P0</span></td>
+              <td>Docker 端口穿透 UFW 直暴后端、XFF IP 可伪造、12h 长期 Token、上传仅验后缀、改公司收款银行账号无二次验证。</td>
+              <td>直接 HTTPS 单入口 + 六层防黑客加固 + 15m 短令牌重放熔断 + 收款账号 TOTP 二次复核与红色告警。</td>
+            </tr>
+            <tr>
+              <td><strong>G4</strong></td>
+              <td>重复查库与缺索引 <span class="badge badge-warn">P1</span></td>
+              <td>每请求 5 次鉴权/范围 SQL；看板全表内存累加；<code>Sessions.tokenHash</code> 无索引。</td>
+              <td>30s 内存短缓存（事件精准失效）实现 0 鉴权查库；看板 SQL 聚合；补齐 5 组高频索引。</td>
+            </tr>
+            <tr>
+              <td><strong>G5</strong></td>
+              <td>运维与抗勒索容灾 <span class="badge badge-warn">P1</span></td>
+              <td>依赖宿主机手工配 crontab；备份明文落本地同盘，无 S3/OSS 只写防删异地归档。</td>
+              <td>新增第 4 容器 <code>freight-ops</code> 自动巡检告警，每日 <code>AES-256-GCM</code> 加密直传异地对象存储。</td>
+            </tr>
+            <tr>
+              <td><strong>G6</strong></td>
+              <td>单团队设置冗余与死链 <span class="badge badge-brand">P1</span></td>
+              <td>系统设置残留 4 个死链标签页；单一团队被迫配置多小组数据隔离。</td>
+              <td>清理死标签页；<code>TEAM_MODE=single</code> 默认全员透明协同，仅保留“全团队 / 仅本人”两档。</td>
+            </tr>
+            <tr>
+              <td><strong>G7</strong></td>
+              <td>四截/免箱期被动预警 <span class="badge badge-brand">P2</span></td>
+              <td>仅前端打开看板才计算 48h 截单/截港/VGM/免箱到期，无人看则漏提醒。</td>
+              <td>后端定时守护：08:30 推送预警晨报 + 12h 内未完结紧急催办（24h 幂等防刷屏）。</td>
+            </tr>
+            <tr>
+              <td><strong>G8</strong></td>
+              <td>缺四端移动审批与报表 <span class="badge badge-purple">P1</span></td>
+              <td>老板/经理外出无法在微信、企微、钉钉、飞书直接批放单或随时看毛利/超期欠款。</td>
+              <td>统一 <code>IMAdapter</code> + Vue 3 <code>/m/*</code> 轻工作台：交互卡片秒批放单 + 手机免登看毛利/账龄/对账单 PDF。</td>
+            </tr>
+            <tr>
+              <td><strong>G9</strong></td>
+              <td>数据库约束、多柜溢出与核销追溯短板 <span class="badge badge-danger">P0/P1</span></td>
+              <td><code>FinanceRecords/ReleaseRecords</code> 误用 <code>ON DELETE CASCADE</code>；<code>Orders.containerNo</code> 仅 <code>VARCHAR(50)</code>（&ge;5 个柜子即报错）；<code>FinanceRecord.beforeCreate</code> 钩子未传事务引发池外 N+1；软删与全局唯一索引冲突；水单核销缺 <code>PaymentAllocations</code> 明细落库表；缺 <code>pg_trgm</code> 箱号尾号模糊秒搜索引。</td>
+              <td>外键改 <code>RESTRICT</code> + 表级 <code>CHECK</code> 防超配；箱号汇总扩为 <code>TEXT</code>；钩子全透传 <code>transaction</code>；条件唯一索引 <code>WHERE deletedAt IS NULL</code>；补齐 <code>PaymentAllocations</code> 穿透与反核销表；开启 <code>pg_trgm</code> GIN 索引与 <code>JSONB</code> 升级。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. TARGET ARCHITECTURE & DIRECT HTTPS -->
+    <section id="target">
+      <h2>5. 直接 HTTPS 四容器目标架构与资源配额（Direct-HTTPS 4-Container Architecture）</h2>
+      <p><strong>核心原则：零额外网关中间件。</strong>由 `freight-frontend` 容器直接承担 HTTPS 终结与静态分发（独占机用 Caddy 2 自动续签 SSL，已有 1Panel 机复用宿主机 OpenResty），并通过<strong>双层 Docker 内部隔离网桥</strong>（`app-net` 与完全断外网的 `db-net`）锁死后端与数据库：</p>
+
+      <div class="arch-diagram">
+        <div class="arch-node" style="margin-bottom: 14px; border-color: #38bdf8; background: #162238;">
+          <div class="arch-node-title">
+            <span>🌐 公网直接 HTTPS 443 唯一入口（PC 浏览器 + 微信/企微/钉钉/飞书手机端 &amp; 官方签名回调）</span>
+            <span class="badge badge-brand">TLS 1.3 · HSTS · 零额外中间件</span>
+          </div>
+          <ul style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 20px;">
+            <li><strong>云安全组白名单：</strong>公网入站仅开放 <code>80</code>（强制 308 跳 HTTPS）、<code>443</code>（HTTPS 业务入口）及自定义高位 SSH 密钥端口；<code>3000 / 5432 / 8080</code> 公网彻底封死。</li>
+            <li><strong>模式 A（独占服务器推荐）：</strong><code>freight-frontend</code> 采用 <code>caddy:2-alpine</code> 直接绑 <code>80/443</code>，填一行域名即全自动申请并每 60 天续签免费证书。</li>
+            <li><strong>模式 B（宿主机已有 1Panel）：</strong><code>freight-frontend</code> 保持 <code>nginx:alpine</code> 仅绑 <code>127.0.0.1:8080</code>，由宿主机已有的 1Panel OpenResty 终结 443 转发进来。</li>
+          </ul>
+        </div>
+
+        <div class="arch-grid">
+          <div class="arch-node accent-blue">
+            <div class="arch-node-title">
+              <span>① freight-frontend</span>
+              <span class="badge badge-brand">Caddy 2 / Nginx</span>
+            </div>
+            <ul>
+              <li>唯一连接外网与 <code>app-net</code> 的入口容器（<strong>不连 <code>db-net</code></strong>，即使前端层被攻破也摸不到数据库端口！）</li>
+              <li>托管 PC 端 SPA + <code>/m/*</code> 移动端轻工作台</li>
+              <li>封杀 <code>/.env</code> <code>/.git</code> <code>/*.php</code> 扫描请求，清洗真实客户端 IP，注入 CSP / 防点击劫持头</li>
+            </ul>
+          </div>
+
+          <div class="arch-node accent-green">
+            <div class="arch-node-title">
+              <span>② freight-backend</span>
+              <span class="badge badge-success">Node.js 22 (非 root)</span>
+            </div>
+            <ul>
+              <li><strong>宿主机 0 端口映射</strong>（仅 <code>app-net</code> 内 <code>expose: 3000</code>）</li>
+              <li><code>cap_drop: ALL</code> + <code>no-new-privileges</code> + 源码只读</li>
+              <li>15m 短 JWT + Refresh 重放熔断 + 高权强制 2FA + 收款账号防篡改复核 + 文件魔数校验</li>
+              <li>内置统一 <code>IMAdapter</code>（微信/企微/钉钉/飞书）+ 30s 鉴权缓存 + 四截/经营简报定时推送</li>
+            </ul>
+          </div>
+
+          <div class="arch-node accent-amber">
+            <div class="arch-node-title">
+              <span>③ freight-pg</span>
+              <span class="badge badge-warn">PostgreSQL 16 Alpine</span>
+            </div>
+            <ul>
+              <li>部署于 <strong><code>db-net (internal: true)</code> 纯封闭内网</strong>（既不暴露公网，<strong>容器自身也无法连外网</strong>，彻底阻断 SQL 数据外带！）</li>
+              <li>按 2C4G/4C8G 调优（<code>shared_buffers=384M/768M</code>, <code>max_connections=80/120</code>）</li>
+              <li>补齐 5 组高频索引 + 行锁严格升序</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="arch-node" style="margin-top: 14px; border-color: #a855f7;">
+          <div class="arch-node-title">
+            <span>④ freight-ops（独立运维巡检与抗勒索加密容灾守护容器 · 复用 backend 镜像）</span>
+            <span class="badge badge-purple">Ops &amp; Encrypted DR Sidecar</span>
+          </div>
+          <ul style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 20px;">
+            <li><strong>故障隔离：</strong>与主进程分离，<code>backend</code> 挂死或 OOM 时仍能独立每 5 分钟探活并向企微/钉钉/飞书/邮箱发宕机告警。</li>
+            <li><strong>抗勒索加密备份：</strong>每日 02:00 直连 <code>pg</code> 转储并用 <code>AES-256-GCM</code> 加密为 <code>.tar.gz.enc</code>，以只写不删凭证直传 S3/OSS/COS。</li>
+            <li><strong>安全巡检：</strong>监控磁盘余量（&lt;15% 告警）、SSL 证书有效期及连续异常登录封禁汇总。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>2核4G vs 4核8G 云服务器配额基准表</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>资源与参数项</th>
+              <th>原 v1.0（按 2C1G 压限）</th>
+              <th>2核4G 生产推荐值</th>
+              <th>4核8G 生产推荐值</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>pg</code> 容器内存上限 / <code>shared_buffers</code> / <code>effective_cache_size</code></td>
+              <td><code>320M</code> / <code>128MB</code> / <code>256MB</code></td>
+              <td><strong><code>1536M</code></strong> / <strong><code>384MB</code></strong> / <strong><code>1152MB</code></strong></td>
+              <td><strong><code>3072M</code></strong> / <strong><code>768MB</code></strong> / <strong><code>2304MB</code></strong></td>
+            </tr>
+            <tr>
+              <td>PG <code>work_mem</code> / <code>max_connections</code></td>
+              <td><code>4MB</code> / <code>30</code>（仅 27 可用）</td>
+              <td><strong><code>8MB</code></strong> / <strong><code>80</code></strong></td>
+              <td><strong><code>16MB</code></strong> / <strong><code>120</code></strong></td>
+            </tr>
+            <tr>
+              <td><code>backend</code> 容器内存 / V8 堆上限 / <code>DB_POOL_MAX</code></td>
+              <td><code>512M</code> / <code>320M</code> / 代码默认 <code>30</code></td>
+              <td><strong><code>1024M</code></strong> / <strong><code>768M</code></strong> / <strong><code>20</code></strong></td>
+              <td><strong><code>1792M</code></strong> / <strong><code>1280M</code></strong> / <strong><code>30</code></strong></td>
+            </tr>
+            <tr>
+              <td><code>frontend</code> 容器内存 / <code>ops</code> 守护容器内存</td>
+              <td><code>128M</code> / 无独立容器</td>
+              <td><strong><code>256M</code></strong> / <strong><code>256M</code></strong></td>
+              <td><strong><code>256M</code></strong> / <strong><code>384M</code></strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. 6-LAYER ANTI-HACKER DEFENSE MATRIX -->
+    <section id="security-matrix">
+      <h2>6. 六层防黑客纵深防御体系（6-Layer Anti-Hacker Hardening Matrix）</h2>
+      <div class="callout callout-danger">
+        <strong>针对货代 ERP 的真实黑客威胁建模：</strong>公网货代系统面临三大类攻击——① <strong>无差别自动化攻击</strong>（全网扫开放的 5432/3000 端口、扫 `.env`/漏洞路径、SSH/后台弱口令爆破、勒索病毒加密磁盘）；② <strong>Web 应用层渗透</strong>（伪造 `X-Forwarded-For` 绕过限流、伪装成 `.pdf` 上传恶意脚本、XSS 窃取长效 `localStorage` Token、利用大文件上传打爆磁盘 DoS）；③ <strong>外贸货代定向黑产</strong>（盗取员工账号后<strong>悄悄篡改系统里的公司美金收款银行账号</strong>，诱导国外客户将海运费打入黑客账户，或一次性拖走全部客户名录与运价底表）。以下 6 层防线逐一封死：
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>防御层级</th>
+              <th>拦截的攻击手段</th>
+              <th>具体工程加固措施（精确到配置与代码）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>L1. 宿主机与容器隔离层</strong></td>
+              <td>SSH 暴力破解、Docker 绕过 UFW 扫后端/数据库、0-day RCE 容器提权与数据外带</td>
+              <td>
+                1. <strong>宿主机：</strong>提供一键加固脚本 <code>scripts/host-harden.sh</code>（SSH 禁密码仅限密钥、禁 root 直登、启用 <code>fail2ban</code> 与自动安全补丁）。<br/>
+                2. <strong>彻底消除 Docker 穿透 UFW：</strong><code>backend</code> 与 <code>pg</code> 完全移除 <code>ports:</code> 映射；拆分 <code>app-net</code> 与 <code>db-net (internal: true)</code>，<code>frontend</code> 无法直连 <code>pg</code>，<code>pg</code> 容器断绝外网访问。<br/>
+                3. <strong>容器最小权限：</strong><code>node</code> 非 root 运行 + <code>cap_drop: ["ALL"]</code> + <code>no-new-privileges:true</code> + 业务源码目录只读防篡改植马。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>L2. 直接 HTTPS 网关清洗层</strong></td>
+              <td>中间人劫持、漏洞扫描器狂扫、伪造 IP 绕过限流、未授权大包上传打满磁盘、Slowloris 慢连接 DoS</td>
+              <td>
+                1. <strong>强 TLS 与安全头：</strong>仅启用 TLS 1.2/1.3 + HSTS + CSP + <code>X-Frame-Options: DENY</code> + <code>X-Content-Type-Options: nosniff</code>。<br/>
+                2. <strong>扫描器秒断：</strong>对 <code>/.git</code>、<code>/.env</code>、<code>/*.php</code>、<code>/wp-*</code>、<code>/actuator*</code> 直接丢弃连接（状态码 444）；外部禁止直接访问 <code>/api-docs</code> 与 <code>/openapi.json</code>。<br/>
+                3. <strong>真实 IP 防伪造：</strong>网关覆写可信 <code>X-Real-IP</code>，修复 <code>sessionIssuer.js:63</code> 改读 Express 校验后的 <code>req.ip</code>。<br/>
+                4. <strong>防大包耗尽磁盘：</strong>所有上传路由确保 <code>authRequired + guard + requireReauth</code> 严格置于 <code>multer</code> 接收文件流<strong>之前</strong>，未登录请求连 1KB 临时文件都写不进磁盘；收紧请求超时（<code>15s</code> header/body timeout）。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>L3. 身份认证与会话防盗层</strong></td>
+              <td>字典撞库、跨账号密码喷洒（Password Spraying）、XSS 盗用 12h 长令牌、Cookie 劫持重放、陌生微信号冒领绑定</td>
+              <td>
+                1. <strong>双维防爆破：</strong>单账号连续错 5 次锁 15 分钟 + <strong>单 IP 10 分钟内跨多个账号累计失败 15 次直接封禁该 IP 并推企微/飞书告警</strong>。<br/>
+                2. <strong>15m 短令牌 + 重放熔断：</strong><code>JWT_EXPIRES_IN</code> 从 <code>12h</code> 收紧至 <code>15m</code>；<code>ft_refresh</code> 启用 <code>HttpOnly + Secure</code> 单次轮换，一旦检测到旧 Refresh Token 被二次重放，立即<strong>吊销该员工全端全部会话</strong>。<br/>
+                3. <strong>IM 免登硬边界：</strong>必须凭已登录生成的 5 分钟单次绑定码写入 <code>UserImBindings</code>，严禁外部扫码自建号；IM 交互回调强制验签 + 5 分钟时间戳 + <code>eventId</code> 幂等去重。<br/>
+                4. <strong>异地感知与秒踢：</strong>新公网 IP 段登录自动提醒；后台「在线设备表」一键踢出，同步清内存缓存 1 秒生效。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>L4. 应用输入与文件安全层</strong></td>
+              <td>伪造后缀上传木马/XSS 文件、越权访问他人数据（IDOR）、批量赋值提权（Mass Assignment）、依赖投毒</td>
+              <td>
+                1. <strong>上传文件头魔数（Magic Bytes）校验：</strong>新增 <code>src/utils/fileMagic.js</code>，对上传的 PDF/PNG/JPG/Office 文档校验真实二进制文件头签名（拒绝改名为 <code>.pdf</code> 的 HTML/EXE/脚本），下载强制 <code>attachment</code> + <code>nosniff</code>，<code>uploads/</code> 绝不静态直出。<br/>
+                2. <strong>参数白名单剥离：</strong>Joi 校验全局开启 <code>stripUnknown: true</code>，阻断请求体偷塞 <code>role / tokenVersion / groupId</code>。<br/>
+                3. <strong>自动化路由门禁：</strong><code>validate-routes.js</code> + CI <code>npm audit --omit=dev --audit-level=high</code>。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>L5. 货代核心资产防骗汇层</strong></td>
+              <td>黑客盗号后篡改 Debit Note 美金收款银行账号骗汇、恶意导入假备份覆盖全库、一次性拖库导走全部客户档案</td>
+              <td>
+                1. <strong>高权强制 TOTP 2FA：</strong><code>admin / finance / manager</code> 首次登录强制绑定手机认证器动态口令。<br/>
+                2. <strong>高危动作二次动态码复核（<code>requireReauth</code>）：</strong><strong>新增/修改/删除公司银行收款账号（<code>CompanyAccount</code>）</strong>、<strong>执行备份恢复（<code>/system/restore</code>）</strong>、<strong>关闭安全开关</strong>、<strong>全量导出客户名录</strong>，必须输入当前 6 位 TOTP 动态码签发 3 分钟有效的 <code>X-Reauth-Token</code>，且<strong>修改收款账号瞬间向全管理群发送红色前后对比告警</strong>！
+              </td>
+            </tr>
+            <tr>
+              <td><strong>L6. 抗勒索病毒异地容灾层</strong></td>
+              <td>服务器被植勒索病毒全盘加密、黑客删库并顺手清空服务器备份目录、公有云存储密钥泄露</td>
+              <td>
+                1. <strong>客户端预加密：</strong><code>freight-ops</code> 上传对象存储前先在本地用 <code>BACKUP_ENCRYPT_KEY</code> 完成 <code>AES-256-GCM</code> 加密（<code>.tar.gz.enc</code>），云端拿走密文也无法解密。<br/>
+                2. <strong>云端只写不删（防勒索删备份）：</strong>给服务器配置的 OSS/COS 子账号 RAM 策略<strong>仅授予 <code>PutObject</code> 权限，不给 <code>DeleteObject</code> 权限</strong>（过期清理由云控制台 Bucket 30 天生命周期规则接管），黑客就算拿到服务器最高权限也删不掉云端任何一份历史备份！
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>6.2 内外网双区差异化安全检查对照表（Dual-Zone Policy: 内网流畅办公 vs 外网严防死守）</h3>
+      <div class="callout callout-warn">
+        <strong>防伪造与防 Docker 网桥误判铁律：</strong>判定内网（<code>req.networkZone === 'intranet'</code>）<strong>严禁</strong>读取客户端可控的 <code>X-Forwarded-For / Origin / Host</code>，也<strong>严禁</strong>无脑放行全部私有网段（因为公网流量经宿主机反代进入容器时源 IP 常为 Docker 网桥 <code>172.17.0.1 / 172.18.0.1</code>，无脑放行会导致全网黑客被误判为内网！）。<strong>唯一判定依据：</strong>最外层入口网关直接基于物理 TCP 握手源 IP（<code>remote_ip</code>）比对管理员显式配置的 <code>INTRANET_CIDRS</code>（如局域网 <code>192.168.1.0/24</code>、组网 <code>100.64.0.0/10</code> 或办公室固定宽带公网 IP <code>x.x.x.x/32</code>），先剥离一切客户端伪造头再由网关覆写可信 <code>X-Network-Zone</code>。
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>安全检查项</th>
+              <th>🏢 可信内网区（<code>zone = intranet</code> · 降噪提效）</th>
+              <th>🌐 公网远程区（<code>zone = public</code> · 六层严防）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>登录二次验证（TOTP 2FA）</strong></td>
+              <td><strong>自动免除日常登录 2FA 弹窗</strong>（工位电脑开箱即登，零打断）。</td>
+              <td><code>admin / finance / manager</code> <strong>强制校验 6 位动态口令</strong>，未绑定强制引导绑定。</td>
+            </tr>
+            <tr>
+              <td><strong>Access 令牌时长与协议适配</strong></td>
+              <td>放宽至 <strong><code>8h</code>（完整工作日免轮换）</strong>；局域网纯 HTTP IP 访问时自动适配 Cookie 非 <code>Secure</code> 属性不掉线。</td>
+              <td>严格收紧至 <strong><code>15m</code></strong> + 强制 <code>Secure; HttpOnly</code> 单次轮换与盗用重放全端熔断。</td>
+            </tr>
+            <tr>
+              <td><strong>跨区会话漫游防护（防内网 Token 外泄）</strong></td>
+              <td colspan="2">会话签发时写入 <code>zone</code> 与 <code>mfaVerified</code> 标记：<strong>在内网免 2FA 拿到的 Token 若被拷贝到公网 IP 调用接口，后端立即拦截（401 Step-Up）要求补验一次 2FA</strong>，堵死内网凭证外泄后门。</td>
+            </tr>
+            <tr>
+              <td><strong>IP 速率限制与防密码喷洒封 IP</strong></td>
+              <td>限流配额<strong>自动放大 10 倍</strong>（<code>3000 次/15m</code>），<strong>关闭封禁共享办公 IP</strong>（仅锁输错 5 次的单个账号，防同事输错密码连累全公司断网）。</td>
+              <td>严格限流（<code>300 次/15m</code>，登录 <code>20 次/15m</code>）+ 跨账号密码喷洒立即封禁攻击源 IP 并推群告警。</td>
+            </tr>
+            <tr>
+              <td><strong>常规导出、诊断文档与安全自检</strong></td>
+              <td>常规导出客户/对账单免二次复核；开放 <code>/api-docs</code> 调试；安全自检对内网环境自动豁免公网告警项。</td>
+              <td>网关直接 404 屏蔽 <code>/api-docs</code>；大批量导出客户名录与超 $5,000 手机放单强制 TOTP 复核。</td>
+            </tr>
+            <tr>
+              <td><strong>内外网共同坚守的 3 条绝对底线</strong></td>
+              <td colspan="2">① <strong>修改公司收款银行账号（防远控木马骗汇）与全库覆盖还原</strong>在内网仍需密码/TOTP 确认并推全群红色告警；② <strong>上传文件二进制魔数校验</strong>不降级（防办公电脑中毒传毒）；③ <strong>RBAC 权限、禁止自审放单与放单锁费</strong>不降级。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. ALTERNATIVES CONSIDERED -->
+    <section id="alternatives">
+      <h2>7. 架构路线选型对比（Recommended Path vs Alternatives）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>候选方案</th>
+              <th>核心构成</th>
+              <th>优势</th>
+              <th>劣势与放弃原因</th>
+              <th>选型结论</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>方案 A（选定主方案）</strong><br/>直接 HTTPS 四容器 + Node 22 单体加固 + 统一 <code>/m/*</code> 移动工作台</td>
+              <td><code>frontend</code> (Caddy/Nginx 直接 HTTPS) + <code>backend</code> + <code>pg</code> (内网断外网) + <code>ops</code> (加密容灾) + 四大 IM 适配器。</td>
+              <td>容器极简（4 个）、零额外网关/MQ 负担、证书全自动续期、1 套前端通吃 PC 与四大移动客户端、财务强一致无损保留。</td>
+              <td>单 <code>backend</code> 容器夜间发版有 2~3 秒重连（20 人团队无感）。</td>
+              <td><span class="badge badge-success">主推落地</span></td>
+            </tr>
+            <tr>
+              <td><strong>方案 B（可选扩展）</strong><br/>方案 A + 双 Backend + Redis</td>
+              <td>增加第 5 容器 <code>redis:7-alpine</code> 支撑双 <code>backend</code> 滚动升级。</td>
+              <td>白天工作时段发版也能零中断。</td>
+              <td>需维护 Redis 跨进程缓存失效广播与定时任务分布式锁，单团队初期收益低。</td>
+              <td><span class="badge badge-brand">预留二期扩展</span></td>
+            </tr>
+            <tr>
+              <td><strong>方案 C（否决）</strong><br/>迁 Rust + Redis + 4 套原生小程序</td>
+              <td>Rust 重写后端 API，再分别开发微信/企微/钉钉/飞书 4 套小程序与独立 API 网关。</td>
+              <td>理论空载内存极低。</td>
+              <td>5 套代码库维护灾难、重写极易引发财务核销精度/锁费回归事故、性价比极低。</td>
+              <td><span class="badge badge-danger">明确否决</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 8. WORKSTREAMS -->
+    <section id="workstreams">
+      <h2>8. 五大阶段实施工作流（Phases &amp; Parallel Workstreams）</h2>
+      <p>整体实施周期约 <strong>8~11 个工作日</strong>。Phase 1A（死锁与性能）与 Phase 1B（六层防黑客加固）先行筑底，随后 Phase 2（直接 HTTPS 四容器与抗勒索容灾）、Phase 3（单团队减负与四截催办）、Phase 4（微信/企微/钉钉/飞书远程审批与报表）可并行开发：</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Workstream A（Phase 1A · D1-D3）：死锁清零、性能与数据库深度优化 <span class="badge badge-danger">串行基石</span></h4>
+          <ul>
+            <li><strong>[串行 A1] 事务句柄全透传（含 ORM 钩子）：</strong>改造 <code>periodGuard.js</code>、<code>numberingService.js</code> 及 <code>FinanceRecord.js</code>（<code>beforeCreate/beforeUpdate</code> 接收 <code>options.transaction</code> 并缓存默认币种与月汇率，消除批量录费 N+1 池外查库），对齐 <code>DB_POOL_MAX=20/30</code> 与 <code>PG_MAX_CONNECTIONS=80/120</code>。</li>
+            <li><strong>[串行 A2] 补齐旁路锁序与水单核销穿透表：</strong><code>createInvoiceFromFees</code>、<code>batchWriteoff</code>、<code>batchWriteOff</code> 全部纳入 <code>withOrdersLock + FinanceRecord id ASC</code>；新增 <code>PaymentAllocations</code> 明细表持久化每一笔水单与应收台账的拆分勾稽，支持双向穿透对账与一键反核销。</li>
+            <li><strong>[并行 A3] 30s 鉴权缓存 + 会话死行清理：</strong>新增 <code>src/core/ttlCache.js</code>（每请求 -5 次 SQL，事件驱动 0 延迟失效）；<code>dataRetention.js</code> 每日清理过期/撤销 &gt;7 天的 <code>Sessions</code> 死行防膨胀。</li>
+            <li><strong>[并行 A4] 看板 SQL 聚合 + 数据库 8 项结构加固（<code>0004</code> 迁移）：</strong>重写 <code>dashboardController.js</code> 财务 SQL 聚合；将 <code>FinanceRecords/ReleaseRecords</code> 外键改为 <code>RESTRICT</code> + 表级 <code>CHECK</code> 防超配、<code>containerNo</code> 扩为 <code>TEXT</code>、软删表改为 <code>WHERE deletedAt IS NULL</code> 条件唯一索引、<code>TEXT</code> 伪 JSON 升为 <code>JSONB</code>、开启 <code>pg_trgm</code> 箱号/提单尾号秒搜 GIN 索引。</li>
+          </ul>
+        </div>
+
+        <div class="card" style="border-color: var(--danger-border); background: #fffcfc;">
+          <h4>Workstream D（Phase 1B · D2-D4）：六层防黑客 + 内外网双区策略 <span class="badge badge-danger">与 1A 并行</span></h4>
+          <ul>
+            <li><strong>[并行 D1] 容器隔离与宿主机脚本：</strong>拆分 <code>app-net</code> 与 <code>db-net (internal: true)</code>，移除 <code>backend/pg</code> 对外端口，开启 <code>cap_drop: ALL</code>；编写 <code>scripts/host-harden.sh</code>（SSH + Fail2ban）。</li>
+            <li><strong>[并行 D2] 双区网关 + 真实 IP + 上传魔数：</strong>新增 <code>middleware/networkZone.js</code> 基于网关真实源 IP 与 <code>INTRANET_CIDRS</code>（排除 Docker 网桥 <code>172.16.0.0/12</code>）区分内外网；封杀公网扫描路径、前置鉴权防大包占盘、新增 <code>fileMagic.js</code> 魔数校验。</li>
+            <li><strong>[串行 D3] 双模令牌与防爆破分流：</strong>外网 15m 短 JWT + 重放熔断 + 防喷洒封 IP；内网自动放宽为 8h 工作日令牌、免封共享办公 IP、自适应局域网 HTTP Cookie，并支持跨区漫游 Step-Up 补验 2FA。</li>
+            <li><strong>[串行 D4] 外网强制 2FA + 收款账号防骗汇复核：</strong>外网高权角色强制 TOTP（内网日常登录自动免除）；改 <code>CompanyAccount</code> / 全库还原强制复核 + 群红色告警；补齐在线设备秒踢 UI。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h4>Workstream B（Phase 2 · D4-D6）：直接 HTTPS 四容器与抗勒索容灾 <span class="badge badge-purple">可并行</span></h4>
+          <ul>
+            <li><strong>[并行 B1] 直接 HTTPS 前端容器：</strong>提供开箱即用的 <code>Caddyfile</code>（独占服务器自动免费 SSL + TLS 1.3 + 安全头）与加固版 <code>nginx.conf</code>（1Panel 共用服务器），零额外网关层。</li>
+            <li><strong>[并行 B2] <code>freight-ops</code> 独立守护容器：</strong>新增 <code>scripts/ops-daemon.js</code> 接管 5 分钟探活、磁盘余量告警与每日 02:00 自动备份（主进程 <code>BACKUP_AUTO=off</code>）。</li>
+            <li><strong>[串行 B3] AES-256 备份加密 + 只写 S3/OSS 直传：</strong>在 <code>ops-daily.js</code> 与 <code>restore.js</code> 实现流式 <code>AES-256-GCM</code> 加解密及 S3/OSS/COS 直传校验。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h4>Workstream C（Phase 3 · D5-D7）：单团队减负与四截自动催办 <span class="badge badge-brand">可并行</span></h4>
+          <ul>
+            <li><strong>[并行 C1] 单团队模式（<code>TEAM_MODE=single</code>）：</strong>默认全员协同可见 + 可选仅本人可见，隐藏复杂小组管理。</li>
+            <li><strong>[并行 C2] 系统设置死入口清理：</strong>移除 <code>SystemManage.vue</code> 中 4 个 v1.0 已废弃路由页签。</li>
+            <li><strong>[串行 C3] 四截与免箱期后台主动催办：</strong>新增 <code>fclAlertScheduler.js</code>，工作日 08:30 推 48h 预警晨报，工作时段每小时幂等催办 12h 内紧急未完结单。</li>
+          </ul>
+        </div>
+
+        <div class="card" style="grid-column: 1 / -1; border-color: #c4b5fd; background: #fcfaff;">
+          <h4>Workstream E（Phase 4 · D6-D10）：微信 / 企业微信 / 钉钉 / 飞书 远程审批与掌上报表 <span class="badge badge-purple">移动协同闭环</span></h4>
+          <ul style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 8px 24px;">
+            <li><strong>[串行 E1] 四平台统一 <code>IMAdapter</code>：</strong>内置 <code>wecom</code>（企微内部应用 + <strong>微信插件直达个人微信</strong>）、<code>dingtalk</code>、<code>feishu</code>、<code>wechat_mp</code> 四套 Provider，复用 <code>src/utils/crypto.js</code> 将所有 <code>AppSecret</code> 密文落库。</li>
+            <li><strong>[串行 E2] 5 分钟一次性扫码绑定 + OAuth2 免登：</strong>新增 <code>UserImBindings</code> 表，禁绝外部陌生号自注册；四端内置浏览器打开即免登，离职禁用秒断。</li>
+            <li><strong>[并行 E3] 远程放单/报价交互审批：</strong>欠款放单申请定向单聊推审批卡（展示多币种未收敞口与历史超期警示），支持卡片按钮一键批/驳（原地更新卡片状态防重批），大额敞口（&gt; $5,000）自动跳 <code>/m/approvals/:id</code> 触发 TOTP 复核。</li>
+            <li><strong>[并行 E4] <code>/m/*</code> 掌上工作台与管理简报：</strong>新增触屏专属底部三栏（<code>待我审批</code> · <code>经营报表</code> · <code>四截预警</code>），手机随时查本币毛利、账龄分布、超期客户 Top 榜并一键预览/微信转发客户对账单 PDF；定时向老板推送经营毛利简报。</li>
+          </ul>
+        </div>
+
+        <div class="card" style="grid-column: 1 / -1; border-color: #93c5fd; background: #f8fbff;">
+          <h4>Workstream F（Phase 5 · 并行业务增强）：客户 CRM 与供应商 SRM 货代专业化闭环 <span class="badge badge-brand">客商风控与提效</span></h4>
+          <ul style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 8px 24px;">
+            <li><strong>[串行 F1] 修复混币种 Bug 与三级信控拦截：</strong>修复 <code>customerController.{stats,overview}</code> 混币种裸加与循环 N+1 查库；规范客户结算类型（<code>cod_before_release / copy_bl / monthly</code>）与三级信控策略（<code>warn_only / block_over_limit</code>，超额度或超期 &ge;30 天硬拦截正式订舱/放单并支持发起手机特批）。</li>
+            <li><strong>[并行 F2] 提单收发通模板库、多职能联系人与防撞单雷达：</strong>新增 <code>CustomerBlParties</code> 表管理常用英文 Shipper/Consignee/Notify 标准 5 行抬头与税号/EORI；<code>Contacts</code> 增加 <code>contactRoles</code>（业务/单证/财务）；提供沉睡老客（30/45 天断单）雷达与新建客户名称/税号防重查重接口。</li>
+            <li><strong>[并行 F3] 供应商银行账号（SWIFT）、新分类与 360° 应付总览：</strong>扩展 <code>Suppliers</code> 支持 <code>co_loader</code>（同行一代）与 <code>overseas_agent</code>（海外代理）、本外币收款银行账户组 <code>bankAccounts JSONB</code>、协议到期日 <code>contractExpireAt</code> 与风险评级 <code>rating</code>；新增 <code>GET /suppliers/:id/overview</code> 供应商 360° 应付账款（AP）与合作统计。</li>
+            <li><strong>[并行 F4] 供应商协议成本费率联动 + 客商一体轧差（AR/AP Netting）：</strong><code>FeeTemplates</code> 增加可选 <code>supplierId + portCode + containerType</code> 一键带出标准应付成本；<code>Customers.linkedSupplierId</code> 支持同行/海外代理双向绑定，输出应收减应付轧差净额报表。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. DATA & SCHEMA IMPACT -->
+    <section id="data-model">
+      <h2>9. 数据库深度优化与增量表结构变更（PostgreSQL 16 Schema &amp; Index Upgrade）</h2>
+      <p>通过幂等迁移脚本 <code>backend/migrations/0005-v1.1-single-team-upgrade.js</code>（紧接现有 <code>0004</code> 之后）在单个事务内安全演进，零业务数据丢失：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>优化分类</th>
+              <th>目标表</th>
+              <th>具体 DDL / 索引 / 约束变更</th>
+              <th>解决的实战痛点与收益</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 防丢账外键与防超配 CHECK 约束</strong> <span class="badge badge-danger">P0</span></td>
+              <td><code>FinanceRecords</code><br/><code>ReleaseRecords</code><br/><code>PaymentReceipts</code></td>
+              <td>
+                • <code>orderId</code> 外键从 <code>ON DELETE CASCADE</code> 改为 <strong><code>ON DELETE RESTRICT</code></strong><br/>
+                • <code>PaymentReceipts</code> 新增 <code>CHECK ("allocatedAmount" &gt;= 0 AND "allocatedAmount" &lt;= "totalAmount")</code><br/>
+                • <code>FinanceRecords</code> 新增 <code>CHECK ("paidAmount" &gt;= 0 AND ("amount" &lt; 0 OR "paidAmount" &lt;= "amount"))</code>
+              </td>
+              <td>数据库硬件级禁止物理误删已含财务流水/放单记录的工作单；兜底杜绝任何极端情况下的水单或应收超额核销。</td>
+            </tr>
+            <tr>
+              <td><strong>2. 一票多柜容量扩容</strong> <span class="badge badge-danger">P0</span></td>
+              <td><code>Orders</code><br/><code>BillOfLadings</code></td>
+              <td><code>ALTER TABLE "Orders" ALTER COLUMN "containerNo" TYPE TEXT;</code><br/><code>ALTER TABLE "BillOfLadings" ALTER COLUMN "containerNo" TYPE TEXT;</code></td>
+              <td>解决原 <code>VARCHAR(50)</code> 在单票配载 &ge;5 个集装箱时汇总回写触发长度溢出 500 报错的问题（PG 下 <code>TEXT</code> 零额外存储损耗）。</td>
+            </tr>
+            <tr>
+              <td><strong>3. 软删除条件唯一索引 + 提单防重</strong> <span class="badge badge-danger">P0</span></td>
+              <td><code>Orders</code> · <code>Quotations</code><br/><code>Invoices</code> · <code>DebitNotes</code><br/><code>BillOfLadings</code></td>
+              <td>将原有全局 <code>UNIQUE</code> 替换为部分唯一索引：<br/><code>CREATE UNIQUE INDEX ... ON "Invoices"("invoiceNo") WHERE "deletedAt" IS NULL;</code>（其余单号表同款）<br/>新增 <code>UNIQUE INDEX ON "BillOfLadings"("blNo", "blType") WHERE "deletedAt" IS NULL AND "status" &lt;&gt; 'voided';</code></td>
+              <td>修复“软删除草稿发票/订单后同单号无法重建”的冲突 Bug，同时堵住手误重复录入同号主提单（MBL）的漏洞。</td>
+            </tr>
+            <tr>
+              <td><strong>4. 水单拆分核销穿透与反核销表</strong> <span class="badge badge-warn">P1</span></td>
+              <td><code>PaymentAllocations</code>（新增）</td>
+              <td><code>id, receiptId (FK RESTRICT), paymentRecordId (FK), orderId (FK RESTRICT), financeRecordId (FK RESTRICT), currency, allocatedAmount DECIMAL(15,2), settlementRate DECIMAL(10,4), realizedGainLoss DECIMAL(15,2), status ('active'|'reversed'), reversedAt, reversedBy, createdAt</code> + <code>INDEX(receiptId)</code> + <code>INDEX(financeRecordId)</code></td>
+              <td>填补原系统水单核销“只改余额不留逐笔分配关系”的空白，实现水单 ↔ 订单费用双向 100% 穿透审计，并支撑财务<strong>一键撤销误核销（反核销）</strong>。</td>
+            </tr>
+            <tr>
+              <td><strong>5. <code>pg_trgm</code> 箱号/提单尾号秒搜</strong> <span class="badge badge-warn">P1</span></td>
+              <td><code>Orders</code><br/><code>BillOfLadings</code><br/><code>Customers</code></td>
+              <td><code>CREATE EXTENSION IF NOT EXISTS pg_trgm;</code><br/>在 <code>Orders(orderNo, mblNo, bookingNo, containerNo)</code>、<code>BillOfLadings(blNo)</code>、<code>Customers(name)</code> 上建立 <code>USING gin (... gin_trgm_ops)</code> 索引</td>
+              <td>解决货代高频按箱号后 4 位（<code>ILIKE '%1005%'</code>）或提单尾号搜索不走 B-Tree 索引的全表扫描，数十万单下仍保持 <strong>1~3ms 秒出</strong>，免装 Elasticsearch。</td>
+            </tr>
+            <tr>
+              <td><strong>6. 高频B-Tree与在途单部分索引</strong> <span class="badge badge-warn">P1</span></td>
+              <td><code>Sessions</code> · <code>Orders</code><br/><code>ReleaseRecords</code><br/><code>FinanceRecords</code></td>
+              <td>
+                • <code>UNIQUE INDEX ON "Sessions"("tokenHash")</code> &amp; <code>INDEX ON "Sessions"("userId", "revokedAt")</code><br/>
+                • 在途单轻量部分索引（体积缩小 90%）：<code>INDEX ON "Orders"("siCutoff", "portCutoff", "freeTimeExpireAt", "releaseStatus") WHERE status NOT IN ('completed','cancelled') AND "deletedAt" IS NULL</code><br/>
+                • <code>INDEX ON "ReleaseRecords"("orderId", "approvalStatus")</code><br/>
+                • <code>INDEX ON "FinanceRecords"("direction", "status", "dueDate")</code>
+              </td>
+              <td>消除 15m 令牌刷新全表扫描；让看板、四截巡检与掌上账龄聚合始终命中常驻内存的极小索引。</td>
+            </tr>
+            <tr>
+              <td><strong>7. 伪 <code>TEXT</code> 升级原生 <code>JSONB</code></strong> <span class="badge badge-brand">P1</span></td>
+              <td><code>Invoices</code><br/><code>DebitNotes</code><br/><code>ReleaseRecords</code></td>
+              <td><code>ALTER COLUMN "items" TYPE JSONB USING COALESCE(NULLIF("items",''), '[]')::jsonb</code>；<code>snapshotByCurrency</code> 升为 <code>JSONB</code> + GIN 索引</td>
+              <td>省去 Node 层反复 <code>JSON.parse</code>，具备数据库级 JSON 格式校验，支持按 <code>financeId</code> 秒级反查关联发票。</td>
+            </tr>
+            <tr>
+              <td><strong>8. IM 协同、预警与会话清理</strong> <span class="badge badge-purple">P1</span></td>
+              <td><code>CompanyProfiles</code><br/><code>ImChannelConfigs</code><br/><code>UserImBindings</code><br/><code>AlertDispatchLogs</code></td>
+              <td>
+                • <code>CompanyProfiles.alertConfig JSONB</code><br/>
+                • <code>ImChannelConfigs</code>（<code>encryptedSecrets</code> AES-256-GCM 密文）&amp; <code>UserImBindings</code>（一对一强绑定）<br/>
+                • <code>AlertDispatchLogs(dedupKey UNIQUE)</code> + <code>dataRetention</code> 每日物理清理 &gt;7 天死 <code>Sessions</code> 与 &gt;30 天派发日志
+              </td>
+              <td>支撑微信/企微/钉钉/飞书免登审批、防重放幂等，并防止高频令牌轮换导致会话表长期膨胀。</td>
+            </tr>
+            <tr>
+              <td><strong>9. 客商 CRM/SRM 专业化扩展</strong> <span class="badge badge-brand">P1</span></td>
+              <td><code>CustomerBlParties</code>（新增）<br/><code>Customers</code> · <code>Contacts</code><br/><code>Suppliers</code> · <code>FeeTemplates</code></td>
+              <td>
+                • 新增 <code>CustomerBlParties</code>（常用提单 Shipper/Consignee/Notify 英文抬头、地址、税号/EORI、目的港）<br/>
+                • <code>Customers</code> 新增 <code>settlementType</code>、<code>creditControlMode</code>、<code>linkedSupplierId</code>；<code>Contacts</code> 新增 <code>contactRoles JSONB</code><br/>
+                • <code>Suppliers</code> 枚举扩展 <code>co_loader / overseas_agent</code>，新增 <code>bankAccounts JSONB</code>、<code>contractExpireAt</code>、<code>rating</code>；<code>FeeTemplates</code> 新增 <code>supplierId / portCode / containerType</code>
+              </td>
+              <td>消除提单手敲收发通差错、落地三级信控拦截与同行/海外代理 AR-AP 应收应付轧差对冲、补齐供应商付款账户与标准应付成本带出。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 10. ARCHITECTURE CONTRACTS -->
+    <section id="architecture">
+      <h2>10. 核心工程与安全契约（Technical &amp; Security Contracts）</h2>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>10.1 直接 HTTPS 零中间件 + 内外网双区防伪造配置（Caddyfile 示例）</h4>
+          <pre><code># 独占云服务器：Caddy 2 自动续签 SSL，并基于真实 TCP 源 IP 注入防伪造双区标签
+{$DOMAIN} {
+  encode zstd gzip
+  @intranet remote_ip {$INTRANET_CIDRS:192.168.0.0/16 10.0.0.0/8}
+  @public not remote_ip {$INTRANET_CIDRS:192.168.0.0/16 10.0.0.0/8}
+
+  # 仅对公网流量秒断扫描器并屏蔽 /api-docs（内网办公保留调试访问）
+  @pub_scanners {
+    not remote_ip {$INTRANET_CIDRS:192.168.0.0/16 10.0.0.0/8}
+    path /.env* /.git* *.php /wp-* /actuator* /api-docs* /openapi.json
+  }
+  respond @pub_scanners 404
+
+  handle /api/* {
+    reverse_proxy backend:3000 {
+      header_up X-Real-IP {remote_host}
+      # 先无条件覆盖客户端伪造头，再由网关按真实 TCP 源 IP 打标
+      header_up -X-Network-Zone
+    }
+  }
+  handle {
+    root * /usr/share/caddy
+    try_files {path} /index.html
+    file_server
+  }
+}</code></pre>
+        </div>
+
+        <div class="card">
+          <h4>10.2 全局死锁防御与防骗汇/防重放契约</h4>
+          <pre><code>// 1. 严格单向行锁层级（杜绝 AB-BA 死锁）
+Order (id ASC) → ReleaseRecord (id ASC) → FinanceRecord (id ASC)
+  → PaymentReceipt / Invoice / NumberSegment → PaymentRecord
+
+// 2. 连接池铁律
+// withOrderLock 回调内所有子调用必须显式传 { transaction: t }
+
+// 3. 高危操作强制二次 TOTP 守卫 (requireReauth)
+// 命中以下路由必须校验 3 分钟内签发的 X-Reauth-Token + 推群红色告警：
+// - POST/PUT/DELETE /api/v1/company/accounts* (防篡改美金收款账号)
+// - POST /api/v1/system/restore              (防恶意覆盖还原)
+// - PUT  /api/v1/system/security             (防降级关闭 2FA)
+// - GET  /api/v1/customers/export            (防盗号批量拖走客资)</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. EMBEDDED UI MOCKUPS -->
+    <section id="ux">
+      <h2>11. 管理端减负、防黑客管控与四端移动审批/报表原型（Embedded UI Mockups）</h2>
+
+      <!-- Mockup 1: SystemManage Single-Team Cleanup & IM/Alert Config -->
+      <div class="mockup-frame">
+        <div class="mockup-bar">
+          <div class="mockup-dots">
+            <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+            <strong style="margin-left: 8px;">UI 原型 1：系统设置（/system）单团队精简导航 + 四大协同平台与四截预警统一配置</strong>
+          </div>
+          <span>砍掉 4 个死链页签 · 隐藏多组复杂度</span>
+        </div>
+        <div class="mockup-body">
+          <div class="mock-tabs">
+            <div class="mock-tab">用户与扫码绑定</div>
+            <div class="mock-tab">角色权限（全团队 / 仅本人）</div>
+            <div class="mock-tab">公司与银行账号（2FA 保护）</div>
+            <div class="mock-tab">防黑客与在线设备</div>
+            <div class="mock-tab active">协同平台与自动预警（新增）</div>
+            <div class="mock-tab">发票号段</div>
+            <div class="mock-tab">加密备份与恢复</div>
+            <div class="mock-tab">审计日志</div>
+            <div class="mock-tab removed">小组管理(隐藏)</div>
+            <div class="mock-tab removed">打印设计(移除)</div>
+            <div class="mock-tab removed">AI 设置(移除)</div>
+            <div class="mock-tab removed">自定义字段(移除)</div>
+          </div>
+
+          <div class="mock-form-grid">
+            <div class="card">
+              <h4>四大协同平台接入开关 <span class="badge badge-purple">密钥 AES-256 加密存储</span></h4>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;">
+                <span class="badge badge-success">✓ 企业微信 + 个人微信插件（已连通）</span>
+                <span class="badge badge-success">✓ 飞书自建应用（已连通）</span>
+                <span class="badge badge-brand">○ 钉钉微应用（可按需开启）</span>
+                <span class="badge badge-brand">○ 微信服务号（可按需开启）</span>
+              </div>
+              <div class="mock-field">
+                <label>自动推送策略</label>
+                <div style="font-size: 12.5px; color: var(--text-secondary); line-height: 1.7;">
+                  ✅ <strong>08:30 海运四截 &amp; 免箱期晨报</strong>（推团队工作群） + <strong>12h 临期单聊催办</strong><br/>
+                  ✅ <strong>欠款特批放单实时交互卡片</strong>（定向单聊推审批经理，敞口 &gt; $5,000 强制 TOTP 复核）<br/>
+                  ✅ <strong>每周一 09:00 经营毛利与超期账龄简报</strong>（定向单聊推老板/财务）
+                </div>
+              </div>
+              <span class="mock-btn mock-btn-primary">保存策略</span>
+              <span class="mock-btn">生成员工 5 分钟扫码绑定码</span>
+            </div>
+
+            <div class="wecom-card">
+              <div style="font-weight: 700; margin-bottom: 8px; color: #334155;">08:30 群自动晨报 &amp; 夜间加密容灾状态卡片预览</div>
+              <div class="wecom-bubble">
+                <div style="font-weight: 700; color: #1e293b; margin-bottom: 6px;">🚢【海运四截 &amp; 免箱预警晨报】共 3 项需今日处理</div>
+                <div style="font-size: 12.5px; line-height: 1.6; color: #334155;">
+                  <span style="color: #dc2626; font-weight: 600;">[已超期 2h]</span> <code>FCL202612018</code> · 宁波→洛杉矶 · <strong>VGM 截止</strong> · @陈操作<br/>
+                  <span style="color: #d97706; font-weight: 600;">[剩 8.5h]</span> <code>FCL202612023</code> · 上海→鹿特丹 · <strong>SI 截单</strong>（今日 17:00）· @林跟单<br/>
+                  <span style="color: #2563eb; font-weight: 600;">[免箱剩 1天]</span> <code>FCL202611089</code> · 目的港长滩 · <strong>免箱期到期</strong> · @王经理<br/>
+                  <hr style="border: none; border-top: 1px dashed #cbd5e1; margin: 8px 0;" />
+                  <span style="color: #15803d;">🛡️ 安全与容灾：02:00 加密备份已同步阿里云 OSS（43.1MB · 只写防删）· 昨夜拦截异常扫描 142 次</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mockup 2: Anti-Hacker Security & Active Devices -->
+      <div class="mockup-frame">
+        <div class="mockup-bar">
+          <div class="mockup-dots">
+            <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+            <strong style="margin-left: 8px;">UI 原型 2：防黑客风控中心与在线远程设备秒踢面板（/system?tab=security）</strong>
+          </div>
+          <span>15m 短令牌 · 收款账号防骗汇 · 异地新 IP 监控</span>
+        </div>
+        <div class="mockup-body">
+          <div class="mock-form-grid">
+            <div class="card">
+              <h4>内外网双模防黑客状态 <span class="badge badge-danger">外网严防 · 内网免打扰</span></h4>
+              <div style="font-size: 12.5px; line-height: 1.75; color: var(--text-secondary);">
+                🏢 <strong>可信办公内网白名单：</strong><code>192.168.1.0/24, 116.24.88.12/32</code>（自动免登录 2FA · 8h 长会话 · 豁免 IP 误封）<br/>
+                🌐 <strong>公网远程严格模式：</strong>强制 <code>admin/finance/manager</code> TOTP · <code>15m</code> 短令牌轮换 · 内网令牌漫游公网自动补验 2FA<br/>
+                🏦 <strong>全区坚守底线：</strong>修改公司收款银行账号强制动态码 + 群红色强告警 · 上传附件校验二进制文件头
+              </div>
+            </div>
+
+            <div class="card">
+              <h4>当前在线远程设备 <span class="badge badge-brand">踢出后 1 秒内阻断</span></h4>
+              <div class="table-wrap" style="margin: 0;">
+                <table style="font-size: 12.5px;">
+                  <thead>
+                    <tr>
+                      <th>成员 / 终端</th>
+                      <th>真实来源 IP</th>
+                      <th>最近活跃</th>
+                      <th>管控</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>王经理</strong> · 个人微信 (iPhone)</td>
+                      <td><code>116.24.88.12</code> (深圳)</td>
+                      <td>刚刚</td>
+                      <td><span class="badge badge-success">当前</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>张财务</strong> · Chrome (Win11)</td>
+                      <td><code>183.157.42.9</code> (宁波)</td>
+                      <td>3 分钟前</td>
+                      <td><span style="color: var(--danger); font-weight: 600;">踢下线</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>陈操作</strong> · 飞书工作台 (Mac)</td>
+                      <td><code>222.73.19.104</code> (上海·新IP)</td>
+                      <td>18 分钟前</td>
+                      <td><span style="color: var(--danger); font-weight: 600;">踢下线</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mockup 3: Dual Mobile Screens (IM Interactive Approval Card + /m/reports Mobile BI) -->
+      <div class="mockup-frame">
+        <div class="mockup-bar">
+          <div class="mockup-dots">
+            <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+            <strong style="margin-left: 8px;">UI 原型 3：微信/企微/钉钉/飞书 远程放单审批卡片 + 手机端掌上经营报表（/m/reports）</strong>
+          </div>
+          <span>一套 /m/* H5 免登通吃四大平台</span>
+        </div>
+        <div class="mockup-body" style="background: #f1f5f9;">
+          <div class="grid-2" style="align-items: start;">
+            <!-- Left Phone -->
+            <div style="max-width: 380px; width: 100%; margin: 0 auto; background: #e5e7eb; border: 6px solid #1e293b; border-radius: 24px; overflow: hidden;">
+              <div style="background: #1e293b; color: #fff; padding: 10px 14px; font-size: 12.5px; display: flex; justify-content: space-between;">
+                <span>微信 / 企微 / 钉钉 / 飞书 单聊卡片</span>
+                <span>14:20 · HTTPS</span>
+              </div>
+              <div style="padding: 14px;">
+                <div style="background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1;">
+                  <div style="background: #dc2626; color: #fff; padding: 9px 12px; font-weight: 700; font-size: 13.5px; display: flex; justify-content: space-between;">
+                    <span>⚠️ 特批放单申请（未全额核销）</span>
+                    <span style="font-size: 11px; background: rgba(255,255,255,0.2); padding: 1px 6px; border-radius: 4px;">电放</span>
+                  </div>
+                  <div style="padding: 12px; font-size: 12.5px; line-height: 1.65;">
+                    <div><strong>单号：</strong><code>FCL202612028</code>（2×40HQ · 宁波→洛杉矶）</div>
+                    <div><strong>客户：</strong>宁波宏达进出口有限公司</div>
+                    <div style="margin: 8px 0; padding: 8px 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px;">
+                      <div style="color: #991b1b; font-weight: 700;">本单未收敞口：USD 3,200.00 + CNY 1,850.00</div>
+                      <div style="color: #b91c1c; font-size: 11.5px;">历史超期提示：另有 1 票超期 34 天未结（USD 1,400）</div>
+                    </div>
+                    <div><strong>申请说明：</strong>陈操作 · <em>“协议月结客户，目的港急提柜”</em></div>
+                    <input class="mock-input" style="margin-top: 8px; font-size: 12px;" type="text" value="同意电放，月底前财务跟进水单" readonly />
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;">
+                      <span class="mock-btn mock-btn-primary" style="text-align: center; margin: 0; background: #16a34a; border-color: #16a34a;">✓ 批准放单</span>
+                      <span class="mock-btn" style="text-align: center; margin: 0; color: #dc2626; border-color: #fca5a5;">✕ 驳回</span>
+                    </div>
+                    <div style="text-align: center; margin-top: 8px; font-size: 12px; color: #2563eb; font-weight: 600;">
+                      查看该客户完整账龄与对账单 ↗
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Phone -->
+            <div style="max-width: 380px; width: 100%; margin: 0 auto; background: #f8fafc; border: 6px solid #1e293b; border-radius: 24px; overflow: hidden;">
+              <div style="background: #2563eb; color: #fff; padding: 12px 14px;">
+                <div style="font-size: 11.5px; opacity: 0.85;">Freight System 掌上报表 · OAuth2 免登</div>
+                <div style="font-size: 15px; font-weight: 700; margin-top: 2px;">12 月经营毛利与应收未收总览</div>
+              </div>
+              <div style="padding: 12px; font-size: 12.5px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                  <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px;">
+                    <div style="color: #64748b; font-size: 11.5px;">本月折本币总毛利</div>
+                    <div style="color: #15803d; font-size: 16px; font-weight: 700; margin-top: 2px;">¥ 186,420</div>
+                    <div style="color: #64748b; font-size: 11px;">毛利率 21.4% · 在途 38 票</div>
+                  </div>
+                  <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px;">
+                    <div style="color: #64748b; font-size: 11.5px;">应收未收总敞口</div>
+                    <div style="color: #2563eb; font-size: 16px; font-weight: 700; margin-top: 2px;">¥ 412,800</div>
+                    <div style="color: #b45309; font-size: 11px;">回款率 74.2% · 61天+ ¥5.8万</div>
+                  </div>
+                </div>
+                <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                  <div style="font-weight: 700; margin-bottom: 6px;">应收账龄分桶（0-30 / 31-60 / 61+天）</div>
+                  <div style="display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-bottom: 6px;">
+                    <div style="width: 55%; background: #3b82f6;"></div>
+                    <div style="width: 30%; background: #f59e0b;"></div>
+                    <div style="width: 15%; background: #ef4444;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569;">
+                    <span>0-30天 ¥22.7万</span>
+                    <span>31-60天 ¥12.7万</span>
+                    <span style="color: #dc2626; font-weight: 600;">61天+ ¥5.8万</span>
+                  </div>
+                </div>
+                <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px;">
+                  <div style="font-weight: 700; margin-bottom: 6px;">超期重点催收客户（点开即转发 PDF 对账单）</div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed #e2e8f0;">
+                    <span><strong>远洋家居贸易</strong> · <span style="color: #dc2626;">超期 68 天</span></span>
+                    <span class="badge badge-brand">对账单 PDF ↗</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 0 0;">
+                    <span><strong>宁波宏达进出口</strong> · <span style="color: #b45309;">超期 34 天</span></span>
+                    <span class="badge badge-brand">对账单 PDF ↗</span>
+                  </div>
+                </div>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid #cbd5e1; background: #fff; text-align: center; padding: 8px 0; font-size: 12px; font-weight: 600;">
+                <span style="color: #64748b;">待我审批 (2)</span>
+                <span style="color: #2563eb;">经营报表 ●</span>
+                <span style="color: #64748b;">四截预警 (3)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12. DEPLOYMENT & ENV MATRIX -->
+    <section id="deploy">
+      <h2>12. 生产环境变量与一键平滑升级（Environment &amp; Rollout）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>环境变量名</th>
+              <th>2C4G 推荐值</th>
+              <th>4C8G 推荐值</th>
+              <th>安全与架构作用</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>DOMAIN</code> / <code>PUBLIC_BASE_URL</code></td>
+              <td colspan="2"><code>erp.your-company.com</code> / <code>https://erp.your-company.com</code></td>
+              <td>直接 HTTPS 证书自动签发域名，及四大 IM 平台 OAuth2 免登与审批卡片深链基址。</td>
+            </tr>
+            <tr>
+              <td><code>TEAM_MODE</code></td>
+              <td><code>single</code></td>
+              <td><code>single</code></td>
+              <td>启用单团队精简协同模式，隐藏多组配置噪音。</td>
+            </tr>
+            <tr>
+              <td><code>PG_MAX_CONNECTIONS</code> / <code>DB_POOL_MAX</code></td>
+              <td><code>80</code> / <code>20</code></td>
+              <td><code>120</code> / <code>30</code></td>
+              <td>对齐数据库与连接池水位，配合事务透传彻底消除连接池饥饿死锁。</td>
+            </tr>
+            <tr>
+              <td><code>PG_SHARED_BUFFERS</code> / <code>PG_EFFECTIVE_CACHE_SIZE</code></td>
+              <td><code>384MB</code> / <code>1152MB</code></td>
+              <td><code>768MB</code> / <code>2304MB</code></td>
+              <td>充分释放 4G/8G 服务器内存缓存热表索引。</td>
+            </tr>
+            <tr>
+              <td><code>JWT_EXPIRES_IN</code> / <code>INTRANET_JWT_EXPIRES_IN</code></td>
+              <td colspan="2">公网 <code>15m</code> / 可信内网 <code>8h</code>（配合 <code>FORCE_2FA_ROLES=admin,finance,manager</code>）</td>
+              <td>外网严格短令牌 + 强制 TOTP；办公室内网免登录 2FA 且全天不掉线，跨区漫游自动补验。</td>
+            </tr>
+            <tr>
+              <td><code>INTRANET_CIDRS</code></td>
+              <td colspan="2">如 <code>192.168.1.0/24,10.0.0.0/8,&lt;办公室固定宽带公网IP&gt;/32</code></td>
+              <td>显式声明可信办公内网网段（代码强校验拒绝填入 Docker 网桥 <code>172.16.0.0/12</code> 防止公网反代流量误判）。</td>
+            </tr>
+            <tr>
+              <td><code>INTEGRATION_SECRET</code> / <code>BACKUP_ENCRYPT_KEY</code></td>
+              <td colspan="2">两把独立 32 字节高熵随机密钥（密码管理器离线备份一份）</td>
+              <td>分别加密数据库内的四大 IM 平台 <code>AppSecret</code>，以及上传公有云前的 <code>.tar.gz.enc</code> 备份包。</td>
+            </tr>
+            <tr>
+              <td><code>OPS_SYNC_S3_ENDPOINT</code> / <code>BUCKET</code> / <code>KEY</code></td>
+              <td colspan="2">OSS / COS / S3 只写（PutObject Only）子账号凭证</td>
+              <td>每日 02:00 异地加密容灾，防黑客或勒索病毒删除云端历史备份。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 13. QA & PENETRATION VALIDATION -->
+    <section id="qa">
+      <h2>13. 并发压测、防黑客攻防与移动联调矩阵（QA &amp; Security Validation）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>测试维度</th>
+              <th>用例与脚本</th>
+              <th>硬性通过门禁</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>死锁高压与数据库约束测试</strong></td>
+              <td><code>tests/concurrencyDeadlock.test.js</code> &amp; <code>tests/dbSchemaIntegrity.test.js</code>：① 低压连接池（<code>pool.max=4</code>）下 20 并发水单核销、批量创建 15 条费用（验证 <code>beforeCreate</code> 钩子不额外抢池连接）及交叉开票/放单；② 验证单票录入 12 个集装箱回写不溢出；③ 验证软删除发票后重建同号成功、尝试物理删除含费用的 <code>Order</code> 被 <code>RESTRICT</code> 拦截、水单核销落库 <code>PaymentAllocations</code> 并可反核销回退。</td>
+              <td>0 连接池超时、0 <code>40P01</code> 死锁；12 箱汇总正常落库；物理删含费订单 100% 报错阻断；水单分配与反核销后主表余额与明细 100% 守恒；<code>EXPLAIN</code> 验证箱号尾号 <code>%1005%</code> 命中 <code>pg_trgm</code> GIN 索引。</td>
+            </tr>
+            <tr>
+              <td><strong>防黑客攻防与内外网防伪造回归</strong></td>
+              <td><code>tests/antiHackerSecurity.test.js</code>：① 外部扫 3000/5432 端口；② 公网请求伪造 <code>X-Forwarded-For: 192.168.1.8</code> 或 <code>X-Network-Zone: intranet</code> 企图绕过 2FA，以及验证 Docker 网桥 <code>172.18.0.1</code> 不会被误判为内网；③ 将内网免 2FA 签发的 Token 拿到公网 IP 请求接口；④ 重放旧 <code>ft_refresh</code> Cookie、把 EXE 改名 <code>.pdf</code> 上传、无动态码改公司美金收款账号。</td>
+              <td>公网伪造头 100% 仍判定为 <code>public</code> 并强制拦截校验 2FA；内网 Token 漫游到公网立即触发 Step-Up 401 补验；内网真实办公 IP 登录免 2FA 且连续并发不误封办公室 IP；伪造文件魔数与无动态码改收款账号 100% 阻断。</td>
+            </tr>
+            <tr>
+              <td><strong>四端移动协同回归</strong></td>
+              <td><code>tests/imIntegration.test.js</code>：模拟企微/微信插件/钉钉/飞书 OAuth2 免登、伪造签名回调、重复 <code>eventId</code> 回调、双经理并发点卡片批同一笔放单。</td>
+              <td>伪造回调 100% 401；陌生未绑定号 100% 403；申请人自审 100% 403；双经理并发仅 1 人成功且卡片原地更新；<code>/m/reports</code> 金额与 PC 看板误差 &le; 0.01。</td>
+            </tr>
+            <tr>
+              <td><strong>加密容灾演练</strong></td>
+              <td>执行 <code>ops-daily.js</code> 生成 <code>.tar.gz.enc</code> 上传对象存储，拉回在演练库执行 <code>restore.js</code> 解密还原。</td>
+              <td>错误密钥无法解密（GCM Tag 校验拦截），正确密钥 100% 完整还原数据库与单证附件。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 14. ACCEPTANCE & ROLLBACK -->
+    <section id="acceptance">
+      <h2>14. 总体完工定义与三分钟回滚预案（Acceptance &amp; Rollback）</h2>
+      <ul>
+        <li><strong>完工标准（DoD）：</strong>四容器 `docker compose up -d` 全绿 `healthy`；直接 HTTPS 证书有效且 SSL Labs 评级达 A+；常规请求鉴权 0 查库；六层防黑客攻防测试、死锁压测、加密备份恢复演练、以及团队主力 IM 平台的手机免登审批放单与掌上毛利报表实机验收全部通过。</li>
+        <li><strong>低风险回滚（&lt; 3 分钟）：</strong>所有数据库变更为纯增量索引与新增表/扩展列，v1.0 旧镜像可直接兼容运行；任何异常均可一键切回升级前 `IMAGE_TAG` 重启，或通过 `AUTH_CACHE_TTL_MS=0`、`TEAM_MODE=multi` 独立热关单个特性开关。</li>
+      </ul>
+    </section>
+
+    <!-- 15. HANDOFF -->
+    <section id="handoff">
+      <h2>15. 研发落地文件交接总清单（Implementation Handoff Checklist）</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>后端、安全与多容器编排（Backend &amp; Infra）</h4>
+          <ul>
+            <li><code>backend/src/services/{periodGuard,numberingService,dataRetention}.js</code> &amp; <code>models/{FinanceRecord,Order,BillOfLading,Invoice,DebitNote,PaymentAllocation}.js</code>（全链路含 <code>beforeCreate</code> 钩子透传 <code>transaction</code>、新增水单核销明细模型、<code>JSONB/TEXT</code> 类型升级及 7 天死会话自动清理）</li>
+            <li><code>backend/src/domains/finance/{receiptService,paymentController,financeController,invoiceController}.js</code> &amp; <code>controllers/batchController.js</code>（统一收敛至 <code>withOrdersLock + id ASC</code>、水单核销写入 <code>PaymentAllocations</code> 及支持反核销）</li>
+            <li><code>backend/src/domains/order/releaseService.js</code>（<code>ORDER BY id ASC</code> + 待审触发四端 IM 卡片推送）</li>
+            <li><code>backend/src/core/ttlCache.js</code>、<code>middleware/{networkZone,auth,dataScope}.js</code>（内外网双区防伪造识别 + 30s 鉴权缓存 + <code>TEAM_MODE=single</code> + 外网强制 2FA / 内网免打扰与跨区漫游补验 + <code>requireReauth</code>）</li>
+            <li><code>backend/src/auth/sessionIssuer.js</code> &amp; <code>controllers/authController.js</code>（可信 <code>req.ip</code>、15m JWT、Refresh 重放熔断、跨账号防喷洒、在线设备管理）</li>
+            <li><code>backend/src/utils/fileMagic.js</code> &amp; <code>controllers/{documentController,customerAttachmentController,backupController}.js</code>（二进制文件头魔数校验 + 前置鉴权防占盘）</li>
+            <li><code>backend/src/controllers/companyController.js</code>（修改公司收款银行账号强制 TOTP 二次复核 + 群红色告警）</li>
+            <li><code>backend/src/integrations/im/{imManager,wecomProvider,dingtalkProvider,feishuProvider,wechatMpProvider,imRoutes}.js</code>（四大协同平台免登、推送与回调验签）</li>
+            <li><code>backend/src/controllers/dashboardController.js</code> &amp; <code>services/fclAlertScheduler.js</code>（SQL 聚合 + 四截晨报 + 经营简报）</li>
+            <li><code>backend/src/controllers/{customerController,supplierController}.js</code> &amp; <code>models/{Customer,Contact,CustomerBlParty,Supplier,FeeTemplate}.js</code>（修复混币种与 N+1 Bug、提单收发通模板、三级信控、多职能联系人、沉睡雷达、供应商银行账号/360° 应付总览/协议成本带出/客商一体 AR-AP 轧差）</li>
+            <li><code>backend/migrations/0005-v1.1-single-team-upgrade.js</code>（数据库深度优化 + <code>PaymentAllocations</code> + IM 协同表 + CRM/SRM 专业化扩展列与 <code>CustomerBlParties</code>）</li>
+            <li><code>backend/scripts/{ops-daemon,ops-daily,restore,host-harden}.js/.sh</code>（独立运维守护 + AES-256 备份加解密 + S3/OSS 直传 + 宿主机 SSH/Fail2ban 加固）</li>
+            <li><code>frontend/{Caddyfile,nginx.conf}</code>、<code>docker-compose.yml</code> &amp; <code>.env.example</code>（直接 HTTPS + <code>app-net/db-net</code> 双网隔离 + <code>cap_drop: ALL</code>）</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>前端管理台、手机端 <code>/m/*</code> 与自动化测试（Frontend &amp; QA）</h4>
+          <ul>
+            <li><code>frontend/src/layouts/MobileLayout.vue</code>（手机端底部三栏工作台骨架 + 四平台 WebView 自动免登引导）</li>
+            <li><code>frontend/src/views/mobile/{MobileApprovals,MobileReports,MobileAlerts}.vue</code>（远程放单特批 + 掌上毛利/账龄报表 + 对账单 PDF 预览转发 + 四截速览）</li>
+            <li><code>frontend/src/views/system/SystemManage.vue</code>（移除 4 个死链页签、新增「协同平台与自动预警」页签、补齐「防黑客策略与在线设备秒踢」面板及高敏操作 TOTP 复核弹窗）</li>
+            <li><code>frontend/src/router/index.js</code> &amp; <code>api/{im,system,auth}.js</code></li>
+            <li><code>backend/tests/{concurrencyDeadlock,dbSchemaIntegrity,antiHackerSecurity,imIntegration,fclAlertScheduler}.test.js</code></li>
+            <li><code>frontend/tests/{systemManage,mobileWorkspace}.test.js</code></li>
+          </ul>
+          <p style="margin-top: 12px; font-size: 12.5px; color: var(--text-secondary);">
+            <strong>发版前一键全绿校验：</strong><br/>
+            <code>node backend/scripts/validate-routes.js</code><br/>
+            <code>npm --prefix backend run test &amp;&amp; npm --prefix backend run lint</code><br/>
+            <code>npm --prefix frontend run build &amp;&amp; npm --prefix frontend run test &amp;&amp; npm --prefix frontend run lint</code>
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>

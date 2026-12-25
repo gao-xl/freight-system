@@ -15,12 +15,18 @@ const NumberSegment = sequelize.define(
     endSeq: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0 }, // 结束序号（0=不设上限）
     digit: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 8 }, // 序号位数（补齐前导零）
     enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    resetPolicy: {
+      type: DataTypes.ENUM('none', 'yearly'),
+      allowNull: false,
+      defaultValue: 'none',
+    },
+    fiscalYear: { type: DataTypes.INTEGER, allowNull: true },
     remark: { type: DataTypes.STRING(255) },
     groupId: { type: DataTypes.INTEGER }, // 数据隔离：归属小组（0/空=全局共享号段）
   },
   {
     timestamps: true,
-    indexes: [{ fields: ['bizType'] }, { unique: true, fields: ['bizType', 'prefix'] }],
+    indexes: [{ fields: ['bizType'] }, { fields: ['bizType', 'prefix'] }],
   }
 );
 

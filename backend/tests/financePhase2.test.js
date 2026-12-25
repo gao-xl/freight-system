@@ -48,18 +48,14 @@ test('FinanceRecord.resolveLocalAmount: 缺少汇率直接抛 HTTP 400（禁止�
 test('锁费防护：locked 费用禁止普通操作员修改，允许解锁权限角色', async () => {
   const lockedFee = { id: 1, feeStatus: 'locked' };
   await assert.rejects(
-    assertFeeUnlockedForUser(
-      { user: { id: 10, role: 'operator' } },
-      lockedFee,
-      { hasPermission: async () => false }
-    ),
+    assertFeeUnlockedForUser({ user: { id: 10, role: 'operator' } }, lockedFee, {
+      hasPermission: async () => false,
+    }),
     { status: 403 }
   );
-  await assertFeeUnlockedForUser(
-    { user: { id: 11, role: 'finance' } },
-    lockedFee,
-    { hasPermission: async () => true }
-  );
+  await assertFeeUnlockedForUser({ user: { id: 11, role: 'finance' } }, lockedFee, {
+    hasPermission: async () => true,
+  });
   await assert.rejects(
     assertFeeStatusTransitionAllowed(
       { user: { id: 10, role: 'operator' } },
@@ -89,7 +85,14 @@ test('放单锁定防护：approved/delivered 订单禁止新增、上调或删�
       assertOrderNotReleaseLocked(
         approvedOrder,
         'update',
-        { id: 2, direction: 'receivable', amount: 1000, paidAmount: 1000, currency: 'USD', status: 'paid' },
+        {
+          id: 2,
+          direction: 'receivable',
+          amount: 1000,
+          paidAmount: 1000,
+          currency: 'USD',
+          status: 'paid',
+        },
         { amount: 1200 }
       ),
     { status: 409 }
@@ -103,7 +106,10 @@ test('core/orderLock.withOrdersLock: 多单并发强制按 orderId 升序加排�
   await withOrdersLock(
     [30, 10, 20, 10],
     async (_t, orders) => {
-      assert.deepEqual(orders.map((o) => o.id), [10, 20, 30]);
+      assert.deepEqual(
+        orders.map((o) => o.id),
+        [10, 20, 30]
+      );
     },
     {
       withTransaction: (fn) => fn({ LOCK: { UPDATE: 'UPDATE' } }),

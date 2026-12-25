@@ -6,7 +6,7 @@
  * 运行：node scripts/check-env.js
  *
  * 逐项检查（与 docs-site/docs/deploy/docker.md「首次部署检查清单」一一对应）：
- *   1. Node 运行时 >= 18
+ *   1. Node 运行时 >= 22
  *   2. Docker 已安装且守护进程运行（docker info）
  *   3. docker compose version 可用
  *   4. 端口 3000 / 5175 / 8080 空闲
@@ -94,10 +94,10 @@ function checkNode() {
   const major = parseInt(v.replace('v', '').split('.')[0], 10);
   return {
     key: 'node',
-    label: 'Node 运行时 >= 18',
-    ok: major >= 18,
+    label: 'Node 运行时 >= 22',
+    ok: major >= 22,
     detail: `当前 ${v}（主版本 ${major}）`,
-    fix: '请安装 Node 18 及以上版本：https://nodejs.org（建议使用 LTS）',
+    fix: '请安装 Node 22 LTS 及以上版本：https://nodejs.org（建议使用 LTS）',
   };
 }
 

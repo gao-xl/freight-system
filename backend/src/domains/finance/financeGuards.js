@@ -81,8 +81,16 @@ function assertOrderNotReleaseLocked(order, action, rec = null, body = null) {
     const reopenedPaidStatus =
       rec.status === 'paid' && body?.status != null && body.status !== 'paid';
 
-    if (nextAmt > oldAmt + 0.001 || nextPaid < oldPaid - 0.001 || currencyChanged || reopenedPaidStatus) {
-      throw reject('订单已批准放单或已交付，禁止上调应收、调低已收或变更币种/状态，请先撤销放单批准', 409);
+    if (
+      nextAmt > oldAmt + 0.001 ||
+      nextPaid < oldPaid - 0.001 ||
+      currencyChanged ||
+      reopenedPaidStatus
+    ) {
+      throw reject(
+        '订单已批准放单或已交付，禁止上调应收、调低已收或变更币种/状态，请先撤销放单批准',
+        409
+      );
     }
   }
 }

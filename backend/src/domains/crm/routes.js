@@ -4,6 +4,7 @@ const router = require('express').Router();
 const { guard } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { uploadMemory } = require('../../middleware/upload');
+const { enforceUploadedFileMagic } = require('../../utils/fileMagic');
 const S = require('../../validation/schemas');
 const customerController = require('../../controllers/customerController');
 const customerAttachment = require('../../controllers/customerAttachmentController');
@@ -13,12 +14,15 @@ const supplierController = require('../../controllers/supplierController');
 const cg = (...args) => guard('customer', ...args);
 router.get('/customers', cg('read'), customerController.list);
 router.get('/customers/stats', cg('read'), customerController.stats);
+router.get('/customers/check-duplicate', cg('read'), customerController.checkDuplicate);
+router.get('/customers/dormant', cg('read'), customerController.dormantCustomers);
 router.get('/customers/pending-follows', cg('read'), customerController.pendingFollows);
 router.get('/customers/import-template', cg('read'), customerController.importTemplate);
 router.post(
   '/customers/import',
   cg('create'),
   uploadMemory.single('file'),
+  enforceUploadedFileMagic,
   customerController.importExcel
 );
 router.post('/customers/batch-delete', cg('delete'), customerController.batchRemove);
@@ -26,6 +30,8 @@ router.post('/customers/batch-update', cg('update'), customerController.batchUpd
 // 子资源静态前缀先于 /customers/:id 注册
 router.put('/customers/contacts/:contactId', cg('update'), customerController.updateContact);
 router.delete('/customers/contacts/:contactId', cg('delete'), customerController.removeContact);
+router.put('/customers/bl-parties/:partyId', cg('update'), customerController.updateBlParty);
+router.delete('/customers/bl-parties/:partyId', cg('delete'), customerController.removeBlParty);
 router.get('/customers/attachments/:id/download', cg('read'), customerAttachment.download);
 router.delete('/customers/attachments/:id', cg('delete'), customerAttachment.remove);
 router.put(
@@ -38,6 +44,9 @@ router.delete('/customers/follows/:followId', cg('delete'), customerController.r
 
 router.post('/customers/:id/restore', cg('update'), customerController.restore);
 router.get('/customers/:id/overview', cg('read'), customerController.overview);
+router.get('/customers/:id/netting', cg('read'), customerController.netting);
+router.get('/customers/:id/bl-parties', cg('read'), customerController.listBlParties);
+router.post('/customers/:id/bl-parties', cg('update'), customerController.createBlParty);
 router.get('/customers/:id/credit-summary', cg('read'), customerController.creditSummary);
 router.get('/crm/customers/:id/credit-summary', cg('read'), customerController.creditSummary);
 router.get('/customers/:id/contacts', cg('read'), customerController.listContacts);
@@ -47,6 +56,7 @@ router.post(
   '/customers/:id/attachments',
   cg('update'),
   customerAttachment.upload.single('file'),
+  enforceUploadedFileMagic,
   customerAttachment.create
 );
 router.get('/customers/:id/follows', cg('read'), customerController.listFollows);
@@ -69,11 +79,13 @@ router.post(
   '/suppliers/import',
   sg('create'),
   uploadMemory.single('file'),
+  enforceUploadedFileMagic,
   supplierController.importExcel
 );
 router.post('/suppliers/batch-delete', sg('delete'), supplierController.batchRemove);
 router.post('/suppliers/batch-update', sg('update'), supplierController.batchUpdate);
 router.post('/suppliers/:id/restore', sg('update'), supplierController.restore);
+router.get('/suppliers/:id/overview', sg('read'), supplierController.overview);
 router.get('/suppliers/:id', sg('read'), supplierController.get);
 router.post('/suppliers', sg('create'), validate(S.supplierCreate), supplierController.create);
 router.put('/suppliers/:id', sg('update'), validate(S.supplierUpdate), supplierController.update);

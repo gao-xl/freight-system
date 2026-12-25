@@ -6,6 +6,7 @@ const config = require('../config');
 const { User, Session } = require('../models');
 const { getPermissions } = require('../services/permissionService');
 const twoFactorService = require('../services/twoFactorService');
+const { getCachedAuth, setCachedAuth } = require('../services/authContextCache');
 const { logger } = require('../utils/logger');
 
 // P1 加固：固定 JWT 算法并声明 issuer/audience，杜绝算法混淆注入
@@ -28,16 +29,37 @@ async function authRequired(req, res, next) {
         issuer: JWT_ISSUER,
         audience: JWT_AUDIENCE,
       });
-      // D8：每次请求校验用户存在/启用 + tokenVersion 匹配（改密/禁用后旧 token 即刻失效）
-      const userQuery = User.findByPk(decoded.id, {
-        attributes: ['id', 'status', 'tokenVersion', 'customerId', 'mustChangePassword'],
-      });
-      // M3：access token 携带 sid，校验对应会话未被端线下线撤销/过期（无 sid 的存量 token 跳过此检查，平滑过渡）
-      const sessionQuery = decoded.sid
-        ? Session.findByPk(decoded.sid, { attributes: ['revokedAt', 'expiresAt'] })
-        : Promise.resolve(null);
-      const [user, session] = await Promise.all([userQuery, sessionQuery]);
-      // 旧 token 无 ver 按 0 处理，与 tokenVersion 默认 0 兼容，存量会话平滑过渡
+      const sid = decoded.sid || null;
+      let cached = getCachedAuth(decoded.id, sid);
+      let user = cached?.user || null;
+      let session = cached?.session || null;
+
+      if (!cached) {
+        const userQuery = User.findByPk(decoded.id, {
+          attributes: [
+            'id',
+            'status',
+            'role',
+            'tokenVersion',
+            'customerId',
+            'mustChangePassword',
+            'twoFactorEnabled',
+            'twoFactorType',
+          ],
+        });
+        const sessionQuery = sid
+          ? Session.findByPk(sid, {
+              attributes: ['id', 'revokedAt', 'expiresAt', 'zone', 'mfaVerified'],
+            })
+          : Promise.resolve(null);
+        const [dbUser, dbSession] = await Promise.all([userQuery, sessionQuery]);
+        user = dbUser ? dbUser.toJSON() : null;
+        session = dbSession ? dbSession.toJSON() : null;
+        if (user) {
+          setCachedAuth(decoded.id, sid, { user, session });
+        }
+      }
+
       const sessionInvalid =
         !!session &&
         (!!session.revokedAt || (session.expiresAt && new Date(session.expiresAt) < new Date()));
@@ -49,13 +71,60 @@ async function authRequired(req, res, next) {
       ) {
         return res.status(401).json({ code: 401, message: '凭证无效，请重新登录' });
       }
-      // U1 深挖修复：JWT 不含 customerId，需以 DB 为准合并进 req.user，否则门户接口永远拿不到客户档案
+
+      // 跨区会话漫游防护：在内网免 2FA 签发的会话若被拿到公网环境调用，且该用户需 2FA，立即拦截要求补验
+      const currentZone = req.networkZone || 'public';
+      const tokenZone = session?.zone || decoded.zone || 'public';
+      const mfaDone = !!(session?.mfaVerified || decoded.mfa);
+      if (
+        currentZone === 'public' &&
+        tokenZone === 'intranet' &&
+        !mfaDone &&
+        (await twoFactorService.needs2fa(user))
+      ) {
+        return res.status(401).json({
+          code: 401,
+          stepUp2faRequired: true,
+          message: '内网免检会话已切换至公网网络，请重新登录并完成二次验证',
+        });
+      }
+
+      // 公网生产高权角色强制绑定 2FA：系统开启 2FA 时未绑定者仅可访问绑定与会话退出端点
+      if (
+        currentZone === 'public' &&
+        config.isProd &&
+        Array.isArray(config.force2faRoles) &&
+        config.force2faRoles.includes(user.role || decoded.role) &&
+        !user.twoFactorEnabled
+      ) {
+        const settings = await twoFactorService.getSecuritySettings();
+        if (settings && settings.enabled) {
+          const reqPath = String(req.originalUrl || req.path || '').split('?')[0];
+          const setupAllowed =
+            /^\/api\/auth\/2fa\//.test(reqPath) ||
+            [
+              '/api/auth/me',
+              '/api/auth/logout',
+              '/api/auth/logout-all',
+              '/api/auth/change-password',
+            ].includes(reqPath);
+          if (!setupAllowed) {
+            return res.status(403).json({
+              code: 403,
+              mustSetup2fa: true,
+              message: '管理员/财务公网登录必须先绑定二次验证后才能访问业务接口',
+            });
+          }
+        }
+      }
+
       req.user = {
         ...decoded,
+        role: user.role || decoded.role,
         customerId: user.customerId ?? decoded.customerId ?? null,
         mustChangePassword: !!user.mustChangePassword,
       };
-      req.sessionId = decoded.sid || null;
+      req.sessionId = sid;
       req.authType = 'jwt';
       return next();
     } catch (e) {
@@ -88,21 +157,42 @@ function requireRole(...roles) {
 // 服务端强制首登改密（API Key 认证的 req.user 不带 mustChangePassword，不受影响）。
 function forcePasswordChange(req, res, next) {
   if (req.user && req.user.mustChangePassword) {
-    // 白名单：改密/登出/本人信息/会话/刷新，外加 onboarding 引导与能力探测（首登初始化所需）
-    const whitelist = [
-      'change-password',
-      'logout',
-      'logout-all',
-      'me',
-      'sessions',
-      'refresh',
-      'status',
-      'wizard/done',
-      'demo-data',
-      'capabilities',
-    ];
-    const requestPath = req.path.split('?')[0];
-    const allowed = whitelist.some((w) => requestPath.endsWith(w));
+    // 精确白名单路径（防止 endsWith('status') 误放行 /orders/batch-status、/documents/:id/status 等业务端点）
+    const exactAllowed = new Set([
+      '/api/auth/change-password',
+      '/api/auth/logout',
+      '/api/auth/logout-all',
+      '/api/auth/me',
+      '/api/auth/sessions',
+      '/api/auth/refresh',
+      '/api/onboarding/status',
+      '/api/onboarding/wizard/done',
+      '/api/onboarding/demo-data',
+      '/api/system/capabilities',
+      '/api/capabilities',
+      '/auth/change-password',
+      '/auth/logout',
+      '/auth/logout-all',
+      '/auth/me',
+      '/auth/sessions',
+      '/auth/refresh',
+      '/onboarding/status',
+      '/onboarding/wizard/done',
+      '/onboarding/demo-data',
+      '/system/capabilities',
+      '/capabilities',
+    ]);
+    const rawPath = String(req.originalUrl || req.path || '')
+      .split('?')[0]
+      .replace(/\/+$/, '');
+    const relPath = String(req.path || '')
+      .split('?')[0]
+      .replace(/\/+$/, '');
+    const allowed =
+      exactAllowed.has(rawPath) ||
+      exactAllowed.has(relPath) ||
+      /^\/api\/auth\/sessions\/[^/]+$/.test(rawPath) ||
+      /^\/auth\/sessions\/[^/]+$/.test(relPath);
     if (!allowed) {
       return res.status(403).json({ code: 403, message: '请先修改初始密码后再继续操作' });
     }

@@ -9,9 +9,7 @@
             >共 <strong class="tabular-nums">{{ total }}</strong> 份单据</span
           >
         </div>
-        <p class="page-desc">
-          提单 (B/L)、装箱单、发票等全套海空运物流单证的电子化归档与状态流转
-        </p>
+        <p class="page-desc">提单 (B/L)、装箱单、发票等全套海空运物流单证的电子化归档与状态流转</p>
       </div>
       <div class="header-actions">
         <el-button

@@ -1,50 +1,11 @@
 'use strict';
 
+const { buildPermissions, buildRoles, buildRolePermissionMap } = require('../src/seedData/rbac');
 const {
-  buildPermissions,
-  buildRoles,
-  buildRolePermissionMap,
-} = require('../src/seedData/rbac');
-
-const DEFAULT_FLOW_NODES = [
-  // 出口 FCL 节点
-  { bizType: 'export', nodeCode: 'booked', nodeName: '订舱', sort: 10, required: true, enabled: true },
-  { bizType: 'export', nodeCode: 'gate_in', nodeName: '进港', sort: 20, required: true, enabled: true },
-  { bizType: 'export', nodeCode: 'customs', nodeName: '报关', sort: 30, required: true, enabled: true },
-  { bizType: 'export', nodeCode: 'loaded', nodeName: '装船', sort: 40, required: true, enabled: true },
-  { bizType: 'export', nodeCode: 'arrived', nodeName: '到港', sort: 50, required: false, enabled: true },
-  { bizType: 'export', nodeCode: 'cleared', nodeName: '清关', sort: 60, required: false, enabled: true },
-  { bizType: 'export', nodeCode: 'delivered', nodeName: '送达', sort: 70, required: false, enabled: true },
-  // 进口 FCL 节点
-  { bizType: 'import', nodeCode: 'booked', nodeName: '订舱', sort: 10, required: true, enabled: true },
-  { bizType: 'import', nodeCode: 'arrived', nodeName: '到港', sort: 20, required: true, enabled: true },
-  { bizType: 'import', nodeCode: 'customs', nodeName: '报关', sort: 30, required: true, enabled: true },
-  { bizType: 'import', nodeCode: 'cleared', nodeName: '清关', sort: 40, required: true, enabled: true },
-  { bizType: 'import', nodeCode: 'delivered', nodeName: '送达', sort: 50, required: false, enabled: true },
-];
-
-const DEFAULT_PORTS = [
-  { code: 'CNTAO', name: '青岛港', country: 'CN', enabled: true, sort: 10, remark: 'Qingdao' },
-  { code: 'CNSHA', name: '上海港', country: 'CN', enabled: true, sort: 20, remark: 'Shanghai' },
-  { code: 'CNNGB', name: '宁波港', country: 'CN', enabled: true, sort: 30, remark: 'Ningbo' },
-  { code: 'CNSZX', name: '深圳港', country: 'CN', enabled: true, sort: 40, remark: 'Shenzhen' },
-  { code: 'CNXMN', name: '厦门港', country: 'CN', enabled: true, sort: 50, remark: 'Xiamen' },
-  { code: 'CNTXG', name: '天津新港', country: 'CN', enabled: true, sort: 60, remark: 'Tianjin Xingang' },
-  { code: 'USLAX', name: '洛杉矶', country: 'US', enabled: true, sort: 70, remark: 'Los Angeles' },
-  { code: 'USLGB', name: '长滩', country: 'US', enabled: true, sort: 80, remark: 'Long Beach' },
-  { code: 'NLRTM', name: '鹿特丹', country: 'NL', enabled: true, sort: 90, remark: 'Rotterdam' },
-  { code: 'DEHAM', name: '汉堡', country: 'DE', enabled: true, sort: 100, remark: 'Hamburg' },
-  { code: 'SGSIN', name: '新加坡', country: 'SG', enabled: true, sort: 110, remark: 'Singapore' },
-  { code: 'JPTYO', name: '东京', country: 'JP', enabled: true, sort: 120, remark: 'Tokyo' },
-];
-
-const BASE_EXCHANGE_RATES = [
-  { baseCurrency: 'USD', targetCurrency: 'CNY', rate: 7.2 },
-  { baseCurrency: 'EUR', targetCurrency: 'CNY', rate: 7.8 },
-  { baseCurrency: 'HKD', targetCurrency: 'CNY', rate: 0.92 },
-  { baseCurrency: 'JPY', targetCurrency: 'CNY', rate: 0.048 },
-  { baseCurrency: 'GBP', targetCurrency: 'CNY', rate: 9.1 },
-];
+  DEFAULT_FLOW_NODES,
+  DEFAULT_PORTS,
+  BASE_EXCHANGE_RATES,
+} = require('../src/seedData/referenceData');
 
 module.exports = {
   async up(queryInterface, Sequelize) {
@@ -111,9 +72,9 @@ module.exports = {
       { type: QueryTypes.SELECT }
     );
     const nodeSet = new Set(existingNodes.map((n) => `${n.bizType}:${n.nodeCode}`));
-    const newNodes = DEFAULT_FLOW_NODES
-      .filter((n) => !nodeSet.has(`${n.bizType}:${n.nodeCode}`))
-      .map((n) => ({ ...n, createdAt: now, updatedAt: now }));
+    const newNodes = DEFAULT_FLOW_NODES.filter(
+      (n) => !nodeSet.has(`${n.bizType}:${n.nodeCode}`)
+    ).map((n) => ({ ...n, createdAt: now, updatedAt: now }));
     if (newNodes.length) await qi.bulkInsert('FlowNodes', newNodes);
 
     // 3. 幂等预置常见海运港口主数据
@@ -122,9 +83,9 @@ module.exports = {
     });
     const portCodes = new Set(existingPorts.map((p) => p.code));
     const portNames = new Set(existingPorts.map((p) => p.name));
-    const newPorts = DEFAULT_PORTS
-      .filter((p) => !portCodes.has(p.code) && !portNames.has(p.name))
-      .map((p) => ({ ...p, createdAt: now, updatedAt: now }));
+    const newPorts = DEFAULT_PORTS.filter(
+      (p) => !portCodes.has(p.code) && !portNames.has(p.name)
+    ).map((p) => ({ ...p, createdAt: now, updatedAt: now }));
     if (newPorts.length) await qi.bulkInsert('PortMasters', newPorts);
 
     // 4. 幂等预置当期基础汇率
@@ -135,9 +96,9 @@ module.exports = {
     const rateSet = new Set(
       existingRates.map((r) => `${r.baseCurrency}:${r.targetCurrency}:${r.rateDate}`)
     );
-    const newRates = BASE_EXCHANGE_RATES
-      .filter((r) => !rateSet.has(`${r.baseCurrency}:${r.targetCurrency}:${monthStart}`))
-      .map((r) => ({ ...r, rateDate: monthStart, createdAt: now, updatedAt: now }));
+    const newRates = BASE_EXCHANGE_RATES.filter(
+      (r) => !rateSet.has(`${r.baseCurrency}:${r.targetCurrency}:${monthStart}`)
+    ).map((r) => ({ ...r, rateDate: monthStart, createdAt: now, updatedAt: now }));
     if (newRates.length) await qi.bulkInsert('ExchangeRates', newRates);
   },
 

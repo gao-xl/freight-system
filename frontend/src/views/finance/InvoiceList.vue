@@ -8,7 +8,8 @@
         <span class="metric-badge">总发票 {{ total }} 张</span>
       </div>
       <span class="page-desc"
-        >销项应收发票 / 进项应付发票 · 税额自动勾稽 · 数电票一键对接 · 原生打印</span
+        >销项应收发票 / 进项应付发票 · 中国增值税数电票（专/普）· 跨订单合拆票 · 双向 Excel /
+        税局导入导出 · API 自动开具 · 红冲归档</span
       >
     </div>
 
@@ -52,9 +53,55 @@
             :value="k"
           />
         </el-select>
+        <el-select
+          v-model="query.vatStatus"
+          placeholder="数电票状态"
+          clearable
+          style="width: 130px"
+          @change="load(1)"
+        >
+          <el-option
+            v-for="(v, k) in VAT_STATUS"
+            :key="k"
+            :label="v.text"
+            :value="k"
+          />
+        </el-select>
+        <el-select
+          v-model="query.vatInvoiceType"
+          placeholder="数电票种"
+          clearable
+          style="width: 120px"
+          @change="load(1)"
+        >
+          <el-option
+            label="数电专票"
+            value="vat_special"
+          />
+          <el-option
+            label="数电普票"
+            value="vat_normal"
+          />
+        </el-select>
+        <el-select
+          v-model="query.invoiceKind"
+          placeholder="蓝/红字"
+          clearable
+          style="width: 100px"
+          @change="load(1)"
+        >
+          <el-option
+            label="蓝字"
+            value="blue"
+          />
+          <el-option
+            label="红字"
+            value="red"
+          />
+        </el-select>
         <el-input
           v-model="query.keyword"
-          placeholder="搜索发票号 / 订单号"
+          placeholder="搜索发票号 / 全电票号 / 购方"
           clearable
           style="width: 220px"
           @keyup.enter="load(1)"
@@ -72,9 +119,21 @@
         <el-button
           v-permission="'finance:create'"
           type="success"
+          @click="vatFromFeesVisible = true"
+          ><el-icon><DocumentAdd /></el-icon>跨订单合票/数电开票</el-button
+        >
+        <el-button
+          v-permission="'finance:create'"
+          type="warning"
           plain
-          @click="openFromFees"
-          ><el-icon><DocumentAdd /></el-icon>从费用生成发票</el-button
+          @click="excelModalVisible = true"
+          >Excel 导入 / 税局回填</el-button
+        >
+        <el-button
+          v-permission="'finance:update'"
+          plain
+          @click="$router.push('/finance/vat-settings')"
+          >数电票与 API 设置</el-button
         >
       </div>
     </div>
@@ -94,10 +153,27 @@
             v-permission="'finance:update'"
             type="primary"
             size="small"
+            @click="doVatBatchIssue"
+          >
+            <el-icon><Check /></el-icon>批量 API 开具
+          </el-button>
+          <el-button
+            v-permission="'finance:read'"
+            type="warning"
+            size="small"
+            plain
+            @click="doExportTaxExcel"
+          >
+            导出税局模板 (.xlsx)
+          </el-button>
+          <el-button
+            v-permission="'finance:update'"
+            type="info"
+            size="small"
             plain
             @click="doBatchIssue"
           >
-            <el-icon><Check /></el-icon>批量开具
+            仅内部标记已开
           </el-button>
         </div>
       </div>
@@ -126,26 +202,51 @@
             </template>
           </el-table-column>
           <el-table-column
-            label="类型"
-            width="100"
+            label="类型 / 票种"
+            width="130"
           >
             <template #default="{ row }">
-              <span
-                :class="[
-                  'inv-type-pill',
-                  row.invoiceType === 'receivable' ? 'receivable' : 'payable',
-                ]"
+              <el-tag
+                :type="row.vatInvoiceType === 'vat_special' ? 'primary' : 'success'"
+                size="small"
+                effect="plain"
               >
-                {{ row.invoiceType === 'receivable' ? '应收发票' : '应付发票' }}
-              </span>
+                {{ row.vatInvoiceType === 'vat_special' ? '数电专票' : '数电普票' }}
+              </el-tag>
+              <el-tag
+                v-if="row.invoiceKind === 'red'"
+                type="danger"
+                size="small"
+                style="margin-left: 4px"
+                >红</el-tag
+              >
             </template>
           </el-table-column>
           <el-table-column
-            label="客户/供应商"
+            label="20位全电发票号"
+            min-width="180"
+          >
+            <template #default="{ row }">
+              <span
+                v-if="row.taxInvoiceNo"
+                class="code-chip"
+                >{{ row.taxInvoiceNo }}</span
+              >
+              <span
+                v-else
+                class="text-muted"
+                >待开具</span
+              >
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="客户/购买方"
             min-width="160"
           >
             <template #default="{ row }">
-              <span class="entity-name">{{ row.customer?.name || row.supplier?.name || '-' }}</span>
+              <span class="entity-name">{{
+                row.buyerName || row.customer?.name || row.supplier?.name || '-'
+              }}</span>
             </template>
           </el-table-column>
           <el-table-column
@@ -193,14 +294,50 @@
             </template>
           </el-table-column>
           <el-table-column
-            label="状态"
-            width="105"
+            label="税务状态"
+            width="115"
           >
             <template #default="{ row }">
-              <span :class="['status-pill', `inv-${row.status}`]">
-                <span class="pill-dot"></span>
-                {{ INV_STATUS[row.status]?.text || row.status }}
-              </span>
+              <el-tooltip
+                :disabled="!row.issueError"
+                :content="row.issueError"
+                placement="top"
+              >
+                <el-tag
+                  :type="VAT_STATUS[row.vatStatus]?.type || 'info'"
+                  size="small"
+                >
+                  {{ VAT_STATUS[row.vatStatus]?.text || row.vatStatus || '未提交' }}
+                </el-tag>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="版式文件"
+            width="110"
+          >
+            <template #default="{ row }">
+              <template v-if="row.pdfLocalPath || row.pdfUrl">
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="downloadVatFile(row, 'pdf')"
+                  >PDF</el-button
+                >
+                <el-button
+                  link
+                  type="info"
+                  size="small"
+                  @click="downloadVatFile(row, 'xml')"
+                  >XML</el-button
+                >
+              </template>
+              <span
+                v-else
+                class="text-muted"
+                >-</span
+              >
             </template>
           </el-table-column>
           <el-table-column
@@ -215,20 +352,54 @@
           </el-table-column>
           <el-table-column
             label="操作"
-            width="220"
+            width="280"
             fixed="right"
           >
             <template #default="{ row }">
               <el-button
-                v-if="row.status === 'draft'"
+                v-if="
+                  ['not_submitted', 'exported', 'issue_failed'].includes(
+                    row.vatStatus || 'not_submitted'
+                  ) && row.status !== 'cancelled'
+                "
                 v-permission="'finance:update'"
                 link
                 type="primary"
-                @click="doIssue(row)"
-                >开具</el-button
+                @click="doVatIssue(row)"
+                >{{ row.vatStatus === 'issue_failed' ? '重试开具' : 'API开具' }}</el-button
               >
               <el-button
-                v-if="row.status !== 'cancelled' && row.status !== 'paid'"
+                v-if="row.vatStatus === 'issuing'"
+                v-permission="'finance:update'"
+                link
+                type="warning"
+                @click="doVatSync(row)"
+                >同步</el-button
+              >
+              <el-button
+                v-if="
+                  row.invoiceKind !== 'red' && ['issued', 'partial_red'].includes(row.vatStatus)
+                "
+                v-permission="'finance:update'"
+                link
+                type="danger"
+                @click="openRedFlush(row)"
+                >红冲</el-button
+              >
+              <el-button
+                v-if="row.vatStatus === 'issued' || row.vatStatus === 'red_reversed'"
+                v-permission="'finance:update'"
+                link
+                type="success"
+                @click="doSendEmail(row)"
+                >邮件</el-button
+              >
+              <el-button
+                v-if="
+                  !['issuing', 'issued', 'partial_red', 'red_reversed'].includes(row.vatStatus) &&
+                  row.status !== 'cancelled' &&
+                  row.status !== 'paid'
+                "
                 v-permission="'finance:update'"
                 link
                 type="danger"
@@ -516,17 +687,34 @@
         </el-table>
       </template>
     </el-dialog>
+
+    <VatFromFeesDialog
+      v-model="vatFromFeesVisible"
+      @done="load(1)"
+    />
+    <VatExcelModal
+      v-model="excelModalVisible"
+      @done="load(1)"
+    />
+    <VatRedFlushDialog
+      v-model="redFlushVisible"
+      :invoice="redFlushTarget"
+      @done="load(query.page)"
+    />
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { invoiceAPI, financeAPI, orderAPI, debitNotePdfAPI } from '@/api';
+import { invoiceAPI, financeAPI, orderAPI, debitNotePdfAPI, vatAPI } from '@/api';
 import { FIN_CATEGORY, FIN_STATUS, TRANSPORT_SCOPE, dictText, money } from '@/utils/dicts';
 import { taxRateLabel, resolveTaxRate } from '@/utils/taxRate';
 import { useAuthStore } from '@/stores/auth';
 import { openPrintDocument, PRINT_WINDOW_BLOCKED_MESSAGE } from '@/utils/openPrintDocument';
+import VatFromFeesDialog from '@/components/finance/VatFromFeesDialog.vue';
+import VatExcelModal from '@/components/finance/VatExcelModal.vue';
+import VatRedFlushDialog from '@/components/finance/VatRedFlushDialog.vue';
 
 const auth = useAuthStore();
 const INV_STATUS = {
@@ -535,8 +723,31 @@ const INV_STATUS = {
   paid: { text: '已核销', type: 'primary' },
   cancelled: { text: '已作废', type: 'danger' },
 };
+const VAT_STATUS = {
+  not_submitted: { text: '未提交', type: 'info' },
+  exported: { text: '已导税局', type: 'warning' },
+  issuing: { text: '开票中', type: 'warning' },
+  issued: { text: '已开具', type: 'success' },
+  issue_failed: { text: '开票失败', type: 'danger' },
+  partial_red: { text: '部分红冲', type: 'warning' },
+  red_reversed: { text: '已全额红冲', type: 'danger' },
+};
 
-const query = reactive({ page: 1, pageSize: 10, invoiceType: null, status: null, keyword: '' });
+const vatFromFeesVisible = ref(false);
+const excelModalVisible = ref(false);
+const redFlushVisible = ref(false);
+const redFlushTarget = ref(null);
+
+const query = reactive({
+  page: 1,
+  pageSize: 10,
+  invoiceType: null,
+  status: null,
+  vatStatus: null,
+  vatInvoiceType: null,
+  invoiceKind: null,
+  keyword: '',
+});
 const list = ref([]);
 const total = ref(0);
 const loading = ref(false);
@@ -551,6 +762,9 @@ async function load(page) {
       pageSize: query.pageSize,
       invoiceType: query.invoiceType || undefined,
       status: query.status || undefined,
+      vatStatus: query.vatStatus || undefined,
+      vatInvoiceType: query.vatInvoiceType || undefined,
+      invoiceKind: query.invoiceKind || undefined,
       keyword: query.keyword || undefined,
     });
     list.value = (d.list || []).map((r) => ({ ...r, items: parseItems(r.items) }));
@@ -633,6 +847,94 @@ async function printInv(row) {
 
 function onSelectionChange(rows) {
   selectedRows.value = rows;
+}
+
+async function doVatIssue(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认通过当前激活开票通道正式开具数电票「${row.invoiceNo}」？`,
+      'API 开具确认',
+      {
+        type: 'warning',
+      }
+    );
+    const res = await vatAPI.issue(row.id);
+    if (res.vatStatus === 'issued') ElMessage.success(`已开具：${res.taxInvoiceNo}`);
+    else if (res.vatStatus === 'issuing') ElMessage.info('已受理开票，请稍后刷新或同步状态');
+    else ElMessage.warning(res.issueError || res.reason || '开票未成功');
+    load(query.page);
+  } catch {
+    /* 取消 */
+  }
+}
+
+async function doVatBatchIssue() {
+  if (!selectedRows.value.length) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认批量调用 API 开具所选 ${selectedRows.value.length} 张发票？`,
+      '批量 API 开具',
+      {
+        type: 'warning',
+      }
+    );
+    const res = await vatAPI.batchIssue(selectedRows.value.map((r) => r.id));
+    ElMessage.success(
+      `完成：成功 ${res.issuedCount || 0}，受理中 ${res.issuingCount || 0}，失败 ${res.failedCount || 0}`
+    );
+    load(query.page);
+  } catch {
+    /* 取消 */
+  }
+}
+
+async function doVatSync(row) {
+  const res = await vatAPI.sync(row.id);
+  ElMessage.success(`同步完成：${VAT_STATUS[res.vatStatus]?.text || res.vatStatus}`);
+  load(query.page);
+}
+
+async function doExportTaxExcel() {
+  if (!selectedRows.value.length) return;
+  const blob = await vatAPI.exportTaxExcel(selectedRows.value.map((r) => r.id));
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `数电票批量开票-${Date.now()}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+  ElMessage.success('已导出电子税务局双 Sheet 批量开票模板');
+  load(query.page);
+}
+
+function openRedFlush(row) {
+  redFlushTarget.value = row;
+  redFlushVisible.value = true;
+}
+
+async function downloadVatFile(row, format) {
+  const blob = await vatAPI.downloadFile(row.id, format);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${row.taxInvoiceNo || row.invoiceNo}.${format}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function doSendEmail(row) {
+  const defaultMail = row.buyerEmail || '';
+  try {
+    const { value } = await ElMessageBox.prompt('请输入收票邮箱', '推送电子发票', {
+      inputValue: defaultMail,
+      inputPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+      inputErrorMessage: '请输入有效邮箱地址',
+    });
+    await vatAPI.sendEmail(row.id, { email: value });
+    ElMessage.success('发票邮件已发送');
+  } catch {
+    /* 取消 */
+  }
 }
 
 const detailVisible = ref(false);

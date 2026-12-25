@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../db');
+const { toLocalDateString } = require('../utils/dateUtils');
 
 // 费用/财务流水（应收/应付）
 const FinanceRecord = sequelize.define(
@@ -18,7 +19,8 @@ const FinanceRecord = sequelize.define(
         'warehouse_fee',
         'transport_fee',
         'port_fee',
-        'other'
+        'other',
+        'commission' // 佣金/返佣：由佣金模块确认后生成，不属于客户应收/应付口径
       ),
       defaultValue: 'other',
     },
@@ -40,6 +42,7 @@ const FinanceRecord = sequelize.define(
     confirmedAt: { type: DataTypes.DATE, allowNull: true },
     status: { type: DataTypes.ENUM('unpaid', 'partial', 'paid', 'waived'), defaultValue: 'unpaid' },
     counterpartyId: { type: DataTypes.INTEGER }, // 客户或供应商
+    ourTitleId: { type: DataTypes.INTEGER, allowNull: true }, // 我方结算抬头（境内/离岸）
     invoiceNo: { type: DataTypes.STRING(50) },
     paidAmount: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
     dueDate: { type: DataTypes.DATEONLY },
@@ -56,6 +59,19 @@ const FinanceRecord = sequelize.define(
     reversedAt: { type: DataTypes.DATE, allowNull: true }, // 冲销时间
     reversedBy: { type: DataTypes.INTEGER, allowNull: true }, // 冲销操作人
     reversedReason: { type: DataTypes.STRING(255), allowNull: true }, // 冲销原因
+    // 费用记录类型与更改单关联
+    recordType: {
+      type: DataTypes.ENUM('normal', 'adjustment', 'reversal'),
+      allowNull: false,
+      defaultValue: 'normal',
+    },
+    changeOrderId: { type: DataTypes.INTEGER, allowNull: true },
+    adjustRefId: { type: DataTypes.INTEGER, allowNull: true },
+    invoiceAdjustStatus: {
+      type: DataTypes.ENUM('none', 'pending', 'done'),
+      allowNull: false,
+      defaultValue: 'none',
+    },
     // P3 复杂汇兑损益
     exchangeRateMode: {
       type: DataTypes.ENUM('departure', 'invoice', 'locked'),
@@ -64,7 +80,16 @@ const FinanceRecord = sequelize.define(
     settlementRate: { type: DataTypes.DECIMAL(10, 4), allowNull: true },
     realizedGainLoss: { type: DataTypes.DECIMAL(15, 2), allowNull: true },
   },
-  { timestamps: true, indexes: [{ fields: ['settleMonth'] }, { fields: ['reverseRef'] }] }
+  {
+    timestamps: true,
+    indexes: [
+      { fields: ['settleMonth'] },
+      { fields: ['reverseRef'] },
+      { fields: ['changeOrderId'] },
+      { fields: ['adjustRefId'] },
+      { fields: ['settleMonth', 'direction'] },
+    ],
+  }
 );
 
 // 单价 × 数量自动推导原币金额（单价存在且未显式覆盖总价或单价/数量变更时生效）
@@ -87,9 +112,11 @@ function computeAmountFromUnitPricing(instance) {
 
 // 规则：exchangeRate 为唯一汇率入口（精确 DECIMAL(12,6)）；CNY 按 1:1；
 //      非 CNY 且未 locked 指定时，按模式查 ExchangeRate 表；缺少汇率直接抛 HTTP 400（禁止静默 7.2 兜底）。
-async function resolveLocalAmount(instance) {
+//      支持透传 options.transaction，杜绝在 withOrderLock 事务内产生池外无事务连接死锁。
+async function resolveLocalAmount(instance, options = {}) {
   const amount = Number(instance.amount) || 0;
   const currency = String(instance.currency || 'CNY').toUpperCase();
+  const txOpt = options && options.transaction ? { transaction: options.transaction } : {};
 
   if (!currency || currency === 'CNY') {
     instance.exchangeRate = 1;
@@ -114,32 +141,35 @@ async function resolveLocalAmount(instance) {
 
     if (instance.exchangeRateMode === 'departure') {
       const { Order } = require('../services/dataAccess');
-      const order = await Order.findByPk(instance.orderId, { attributes: ['atd', 'etd'] });
+      const order = await Order.findByPk(instance.orderId, {
+        attributes: ['atd', 'etd'],
+        ...txOpt,
+      });
       const dep = order && (order.atd || order.etd);
       if (dep) {
         targetDate = new Date(dep);
         exactDay = true;
       }
     } else if (instance.exchangeRateMode === 'invoice') {
-      // 若已有 invoiceNo，通常在记录创建或更新时可以有一个关联的发票日期。为简便，若有settleMonth则按月。
       const raw = instance.settleMonth || instance.createdAt || new Date();
       targetDate = raw instanceof Date ? raw : new Date(raw);
     } else {
-      // 默认（原逻辑）月固定汇率
       const raw = instance.settleMonth || instance.createdAt || new Date();
       targetDate = raw instanceof Date ? raw : new Date(raw);
     }
 
     const periodStr = exactDay
-      ? targetDate.toISOString().slice(0, 10)
+      ? toLocalDateString(targetDate)
       : targetDate.toISOString().slice(0, 7);
-    const rate = await getRate(currency, 'CNY', periodStr);
+    const rate = await getRate(currency, 'CNY', periodStr, txOpt);
 
     if (rate != null) {
       instance.exchangeRate = Number(rate);
       instance.localAmount = Number((amount * rate).toFixed(2));
     } else {
-      const err = new Error(`缺少 ${currency} → CNY 有效汇率，请先在汇率表中维护或手动指定锁定汇率`);
+      const err = new Error(
+        `缺少 ${currency} → CNY 有效汇率，请先在汇率表中维护或手动指定锁定汇率`
+      );
       err.status = 400;
       throw err;
     }
@@ -151,13 +181,27 @@ async function resolveLocalAmount(instance) {
   }
 }
 
-// 默认币种：如果未明确设置，则从系统配置读取（CompanyProfile.defaultCurrency）
-async function resolveDefaultCurrency(instance) {
+let cachedDefaultCurrency = null;
+let cachedDefaultCurrencyAt = 0;
+
+// 默认币种：如果未明确设置，则从系统配置读取（带 60s 短缓存 + 透传 transaction，消除 bulkCreate N+1）
+async function resolveDefaultCurrency(instance, options = {}) {
   if (!instance.currency) {
+    const now = Date.now();
+    if (cachedDefaultCurrency && now - cachedDefaultCurrencyAt < 60000) {
+      instance.currency = cachedDefaultCurrency;
+      return;
+    }
     try {
+      const txOpt = options && options.transaction ? { transaction: options.transaction } : {};
       const { CompanyProfile } = require('../services/dataAccess');
-      const profile = await CompanyProfile.findByPk(1, { attributes: ['defaultCurrency'] });
+      const profile = await CompanyProfile.findByPk(1, {
+        attributes: ['defaultCurrency'],
+        ...txOpt,
+      });
       if (profile && profile.defaultCurrency) {
+        cachedDefaultCurrency = profile.defaultCurrency;
+        cachedDefaultCurrencyAt = now;
         instance.currency = profile.defaultCurrency;
       }
     } catch {
@@ -166,22 +210,38 @@ async function resolveDefaultCurrency(instance) {
   }
 }
 
-// P0.2 账期自动计算：根据客户账期天数自动推导到期日
-async function resolveDueDate(instance) {
-  // 仅当设置了 counterpartyId 且未传入 dueDate 时自动计算
+// P0.2 账期自动计算：仅对客户应收按客户账期天数推导到期日（修复应付错查 Customer 表串表 Bug 与 UTC 偏移）
+async function resolveDueDate(instance, options = {}) {
   if (instance.counterpartyId && !instance.dueDate) {
     try {
-      const { Customer } = require('../services/dataAccess');
-      const customer = await Customer.findByPk(instance.counterpartyId, {
-        attributes: ['paymentTermDays', 'paymentTerms'],
-      });
-      const termDays = customer && (customer.paymentTermDays ?? customer.paymentTerms);
-      if (termDays) {
-        const days = Number(termDays) || 30;
-        const created = instance.createdAt || new Date();
+      const txOpt = options && options.transaction ? { transaction: options.transaction } : {};
+      const { toLocalDateString } = require('../utils/dateUtils');
+      const created = instance.createdAt ? new Date(instance.createdAt) : new Date();
+      let termDays = null;
+
+      if (instance.direction === 'receivable') {
+        const { Customer } = require('../services/dataAccess');
+        const customer = await Customer.findByPk(instance.counterpartyId, {
+          attributes: ['paymentTermDays', 'paymentTerms'],
+          ...txOpt,
+        });
+        termDays = customer && (customer.paymentTermDays ?? customer.paymentTerms);
+      } else if (instance.direction === 'payable') {
+        const { Supplier } = require('../services/dataAccess');
+        const supplier = await Supplier.findByPk(instance.counterpartyId, {
+          attributes: ['paymentTerms'],
+          ...txOpt,
+        });
+        const match =
+          supplier && supplier.paymentTerms && String(supplier.paymentTerms).match(/(\d+)/);
+        if (match) termDays = Number(match[1]);
+      }
+
+      const days = termDays != null ? Number(termDays) : null;
+      if (days != null && Number.isFinite(days) && days >= 0) {
         const due = new Date(created);
         due.setDate(due.getDate() + days);
-        instance.dueDate = due.toISOString().slice(0, 10);
+        instance.dueDate = toLocalDateString(due);
       }
     } catch {
       // 静默失败，不影响创建流程
@@ -189,24 +249,25 @@ async function resolveDueDate(instance) {
   }
 }
 
-FinanceRecord.beforeCreate(async (instance) => {
-  await resolveDefaultCurrency(instance);
+FinanceRecord.beforeCreate(async (instance, options) => {
+  await resolveDefaultCurrency(instance, options);
   computeAmountFromUnitPricing(instance);
-  await resolveLocalAmount(instance);
-  await resolveDueDate(instance);
+  await resolveLocalAmount(instance, options);
+  await resolveDueDate(instance, options);
 });
 
-FinanceRecord.beforeUpdate(async (instance) => {
+FinanceRecord.beforeUpdate(async (instance, options) => {
   computeAmountFromUnitPricing(instance);
-  // 仅当金额/单价/数量/币种/汇率任一变化时重算，避免覆盖历史本币金额
   if (
     instance.changed('amount') ||
     instance.changed('unitPrice') ||
     instance.changed('quantity') ||
     instance.changed('currency') ||
-    instance.changed('exchangeRate')
+    instance.changed('exchangeRate') ||
+    instance.changed('settleMonth') ||
+    instance.changed('exchangeRateMode')
   ) {
-    await resolveLocalAmount(instance);
+    await resolveLocalAmount(instance, options);
   }
 });
 

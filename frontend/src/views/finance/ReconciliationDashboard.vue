@@ -7,6 +7,15 @@
       <span class="page-desc">应收/应付/单票三维对账，发票 ↔ 提单 ↔ 费用全链路核销</span>
     </div>
 
+    <el-alert
+      v-if="arData.multiCurrency || apData.multiCurrency"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="当前数据包含多种币种：顶部合计不跨币种相加，请以明细中的分币种金额为准。"
+      style="margin-bottom: 12px"
+    />
+
     <el-tabs
       v-model="activeTab"
       @tab-change="onTabChange"

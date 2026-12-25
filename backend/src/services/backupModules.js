@@ -6,7 +6,16 @@
 const BACKUP_MODULES = {
   auth: {
     label: '认证与系统',
-    tables: ['Users', 'Sessions', 'AuditLogs', 'DemoDataLogs', 'NumberSegments'],
+    tables: [
+      'Users',
+      'Sessions',
+      'AuditLogs',
+      'DemoDataLogs',
+      'NumberSegments',
+      'ImChannelConfigs',
+      'UserImBindings',
+      'AlertDispatchLogs',
+    ],
   },
   rbac: {
     label: '角色权限与小组',
@@ -14,7 +23,13 @@ const BACKUP_MODULES = {
   },
   customer: {
     label: '客户',
-    tables: ['Customers', 'Contacts', 'CustomerFollows', 'CustomerAttachments'],
+    tables: [
+      'Customers',
+      'Contacts',
+      'CustomerFollows',
+      'CustomerAttachments',
+      'CustomerBlParties',
+    ],
   },
   supplier: { label: '供应商', tables: ['Suppliers'] },
   order: {
@@ -25,9 +40,13 @@ const BACKUP_MODULES = {
       'OrderNodes',
       'BillOfLadings',
       'Documents',
+      'ExternalShareLinks',
       'ReleaseRecords',
       'FlowNodes',
       'PortMasters',
+      'PortFacilities',
+      'DepotConnectors',
+      'DepotSyncLogs',
     ],
   },
   booking: { label: '订舱', tables: ['Bookings'] },
@@ -38,9 +57,18 @@ const BACKUP_MODULES = {
       'FinanceRecords',
       'PaymentReceipts',
       'PaymentRecords',
+      'PaymentAllocations',
+      'PaymentRequests',
+      'PaymentRequestItems',
+      'NettingSettlements',
+      'AccountingMappings',
+      'VoucherExportLogs',
       'Invoices',
       'DebitNotes',
       'AccountingPeriods',
+      'FiscalYears',
+      'FeeChangeOrders',
+      'FeeChangeOrderItems',
       'FeeTemplates',
       'ExchangeRates',
     ],
@@ -52,6 +80,29 @@ const BACKUP_MODULES = {
   company: {
     label: '公司设置',
     tables: ['CompanyProfiles', 'Departments', 'CompanyAccounts', 'InvoiceTitles'],
+  },
+  ai: {
+    label: 'AI 智能服务',
+    tables: [
+      'AiProviders',
+      'AiModuleConfigs',
+      'AiTasks',
+      'AiAliasMappings',
+      'AiUsageLogs',
+      'AiResultCaches',
+    ],
+  },
+  automation: {
+    label: '业务自动化',
+    tables: ['AutomationRules', 'AutomationRunLogs'],
+  },
+  commission: {
+    label: '销售佣金与返佣',
+    tables: ['CommissionRules', 'CommissionRecords'],
+  },
+  vat: {
+    label: '数电开票与税目',
+    tables: ['TaxClassificationCodes', 'VatProviderConfigs', 'VatApiClients', 'VatOperationLogs'],
   },
 };
 

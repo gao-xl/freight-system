@@ -16,11 +16,19 @@ const PaymentRecord = sequelize.define(
     appliedCount: { type: DataTypes.INTEGER, defaultValue: 0 }, // 已核销费用条数
     appliedAmount: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 }, // 已核销金额
     remark: { type: DataTypes.STRING(500) },
+    status: {
+      type: DataTypes.ENUM('active', 'reversed'),
+      allowNull: false,
+      defaultValue: 'active',
+    },
+    reversedAt: { type: DataTypes.DATE, allowNull: true },
+    reversedBy: { type: DataTypes.INTEGER, allowNull: true },
+    reverseReason: { type: DataTypes.STRING(255), allowNull: true },
     groupId: { type: DataTypes.INTEGER },
     ownerId: { type: DataTypes.INTEGER },
     version: { type: DataTypes.INTEGER, defaultValue: 0 },
   },
-  { timestamps: true }
+  { timestamps: true, indexes: [{ fields: ['paidAt'] }] }
 );
 
 module.exports = PaymentRecord;

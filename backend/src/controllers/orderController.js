@@ -4,23 +4,46 @@ const {
   Booking,
   CustomsDeclaration,
   OrderNode,
+  FinanceRecord,
+  Invoice,
+  PaymentAllocation,
+  CommissionRecord,
 } = require('../services/dataAccess');
 const { Op } = require('sequelize');
 const { crudController } = require('./baseController');
 const { ok, fail, asyncHandler } = require('../utils/response');
 const { exportBuffer } = require('../services/exportService');
 const { buildOrderScopeWhere, attachOwnership } = require('../middleware/dataScope');
-const { checkCustomerCredit } = require('../services/currencyService');
+const {
+  assertCustomerNotBlacklisted,
+  getCustomerCreditSummary,
+} = require('../services/currencyService');
 const events = require('../services/eventBus');
 const {
   ORDER_NODES,
+  NODE_TRACK_STAGE,
+  getActiveOrderNodes,
   computeReached,
   deriveOrderStatus,
   statusMapText,
   dict,
 } = require('../domains/order/orderDomain');
+const { isModuleEnabled } = require('../services/uiConfigService');
+const {
+  shouldMaskProfit,
+  maskOrderRow,
+  maskOrderList,
+  maskFinanceRecords,
+  maskTimelineNodes,
+  filterOrderExportColumns,
+} = require('../services/profitMaskService');
 const { advanceOne } = require('../services/orderService');
 const finance = require('../domains/finance/financeService');
+const {
+  assertOrdersRemovable,
+  assertOrderCancellable,
+  assertOrderPatchAllowed,
+} = require('../domains/order/orderIntegrity');
 
 // 订单状态机纯逻辑已迁至 domains/order/orderDomain.js（F0），advanceOne 事务外壳已迁至 services/orderService.js（F1）。
 // 本文件只保留 HTTP 编排与数据权限编排。
@@ -29,7 +52,8 @@ const finance = require('../domains/finance/financeService');
 const flow = asyncHandler(async (req, res) => {
   const order = await findVisibleOrder(req, req.params.id);
   if (!order) return fail(res, '订单不存在', 1, 404);
-  const nodes = ORDER_NODES[order.type] || ORDER_NODES.export;
+  const blCustomsEnabled = await isModuleEnabled('bl_customs');
+  const nodes = getActiveOrderNodes(order.type, { blCustomsEnabled });
   const [bookings, customs, orderNodes] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
@@ -119,10 +143,88 @@ const batchStatus = asyncHandler(async (req, res) => {
   const okList = [],
     failedList = [];
 
+  // 取消守卫：按订单汇总“已收付/已锁费/已开票/未作废佣金”条数，已放单、已收付、已锁费、已开票或有未作废佣金的订单禁止直接取消
+  const cancelRefs = {};
+  if (status === 'cancelled' && orders.length) {
+    const orderIds = orders.map((o) => o.id);
+    const touch = (orderId) => {
+      if (!cancelRefs[orderId]) {
+        cancelRefs[orderId] = {
+          paidCount: 0,
+          lockedCount: 0,
+          invoicedCount: 0,
+          commissionCount: 0,
+        };
+      }
+      return cancelRefs[orderId];
+    };
+    const [finRows, invoiceRows, allocRows, commRows] = await Promise.all([
+      FinanceRecord.findAll({
+        where: {
+          orderId: { [Op.in]: orderIds },
+          [Op.or]: [
+            { paidAmount: { [Op.gt]: 0 } },
+            { feeStatus: 'locked' },
+            { invoiceNo: { [Op.ne]: null } },
+          ],
+        },
+        attributes: ['orderId', 'paidAmount', 'feeStatus', 'invoiceNo'],
+      }),
+      Invoice
+        ? Invoice.findAll({
+            where: {
+              orderId: { [Op.in]: orderIds },
+              status: { [Op.ne]: 'cancelled' },
+            },
+            attributes: ['orderId'],
+          })
+        : Promise.resolve([]),
+      PaymentAllocation
+        ? PaymentAllocation.findAll({
+            where: {
+              orderId: { [Op.in]: orderIds },
+              status: 'active',
+            },
+            attributes: ['orderId'],
+          })
+        : Promise.resolve([]),
+      CommissionRecord
+        ? CommissionRecord.findAll({
+            where: {
+              orderId: { [Op.in]: orderIds },
+              status: { [Op.ne]: 'cancelled' },
+            },
+            attributes: ['orderId'],
+          })
+        : Promise.resolve([]),
+    ]);
+    for (const r of finRows) {
+      const bucket = touch(r.orderId);
+      if (Number(r.paidAmount) > 0) bucket.paidCount += 1;
+      if (r.feeStatus === 'locked') bucket.lockedCount += 1;
+      if (r.invoiceNo) bucket.invoicedCount += 1;
+    }
+    for (const inv of invoiceRows) {
+      touch(inv.orderId).invoicedCount += 1;
+    }
+    for (const a of allocRows) {
+      touch(a.orderId).paidCount += 1;
+    }
+    for (const c of commRows) {
+      touch(c.orderId).commissionCount += 1;
+    }
+  }
+
   for (const o of orders) {
     if (status === 'cancelled') {
       if (o.status === 'cancelled') {
         failedList.push({ id: o.id, orderNo: o.orderNo, message: '订单已是取消状态' });
+        continue;
+      }
+      try {
+        assertOrderCancellable(o, cancelRefs[o.id]);
+      } catch (e) {
+        failedList.push({ id: o.id, orderNo: o.orderNo, message: e.message });
         continue;
       }
       await o.update({ status: 'cancelled' });
@@ -130,7 +232,8 @@ const batchStatus = asyncHandler(async (req, res) => {
       continue;
     }
     // completed：校验所有业务节点已到达（复用状态机判定，与 advanceOne 同源）
-    const nodes = ORDER_NODES[o.type] || ORDER_NODES.export;
+    const blCustomsEnabled = await isModuleEnabled('bl_customs');
+    const nodes = getActiveOrderNodes(o.type, { blCustomsEnabled });
     const [bookings, customs, orderNodes] = await Promise.all([
       Booking.findAll({ where: { orderId: o.id } }),
       CustomsDeclaration.findAll({ where: { orderId: o.id } }),
@@ -167,7 +270,15 @@ const batchStatus = asyncHandler(async (req, res) => {
 const base = crudController({
   name: 'order',
   model: Order,
-  searchFields: ['orderNo', 'bookingNo', 'mblNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'],
+  searchFields: [
+    'orderNo',
+    'bookingNo',
+    'mblNo',
+    'cargoDesc',
+    'containerNo',
+    'originPort',
+    'destPort',
+  ],
   codePrefix: 'SO',
   codeField: 'orderNo',
   includes: [{ model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] }],
@@ -176,7 +287,78 @@ const base = crudController({
   // 四个写操作不叠加数据范围约束，跨组用户可删除/批量删除/批量更新/恢复他人订单，绕过隔离。
   // 开启后这些操作自动经 scopedFindOne/scopedWhere 校验可见性（get/list 已自行覆盖不受影响）。
   scoped: true,
+  beforeWrite: orderBeforeWrite,
+  beforeRestore: async (_req, item) => {
+    if (item?.customerId) await assertCustomerNotBlacklisted(item.customerId);
+  },
 });
+
+// 下游引用统计：按订单汇总各类关联记录数，供删除守卫判定是否会产生孤儿账（无主费用/发票/核销明细）
+async function collectOrderRefs(orderIds) {
+  const ids = [...new Set((orderIds || []).map(Number).filter((n) => n > 0))];
+  const da = require('../services/dataAccess');
+  const sources = {
+    finance: da.FinanceRecord,
+    invoice: da.Invoice,
+    booking: Booking,
+    customs: CustomsDeclaration,
+    billOfLading: da.BillOfLading,
+    container: da.OrderContainer,
+    release: da.ReleaseRecord,
+    allocation: da.PaymentAllocation,
+    commission: da.CommissionRecord,
+  };
+  const result = {};
+  if (!ids.length) return result;
+  for (const id of ids) {
+    result[id] = {
+      finance: 0,
+      invoice: 0,
+      booking: 0,
+      customs: 0,
+      billOfLading: 0,
+      container: 0,
+      release: 0,
+      allocation: 0,
+      commission: 0,
+    };
+  }
+  await Promise.all(
+    Object.entries(sources).map(async ([key, model]) => {
+      if (!model) return;
+      const rows = await model.findAll({
+        where: { orderId: { [Op.in]: ids } },
+        attributes: ['orderId'],
+      });
+      for (const row of rows) {
+        const bucket = result[Number(row.orderId)];
+        if (bucket) bucket[key] += 1;
+      }
+    })
+  );
+  return result;
+}
+
+// 订单写操作前置守卫（供 base.remove / batchRemove / batchUpdate 复用）：
+//  - 删除：终态订单或已关联费用/发票/订舱/报关/提单/箱/放单/核销明细的订单禁止删除，防止产生无主账
+//  - 批量更新：状态机、归属、单号等受保护字段禁止经通用入口改写；终态订单仅允许改备注
+async function orderBeforeWrite(req, item, body) {
+  const list = (Array.isArray(item) ? item : item ? [item] : []).filter(Boolean);
+  if (body === undefined) {
+    assertOrdersRemovable(list, await collectOrderRefs(list.map((o) => o.id)));
+    return;
+  }
+  const protectedHit = Object.keys(body || {}).filter((key) => PROTECTED_UPDATE.has(key));
+  if (protectedHit.length) {
+    throw Object.assign(
+      new Error(`受保护字段（${protectedHit.join('、')}）不允许经批量更新修改，请使用专用业务流程`),
+      { status: 400 }
+    );
+  }
+  for (const o of list) {
+    assertOrderPatchAllowed(o, body);
+  }
+}
 
 // B2 数据权限：按用户可见范围取单个订单；无权限返回 null（admin=all 不受限）
 async function findVisibleOrder(req, id, include) {
@@ -195,7 +377,7 @@ const get = asyncHandler(async (req, res) => {
     { model: Customer, as: 'customer', attributes: ['id', 'code', 'name'] },
   ]);
   if (!order) return fail(res, '订单不存在', 1, 404);
-  ok(res, order);
+  ok(res, (await shouldMaskProfit(req)) ? maskOrderRow(order) : order);
 });
 
 // 构造列表筛选条件（U2 修复：list 与 exportExcel 共用，保证导出=所见）
@@ -213,11 +395,17 @@ function buildListWhere(req) {
     baseWhere.deletedAt = { [Op.ne]: null };
   }
   if (req.query.keyword) {
-    baseWhere[Op.or] = ['orderNo', 'bookingNo', 'mblNo', 'cargoDesc', 'containerNo', 'originPort', 'destPort'].map(
-      (f) => ({
-        [f]: { [Op.like]: `%${req.query.keyword}%` },
-      })
-    );
+    baseWhere[Op.or] = [
+      'orderNo',
+      'bookingNo',
+      'mblNo',
+      'cargoDesc',
+      'containerNo',
+      'originPort',
+      'destPort',
+    ].map((f) => ({
+      [f]: { [Op.like]: `%${req.query.keyword}%` },
+    }));
   }
   return baseWhere;
 }
@@ -237,7 +425,8 @@ const list = asyncHandler(async (req, res) => {
     distinct: true,
     paranoid: trashView ? false : undefined, // U5：回收站视图需越过软删过滤
   });
-  ok(res, { list: rows, total: count, page, pageSize });
+  const masked = await shouldMaskProfit(req);
+  ok(res, { list: masked ? maskOrderList(rows) : rows, total: count, page, pageSize });
 });
 
 // ── 越权防护：订单字段白名单 ──
@@ -283,7 +472,10 @@ function computeFreeTimeExpireAt(ata, freeTimeDays) {
 
 // 一键复制建单：继承客户/航线/贸易条款/拖车工厂等模板字段，清空 SO/MBL/箱号/船期/四截/放单/结算口径
 function buildDuplicateOrderPayload(sourceOrder) {
-  const src = sourceOrder && typeof sourceOrder.toJSON === 'function' ? sourceOrder.toJSON() : sourceOrder || {};
+  const src =
+    sourceOrder && typeof sourceOrder.toJSON === 'function'
+      ? sourceOrder.toJSON()
+      : sourceOrder || {};
   return {
     customerId: src.customerId,
     type: src.type || 'export',
@@ -304,6 +496,9 @@ function buildDuplicateOrderPayload(sourceOrder) {
     freeTimeDays: src.freeTimeDays ?? null,
     loadingFactory: src.loadingFactory || null,
     truckCompany: src.truckCompany || null,
+    terminal: src.terminal || null,
+    depot: src.depot || null,
+    customsDistrict: src.customsDistrict || null,
     remark: src.remark || null,
     totalAmount: 0,
     bookingNo: null,
@@ -345,12 +540,12 @@ const create = asyncHandler(async (req, res) => {
   if (!body.freeTimeExpireAt && body.ata && body.freeTimeDays != null) {
     body.freeTimeExpireAt = computeFreeTimeExpireAt(body.ata, body.freeTimeDays);
   }
-  // B6 信用额度校验：客户未收已超限时拦截（除非显式 forceCredit=1）
-  if (body.customerId && !req.body.forceCredit) {
-    const credit = await checkCustomerCredit(body.customerId, body.currency || 'CNY');
-    if (!credit.ok) {
-      return fail(res, `${credit.message}，如需继续请勾选“强制下单”`, 2001, 400);
-    }
+  // 黑名单/已停用客户一律硬拦截（403，不可绕过）；草稿建单阶段超授信仅预警不阻断，统一卡在订舱与放单
+  let creditWarning = '';
+  if (body.customerId) {
+    await assertCustomerNotBlacklisted(body.customerId);
+    const creditSummary = await getCustomerCreditSummary(body.customerId);
+    creditWarning = creditSummary?.warningMessage || '';
   }
   const item = await Order.create(body);
   events.emit('order.created', {
@@ -359,7 +554,9 @@ const create = asyncHandler(async (req, res) => {
     customerId: item.customerId,
     type: item.type,
   });
-  ok(res, item, '创建成功');
+  const payload = item.toJSON();
+  if (creditWarning) payload.creditWarning = creditWarning;
+  ok(res, payload, creditWarning ? `创建成功（信用预警：${creditWarning}）` : '创建成功');
 });
 
 const update = asyncHandler(async (req, res) => {
@@ -369,7 +566,10 @@ const update = asyncHandler(async (req, res) => {
   const body = pickOrderFields(req.body || {}, PROTECTED_UPDATE);
   const nextAta = body.ata !== undefined ? body.ata : item.ata;
   const nextFreeDays = body.freeTimeDays !== undefined ? body.freeTimeDays : item.freeTimeDays;
-  if (body.freeTimeExpireAt === undefined && (body.ata !== undefined || body.freeTimeDays !== undefined)) {
+  if (
+    body.freeTimeExpireAt === undefined &&
+    (body.ata !== undefined || body.freeTimeDays !== undefined)
+  ) {
     body.freeTimeExpireAt = computeFreeTimeExpireAt(nextAta, nextFreeDays);
   }
   // P3.7 乐观锁：携带 version 时校验，冲突返回 409；不带则兼容旧前端
@@ -381,6 +581,8 @@ const update = asyncHandler(async (req, res) => {
     }
     body.version = currentVersion + 1;
   }
+  // 终态冻结：已放单/已交付/已完结/已取消的订单仅允许修改备注，MBL、箱号、毛重等实质字段禁止事后篡改
+  assertOrderPatchAllowed(item, body);
   await item.update(body);
   events.emit('order.updated', { orderId: item.id, orderNo: item.orderNo });
   ok(res, item, '更新成功');
@@ -395,11 +597,26 @@ const detail = asyncHandler(async (req, res) => {
   const [bookings, customs, tracks, financeData, documents] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
-    OrderNode.findAll({ where: { orderId: order.id }, order: [['doneAt', 'ASC'], ['id', 'ASC']] }),
+    OrderNode.findAll({
+      where: { orderId: order.id },
+      order: [
+        ['doneAt', 'ASC'],
+        ['id', 'ASC'],
+      ],
+    }),
     finance.findRecordsByOrderId(order.id),
     require('../services/dataAccess').Document.findAll({ where: { orderId: order.id } }),
   ]);
-  ok(res, { order, bookings, customs, tracks, orderNodes: tracks, finance: financeData, documents });
+  const masked = await shouldMaskProfit(req);
+  ok(res, {
+    order: masked ? maskOrderRow(order) : order,
+    bookings,
+    customs,
+    tracks,
+    orderNodes: tracks,
+    finance: masked ? maskFinanceRecords(financeData) : financeData,
+    documents,
+  });
 });
 
 // A4 订单完整时间线：聚合订舱/报关/运输跟踪/财务/单证/放单状态
@@ -409,7 +626,13 @@ const timeline = asyncHandler(async (req, res) => {
   const [bookings, customs, tracks, financeData, releases] = await Promise.all([
     Booking.findAll({ where: { orderId: order.id } }),
     CustomsDeclaration.findAll({ where: { orderId: order.id } }),
-    OrderNode.findAll({ where: { orderId: order.id }, order: [['doneAt', 'ASC'], ['id', 'ASC']] }),
+    OrderNode.findAll({
+      where: { orderId: order.id },
+      order: [
+        ['doneAt', 'ASC'],
+        ['id', 'ASC'],
+      ],
+    }),
     finance.findRecordsByOrderId(order.id),
     require('../services/dataAccess').ReleaseRecord.findAll({ where: { orderId: order.id } }),
   ]);
@@ -510,7 +733,11 @@ const timeline = asyncHandler(async (req, res) => {
 
   // 按时间升序排序，无时间靠后
   nodes.sort((a, b) => (a.time ? a.time : 0) - (b.time ? b.time : 0));
-  ok(res, { order: { id: order.id, orderNo: order.orderNo, status: order.status }, nodes });
+  const finalNodes = (await shouldMaskProfit(req)) ? maskTimelineNodes(nodes) : nodes;
+  ok(res, {
+    order: { id: order.id, orderNo: order.orderNo, status: order.status },
+    nodes: finalNodes,
+  });
 });
 
 // Excel 导出订单列表（U2 修复：复用 list 的筛选条件，导出=所见，不再全量导出）
@@ -547,27 +774,27 @@ const exportExcel = asyncHandler(async (req, res) => {
     币种: r.currency,
     状态: statusMap[r.status] || r.status,
   }));
-  const buf = await exportBuffer(
-    data,
-    [
-      { header: '订单号', key: 'orderNo', width: 18 },
-      { header: '客户', key: '客户', width: 24 },
-      { header: '进出口', key: '进出口', width: 8 },
-      { header: '运输方式', key: '运输方式', width: 10 },
-      { header: '起运港', key: '起运港', width: 14 },
-      { header: '目的港', key: '目的港', width: 14 },
-      { header: '货描', key: '货描', width: 20 },
-      { header: '件数', key: '件数', width: 8 },
-      { header: '重量(t)', key: '重量t', width: 10 },
-      { header: '箱号', key: '箱号', width: 16 },
-      { header: '预计发运', key: '预计发运', width: 12 },
-      { header: '预计到港', key: '预计到港', width: 12 },
-      { header: '金额', key: '金额', width: 12 },
-      { header: '币种', key: '币种', width: 8 },
-      { header: '状态', key: '状态', width: 10 },
-    ],
-    '订单列表'
-  );
+  const rawColumns = [
+    { header: '订单号', key: 'orderNo', width: 18 },
+    { header: '客户', key: '客户', width: 24 },
+    { header: '进出口', key: '进出口', width: 8 },
+    { header: '运输方式', key: '运输方式', width: 10 },
+    { header: '起运港', key: '起运港', width: 14 },
+    { header: '目的港', key: '目的港', width: 14 },
+    { header: '货描', key: '货描', width: 20 },
+    { header: '件数', key: '件数', width: 8 },
+    { header: '重量(t)', key: '重量t', width: 10 },
+    { header: '箱号', key: '箱号', width: 16 },
+    { header: '预计发运', key: '预计发运', width: 12 },
+    { header: '预计到港', key: '预计到港', width: 12 },
+    { header: '金额', key: '金额', width: 12 },
+    { header: '币种', key: '币种', width: 8 },
+    { header: '状态', key: '状态', width: 10 },
+  ];
+  const exportPayload = (await shouldMaskProfit(req))
+    ? filterOrderExportColumns(data, rawColumns)
+    : { rows: data, columns: rawColumns };
+  const buf = await exportBuffer(exportPayload.rows, exportPayload.columns, '订单列表');
   res.setHeader(
     'Content-Type',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -584,6 +811,20 @@ const profit = asyncHandler(async (req, res) => {
   if (!order) return fail(res, '订单不存在', 1, 404);
   const rows = await finance.findRecordsByOrderId(order.id);
   const marginData = finance.summarizeOrderMargin(rows);
+  if (await shouldMaskProfit(req)) {
+    return ok(res, {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      customer: order.customer,
+      receivable: null,
+      receivableTotal: null,
+      payable: marginData.payable ?? marginData.payableTotal ?? null,
+      payableTotal: marginData.payableTotal ?? marginData.payable ?? null,
+      profit: null,
+      marginRate: null,
+      _profitMasked: true,
+    });
+  }
   ok(res, {
     orderId: order.id,
     orderNo: order.orderNo,
@@ -607,6 +848,19 @@ const profitSummary = asyncHandler(async (req, res) => {
       })
     : [];
   const list = finance.summarizeProfitGroups(orders, records, groupBy);
+  if (await shouldMaskProfit(req)) {
+    return ok(res, {
+      groupBy,
+      list: list.map((x) => ({
+        ...x,
+        receivable: null,
+        profit: null,
+        marginRate: null,
+        _profitMasked: true,
+      })),
+      _profitMasked: true,
+    });
+  }
   ok(res, { groupBy, list });
 });
 
@@ -614,6 +868,9 @@ const profitSummary = asyncHandler(async (req, res) => {
 const duplicate = asyncHandler(async (req, res) => {
   const source = await findVisibleOrder(req, req.params.id);
   if (!source) return fail(res, '原订单不存在或无权访问', 1, 404);
+  if (source.customerId) {
+    await assertCustomerNotBlacklisted(source.customerId);
+  }
   const payload = buildDuplicateOrderPayload(source);
   await attachOwnership(req, payload);
   payload.orderNo = require('../utils/response').genCode('SO');
